@@ -104,7 +104,7 @@ export function renderSingleAgentReviewPrompt(packet) {
     '',
     '【步骤】',
     `1. 用 git diff ${packet.baseBranch}...${packet.reviewBranch} 自己确定改动范围。`,
-    '2. 规范轴：仓库规范、架构一致性、新增/改动代码的度量（函数≤50行、文件≤300行、嵌套≤3、参数≤3、圈复杂度≤10、无魔法数字）、无调试残留/无关改动/超范围重构、commit 格式；',
+    '2. 规范轴：仓库规范、架构一致性、新增/改动代码的度量（函数≤50行、文件≤500行、嵌套≤3、参数≤3、圈复杂度≤10、无魔法数字）、无调试残留/无关改动/超范围重构、commit 格式；',
     '   diff 中不得出现 application-feat.properties，不得出现为切 profile 改的 spring.profiles.active；slice 分支不得越级进 test/master。',
     '3. 业务轴：对照 Spec 业务边界、Testing Decisions、云效任务目标；integration 模式另核对协调记录、已合入 slice、内部 merge 授权、.codex-tasks 叶子状态。',
     '4. 在评审 worktree 并行复跑 typecheck / lint / test / build 中适用的命令；Java 单个测试 60 秒超时，记录总耗时。',

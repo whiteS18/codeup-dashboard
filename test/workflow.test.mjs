@@ -322,10 +322,12 @@ test('review handoff builds complete packet and fixed prompt, forbids self-revie
     '待复核声明',
     'billing-integration.json',
     'application-feat.properties',
+    '文件≤500行',
     'slice 分支不得越级进 test/master',
   ]) {
     assert.ok(fixedPrompt.includes(required), `fixed review prompt missing "${required}"`)
   }
+  assert.equal(fixedPrompt.includes('文件≤300行'), false)
 
   const dualReq = renderDualBotReviewRequest(packet)
   assert.ok(dualReq.includes('【评审请求】'))

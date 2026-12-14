@@ -1147,6 +1147,7 @@
             const initialIntegrationPayload = initialMode === 'integration'
               ? buildIntegrationPayloadFromForm(initialIntegration, worktreeBranch)
               : null
+            const initialWorktreeBranch = initialIntegrationPayload?.sliceBranch || worktreeBranch
             try {
               const rendered = await callRpc(rpc, 'renderPrompt', {
                 accountId: account.id,
@@ -1154,7 +1155,7 @@
                 kind: promptKind,
                 mode: initialMode,
                 baseBranch: initialBaseBranch,
-                worktreeBranch,
+                worktreeBranch: initialWorktreeBranch,
                 issue,
                 detail,
                 autoPrompt: promptConfig,
@@ -1570,7 +1571,7 @@
       const updateTaskIntegration = React.useCallback((nextIntegration) => {
         const previous = cloneState
         if (previous.status !== 'confirm-prompt' || previous.submitting) return
-        const clean = defaultIntegrationForm(nextIntegration)
+        const clean = syncDerivedIntegrationBranches(previous.integration, nextIntegration)
         const nextBaseBranch = previous.mode === 'integration' && clean.integrationBranch
           ? clean.integrationBranch
           : previous.baseBranch

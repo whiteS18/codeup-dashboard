@@ -156,9 +156,11 @@ const zhDict = {
   integrationSlugLabel: 'Feature Slug',
   integrationSlugPlaceholder: '如 order-v3',
   integrationBranchLabel: 'Integration 分支',
-  integrationBranchPlaceholder: '如 feat/order-v3-integration',
+  integrationBranchPlaceholder: '如 feat/order-v3（重名时用 feat/order-v3-integration）',
   integrationSliceIdLabel: 'Slice ID',
   integrationSliceIdPlaceholder: '如 s1',
+  integrationSliceBranchLabel: 'Slice 分支',
+  integrationSliceBranchPlaceholder: '如 feat/order-v3-slice-01',
   integrationTriageLabel: 'Triage 状态',
   integrationBlockedByLabel: 'Blocked by 前置切片（逗号分隔，可选）',
   integrationBlockedByPlaceholder: '如 s0, s1',
@@ -4548,12 +4550,21 @@ test('v3 integration mode enforces triage + frontier gates and persists coordina
     await h.settle(40)
     const integrationPrompt = h.collect(n => n.type === 'textarea')[0]?.props.value || ''
     assert.match(integrationPrompt, /施工模式：integration/)
-    assert.match(integrationPrompt, /integration 分支：feat\/ewux-s2-integration/)
+    assert.match(integrationPrompt, /integration 分支：feat\/ewux-s2\b/)
+    assert.match(integrationPrompt, /任务分支：feat\/ewux-s2-slice-02\b/)
+    assert.equal(h.collect(n => n.props?.['data-role'] === 'integration-branch-input')[0].props.value, 'feat/ewux-s2')
+    assert.equal(h.collect(n => n.props?.['data-role'] === 'integration-slice-branch-input')[0].props.value, 'feat/ewux-s2-slice-02')
     assert.match(integrationPrompt, /EXP_DOC_POLICY_GATE|隔离铁律/)
 
     // Configure slug, integration branch, sliceId
-    h.collect(n => n.props?.['data-role'] === 'integration-slug-input')[0].props.onChange({ target: { value: 'order-v3' } })
+    h.collect(n => n.props?.['data-role'] === 'integration-slug-input')[0].props.onChange({ target: { value: 'new-spec' } })
     await h.settle(15)
+    assert.equal(h.collect(n => n.props?.['data-role'] === 'integration-branch-input')[0].props.value, 'feat/new-spec')
+    assert.equal(h.collect(n => n.props?.['data-role'] === 'integration-slice-branch-input')[0].props.value, 'feat/new-spec-slice-02')
+    h.collect(n => n.props?.['data-role'] === 'integration-slug-input')[0].props.onChange({ target: { value: 'order-v3' } })
+    await h.settle(20)
+    assert.equal(h.collect(n => n.props?.['data-role'] === 'integration-branch-input')[0].props.value, 'feat/order-v3-integration')
+    assert.equal(h.collect(n => n.props?.['data-role'] === 'integration-slice-branch-input')[0].props.value, 'feat/EWUX-S2')
     h.collect(n => n.props?.['data-role'] === 'integration-branch-input')[0].props.onChange({ target: { value: 'feat/order-v3-integration' } })
     await h.settle(15)
     h.collect(n => n.props?.['data-role'] === 'integration-slice-input')[0].props.onChange({ target: { value: 's2' } })
@@ -4597,6 +4608,7 @@ test('v3 integration mode enforces triage + frontier gates and persists coordina
     assert.equal(h.collect(n => n.props?.['data-role'] === 'integration-merged-input')[0].props.value, 's1')
     assert.equal(h.collect(n => n.props?.['data-role'] === 'integration-frontier-input')[0].props.value, 's2')
     assert.equal(h.collect(n => n.props?.['data-role'] === 'integration-circuit-breaker-input')[0].props.value, '未触发')
+    assert.equal(h.collect(n => n.props?.['data-role'] === 'integration-slice-branch-input')[0].props.value, 'feat/EWUX-S2')
     h.collect(n => n.props?.['data-role'] === 'integration-merge-auth-checkbox')[0]
       .props.onChange({ target: { checked: true } })
     await h.settle(15)
@@ -4610,8 +4622,10 @@ test('v3 integration mode enforces triage + frontier gates and persists coordina
     assert.equal(clonePayloads.length, 1)
     assert.equal(clonePayloads[0].mode, 'integration')
     assert.equal(clonePayloads[0].baseBranch, 'feat/order-v3-integration')
+    assert.equal(clonePayloads[0].worktreeBranch, 'feat/EWUX-S2')
     assert.equal(clonePayloads[0].integration.featureSlug, 'order-v3')
     assert.equal(clonePayloads[0].integration.sliceId, 's2')
+    assert.equal(clonePayloads[0].integration.sliceBranch, 'feat/EWUX-S2')
     assert.equal(clonePayloads[0].integration.internalMergeAuthorization.authorized, true)
 
     const coordDisk = JSON.parse(await readFile(wf.store.coordinationPath('order-v3'), 'utf8'))

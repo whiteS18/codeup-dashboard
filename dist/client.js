@@ -283,9 +283,11 @@ window.__ModuleLoader__.load({
       integrationSlugLabel: 'Feature Slug',
       integrationSlugPlaceholder: '如 order-v3（协调记录为 .agent-workflows/<slug>-integration.json）',
       integrationBranchLabel: 'Integration 分支',
-      integrationBranchPlaceholder: '如 feat/order-v3-integration',
+      integrationBranchPlaceholder: '如 feat/order-v3（重名时用 feat/order-v3-integration）',
       integrationSliceIdLabel: 'Slice ID',
       integrationSliceIdPlaceholder: '如 s1',
+      integrationSliceBranchLabel: 'Slice 分支',
+      integrationSliceBranchPlaceholder: '如 feat/order-v3-slice-01',
       integrationTriageLabel: 'Triage 状态',
       integrationBlockedByLabel: 'Blocked by 前置切片（逗号分隔，可选）',
       integrationBlockedByPlaceholder: '如 s0, s1（为空表示无前置阻塞）',
@@ -575,9 +577,11 @@ window.__ModuleLoader__.load({
       integrationSlugLabel: 'Feature slug',
       integrationSlugPlaceholder: 'e.g. order-v3',
       integrationBranchLabel: 'Integration branch',
-      integrationBranchPlaceholder: 'e.g. feat/order-v3-integration',
+      integrationBranchPlaceholder: 'e.g. feat/order-v3 (or feat/order-v3-integration on collision)',
       integrationSliceIdLabel: 'Slice ID',
       integrationSliceIdPlaceholder: 'e.g. s1',
+      integrationSliceBranchLabel: 'Slice branch',
+      integrationSliceBranchPlaceholder: 'e.g. feat/order-v3-slice-01',
       integrationTriageLabel: 'Triage status',
       integrationBlockedByLabel: 'Blocked by slices (comma-separated, optional)',
       integrationBlockedByPlaceholder: 'e.g. s0, s1',
@@ -1979,6 +1983,16 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       return fallbackStatus
     }
 
+    function buildDefaultSliceBranch(featureSlug, sliceId) {
+      const slug = String(featureSlug || '').trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '')
+      const rawSlice = String(sliceId || '').trim()
+      if (!slug || !rawSlice) return ''
+      const numMatch = /^(?:s|slice[-_]?)(\d+)$/i.exec(rawSlice)
+      if (numMatch) return `feat/${slug}-slice-${numMatch[1].padStart(2, '0')}`
+      const cleanSlice = rawSlice.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '')
+      return cleanSlice ? `feat/${slug}-slice-${cleanSlice}` : ''
+    }
+
     function defaultIntegrationForm(seed = null) {
       const src = seed && typeof seed === 'object' ? seed : {}
       const blockedList = Array.isArray(src.blockedBy) ? src.blockedBy : []
@@ -1988,6 +2002,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
         integrationBranch: String(src.integrationBranch || '').trim(),
         integrationBaseBranch: String(src.integrationBaseBranch || 'origin/master').trim() || 'origin/master',
         sliceId: String(src.sliceId || '').trim(),
+        sliceBranch: String(src.sliceBranch || '').trim(),
         triageRole: String(src.triageRole || 'ready-for-agent').trim() || 'ready-for-agent',
         blockedByText: typeof src.blockedByText === 'string' ? src.blockedByText : blockedList.join(', '),
         mergedSlicesText: typeof src.mergedSlicesText === 'string' ? src.mergedSlicesText : mergedList.join(', '),
@@ -2114,10 +2129,12 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       const clean = defaultIntegrationForm(form)
       if (!coordination) return clean
       const slice = (coordination.slices || []).find(item => item.sliceId === clean.sliceId)
+      const slug = clean.featureSlug || coordination.featureSlug || ''
       return defaultIntegrationForm({
         ...clean,
         integrationBranch: coordination.integrationBranch || clean.integrationBranch,
         integrationBaseBranch: coordination.integrationBaseBranch || 'origin/master',
+        sliceBranch: slice?.branch || clean.sliceBranch || buildDefaultSliceBranch(slug, clean.sliceId),
         triageRole: slice?.triageRole || clean.triageRole,
         blockedByText: slice ? (slice.blockedBy || []).join(', ') : clean.blockedByText,
         mergedSlicesText: (coordination.mergedSlices || []).join(', '),
@@ -2149,16 +2166,23 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
           .toLowerCase()
           .replace(/[^a-z0-9-]+/g, '-')
           .replace(/^-+|-+$/g, '') || 'feature'
+        const sliceId = integration.sliceId
+          || sliceIdFromSliceTitle(previous.detail?.title || previous.issue?.title || previous.issue?.subject)
+          || 's1'
         integration = {
           ...integration,
           featureSlug: rawSlug,
-          integrationBranch: integration.integrationBranch || `feat/${rawSlug}-integration`,
-          sliceId: integration.sliceId
-            || sliceIdFromSliceTitle(previous.detail?.title || previous.issue?.title || previous.issue?.subject)
-            || 's1',
+          integrationBranch: integration.integrationBranch || `feat/${rawSlug}`,
+          sliceId,
+          sliceBranch: integration.sliceBranch || buildDefaultSliceBranch(rawSlug, sliceId),
           triageRole: integration.triageRole || 'ready-for-agent',
         }
         if (!baseBranch) baseBranch = integration.integrationBranch
+      } else if (mode === 'integration' && integration.featureSlug && !integration.sliceBranch && integration.sliceId) {
+        integration = {
+          ...integration,
+          sliceBranch: buildDefaultSliceBranch(integration.featureSlug, integration.sliceId),
+        }
       }
       return { ...previous, mode, baseBranch, integration, error: '' }
     }
@@ -2188,10 +2212,11 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
     }
 
     function buildTaskPromptRequest(snapshot, account, autoPrompt) {
-      const worktreeBranch = buildTaskWorktreeBranch(snapshot.issue)
+      const fallbackBranch = buildTaskWorktreeBranch(snapshot.issue)
       const integration = snapshot.mode === 'integration'
-        ? buildIntegrationPayloadFromForm(snapshot.integration, worktreeBranch)
+        ? buildIntegrationPayloadFromForm(snapshot.integration, fallbackBranch)
         : null
+      const worktreeBranch = integration?.sliceBranch || fallbackBranch
       return {
         accountId: account.id,
         platform: account.platform,
@@ -2212,11 +2237,12 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       const issue = cloneState.issue
       const actionKind = cloneState.actionKind
       const mode = cloneState.mode === 'integration' ? 'integration' : 'direct'
-      const worktreeBranch = buildTaskWorktreeBranch(issue)
+      const fallbackBranch = buildTaskWorktreeBranch(issue)
       const finalDraft = String(cloneState.promptDraft || '').trim()
       const integrationPayload = mode === 'integration'
-        ? buildIntegrationPayloadFromForm(cloneState.integration, worktreeBranch)
+        ? buildIntegrationPayloadFromForm(cloneState.integration, fallbackBranch)
         : null
+      const worktreeBranch = integrationPayload?.sliceBranch || fallbackBranch
       const validationError = mode === 'integration'
         ? validateIntegrationFormClient(cloneState.integration, worktreeBranch)
         : ''
@@ -2487,8 +2513,29 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       return [...new Set(String(text || '').split(/[,，\s]+/).map(item => item.trim()).filter(Boolean))]
     }
 
-    function buildIntegrationPayloadFromForm(form, sliceBranch) {
+    function syncDerivedIntegrationBranches(previousIntegration, nextIntegration) {
+      const prev = defaultIntegrationForm(previousIntegration)
+      const next = defaultIntegrationForm(nextIntegration)
+      const prevAutoInt = prev.featureSlug ? `feat/${prev.featureSlug}` : ''
+      const prevAutoSlice = buildDefaultSliceBranch(prev.featureSlug, prev.sliceId)
+      const nextAutoInt = next.featureSlug ? `feat/${next.featureSlug}` : ''
+      const nextAutoSlice = buildDefaultSliceBranch(next.featureSlug, next.sliceId)
+      const integrationBranch = next.integrationBranch === prev.integrationBranch
+        && (!prev.integrationBranch || prev.integrationBranch === prevAutoInt)
+        ? (nextAutoInt || next.integrationBranch)
+        : next.integrationBranch
+      const sliceBranch = next.sliceBranch === prev.sliceBranch
+        && (!prev.sliceBranch || prev.sliceBranch === prevAutoSlice)
+        ? (nextAutoSlice || next.sliceBranch)
+        : next.sliceBranch
+      return { ...next, integrationBranch, sliceBranch }
+    }
+
+    function buildIntegrationPayloadFromForm(form, fallbackBranch) {
       const clean = defaultIntegrationForm(form)
+      const sliceBranch = clean.sliceBranch
+        || buildDefaultSliceBranch(clean.featureSlug, clean.sliceId)
+        || String(fallbackBranch || '').trim()
       const blockedBy = parseCsvTokens(clean.blockedByText)
       // 只提交用户明确编辑的切片。前置切片仅作为依赖引用出现，交给服务端
       // coordination 真源维护；不得在这里生成空 blockedBy 覆盖磁盘依赖图。
@@ -2517,6 +2564,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
 
     function validateIntegrationFormClient(form, sliceBranch) {
       const clean = defaultIntegrationForm(form)
+      const effectiveSliceBranch = String(sliceBranch || clean.sliceBranch || '').trim()
       if (!clean.featureSlug) return 'integration 模式必须填写 Feature Slug。'
       if (!clean.integrationBranch) return 'integration 模式必须填写 Integration 分支。'
       if (['master', 'main', 'test', 'origin/master', 'origin/main', 'origin/test'].includes(clean.integrationBranch.toLowerCase())) {
@@ -2526,8 +2574,11 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       if (clean.triageRole !== 'ready-for-agent') {
         return `切片 ${clean.sliceId} 的 triage 状态为「${clean.triageRole}」，仅 ready-for-agent 切片允许开工。`
       }
-      if (sliceBranch && ['master', 'main', 'test'].includes(sliceBranch.toLowerCase())) {
-        return `slice 分支禁止指向发布分支：${sliceBranch}`
+      if (effectiveSliceBranch && ['master', 'main', 'test', 'origin/master', 'origin/main', 'origin/test'].includes(effectiveSliceBranch.toLowerCase())) {
+        return `slice 分支禁止指向发布分支：${effectiveSliceBranch}`
+      }
+      if (effectiveSliceBranch && effectiveSliceBranch.toLowerCase() === clean.integrationBranch.toLowerCase()) {
+        return `slice 分支（${effectiveSliceBranch}）不得与 integration 分支同名。`
       }
       const merged = new Set(parseCsvTokens(clean.mergedSlicesText))
       const waiting = parseCsvTokens(clean.blockedByText).filter(dep => !merged.has(dep))
@@ -2866,6 +2917,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
         renderIntegrationTextField({ t, labelKey: 'integrationSlugLabel', value: form.featureSlug, placeholderKey: 'integrationSlugPlaceholder', dataRole: 'integration-slug-input', disabled, onChange: value => onChange({ featureSlug: value }) }),
         renderIntegrationTextField({ t, labelKey: 'integrationBranchLabel', value: form.integrationBranch, placeholderKey: 'integrationBranchPlaceholder', dataRole: 'integration-branch-input', disabled, onChange: value => onChange({ integrationBranch: value }) }),
         renderIntegrationTextField({ t, labelKey: 'integrationSliceIdLabel', value: form.sliceId, placeholderKey: 'integrationSliceIdPlaceholder', dataRole: 'integration-slice-input', disabled, onChange: value => onChange({ sliceId: value }) }),
+        renderIntegrationTextField({ t, labelKey: 'integrationSliceBranchLabel', value: form.sliceBranch, placeholderKey: 'integrationSliceBranchPlaceholder', dataRole: 'integration-slice-branch-input', disabled, onChange: value => onChange({ sliceBranch: value }) }),
         renderIntegrationTriageField({ t, value: form.triageRole, disabled, onChange: value => onChange({ triageRole: value }) }),
         renderIntegrationTextField({ t, labelKey: 'integrationBlockedByLabel', value: form.blockedByText, placeholderKey: 'integrationBlockedByPlaceholder', dataRole: 'integration-blockedby-input', disabled, onChange: value => onChange({ blockedByText: value }) }),
         renderIntegrationTextField({ t, labelKey: 'integrationMergedLabel', value: form.mergedSlicesText, placeholderKey: 'integrationMergedPlaceholder', dataRole: 'integration-merged-input', disabled, readOnly: true }),
@@ -4278,6 +4330,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
             const initialIntegrationPayload = initialMode === 'integration'
               ? buildIntegrationPayloadFromForm(initialIntegration, worktreeBranch)
               : null
+            const initialWorktreeBranch = initialIntegrationPayload?.sliceBranch || worktreeBranch
             try {
               const rendered = await callRpc(rpc, 'renderPrompt', {
                 accountId: account.id,
@@ -4285,7 +4338,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
                 kind: promptKind,
                 mode: initialMode,
                 baseBranch: initialBaseBranch,
-                worktreeBranch,
+                worktreeBranch: initialWorktreeBranch,
                 issue,
                 detail,
                 autoPrompt: promptConfig,
@@ -4701,7 +4754,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       const updateTaskIntegration = React.useCallback((nextIntegration) => {
         const previous = cloneState
         if (previous.status !== 'confirm-prompt' || previous.submitting) return
-        const clean = defaultIntegrationForm(nextIntegration)
+        const clean = syncDerivedIntegrationBranches(previous.integration, nextIntegration)
         const nextBaseBranch = previous.mode === 'integration' && clean.integrationBranch
           ? clean.integrationBranch
           : previous.baseBranch
