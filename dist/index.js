@@ -35,6 +35,8 @@ const autoPromptSchema = Schema
       taskStart: Schema.string().default(''),
       taskContinue: Schema.string().default(''),
       prHandle: Schema.string().default(''),
+      // v3 三层规范变体（core/dsh/bot 多选）；core/dsh 生成的开工提示词各自独立，DSH 派发用 dsh 那份。
+      specVariants: Schema.array(Schema.string()).default(['dsh']),
     }).default({})
   : undefined
 

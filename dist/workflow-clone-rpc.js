@@ -7,9 +7,15 @@ import {
 import {
   buildReviewHandoffPacket,
   renderDualBotReviewRequest,
-  renderSingleAgentReviewPrompt,
+  renderInSessionReviewNotice,
+  renderReviewHandoffPrompt,
   verifyDualBotReviewReport,
 } from './review-handoff.js'
+import {
+  canSpawnReadonlyContextForTopology,
+  normalizeReviewTopology,
+  normalizeSpecVariant,
+} from './spec-variants.js'
 
 function ok(value) {
   return { ok: true, value }
@@ -73,7 +79,11 @@ export async function handlePrepareReviewHandoff({ payload, workflowStore, clone
     ownerApprovedSliceReview: Boolean(payload.ownerApprovedSliceReview),
     selfReportedVerification: optionalString(payload.selfReportedVerification, 'selfReportedVerification', 4000),
     reviewHead,
-    topology: optionalString(payload.topology, 'topology', 30) || 'single-agent',
+    variant: normalizeSpecVariant(optionalString(payload.variant, 'variant', 20), ''),
+    topology: normalizeReviewTopology({
+      variant: optionalString(payload.variant, 'variant', 20),
+      topology: optionalString(payload.topology, 'topology', 30),
+    }),
     implementerContextId: optionalString(payload.implementerContextId, 'implementerContextId', 120),
     reviewerContextId: optionalString(payload.reviewerContextId, 'reviewerContextId', 120),
   })
@@ -86,15 +96,20 @@ export async function handlePrepareReviewHandoff({ payload, workflowStore, clone
     workflowId, status: '待质量评审', specRef: packet.specRef,
     review: {
       ...(existingOrder?.review || {}),
-      status: '待质量评审', topology: packet.topology, expectedHead: packet.reviewHead,
+      status: '待质量评审', topology: packet.topology, variant: packet.variant || '', expectedHead: packet.reviewHead,
       requestedAt: packet.createdAt, packet,
     },
   }, { transitionReason: '发起独立只读质量评审交接' })
+  const topology = normalizeReviewTopology({ variant: packet.variant, topology: packet.topology })
+  const fixedPrompt = renderReviewHandoffPrompt(packet)
+  const inSessionNotice = topology === 'in-session' ? renderInSessionReviewNotice(packet) : ''
   return ok({
     workflowId: saved.workflowId, filePath: saved.filePath, order: saved.order, packet,
-    fixedPrompt: renderSingleAgentReviewPrompt(packet),
+    fixedPrompt,
+    inSessionNotice,
     dualBotRequest: renderDualBotReviewRequest(packet),
-    status: '待质量评审', canSpawnReadonlyContext: false,
+    status: '待质量评审',
+    canSpawnReadonlyContext: canSpawnReadonlyContextForTopology(topology),
   })
 }
 

@@ -1,6 +1,14 @@
+import { normalizeSpecVariant } from './spec-variants.js'
+
 export const PR_SAFETY_GATE = '安全门禁：严禁自行 merge、push、发布或关闭 PR——每次 merge、push、删分支、清理 worktree 或关闭 PR 均须取得人工当次确认。'
 export const SELF_REVIEW_FORBIDDEN_GATE = '隔离铁律：施工上下文严禁自审自签；编码会话内自查不等于质量放行，收尾仅可汇报「实现与验证已完成，待质量评审」。'
+export const CORE_REVIEW_GATE = '质量放行口径（core 变体）：/code-review 即最终质量门——会话内 /code-review 通过即可收尾，无独立评审、四级报告与 HEAD 校验要求。'
 export const EXP_DOC_POLICY_GATE = 'exp 例外：本项目/分支属于 exp 实验范围，不纳入 worktree 管理，在原仓库安全路径施工；文档与 Handoff 仅留自身仓库（handoff/），严禁同步到 HdbsSteveRogers。'
+
+// dsh/bot 为严格评审纪律（默认）；core 变体回退为 matt-pocock 原版 /code-review 即放行。
+export function strictReviewForVariantGate(variant) {
+  return normalizeSpecVariant(variant) !== 'core'
+}
 
 export function injectBaseBranchIntoTaskPrompt(text, baseBranch) {
   const source = String(text || '')
@@ -58,9 +66,12 @@ export function buildRuntimeBoundaryBlock({
   integration = null,
   expException = false,
   prActionMode = '',
+  variant = '',
 } = {}) {
+  const specVariant = normalizeSpecVariant(variant)
   const lines = [
     '【v3 运行边界与派工约束（外层强制生效，自定义模板不可绕过）】',
+    `- 规范变体：${specVariant}（本提示词仅供该环境使用，其他环境版本请各自另行生成）`,
     `- 派工单：${workflowId || '待分配'}（状态：${status || '待派发'}；路径：${orderFile || '待写入 .agent-workflows/'}；维护方：开发侧唯一维护）`,
     `- 施工模式：${mode || 'direct'}`,
     `- 基线分支：${baseBranch || 'origin/master'}${worktreeBranch ? `    任务分支：${worktreeBranch}` : ''}`,
@@ -75,7 +86,7 @@ export function buildRuntimeBoundaryBlock({
     lines.push('- PR 模式：需要修改代码——必须在独立 worktree 中施工（exp 例外除外），严禁直接在原主仓库修改代码，仅本地 commit、严禁 push / merge / 关闭 PR。')
   }
   if (expException) lines.push(`- ${EXP_DOC_POLICY_GATE}`)
-  lines.push(`- ${SELF_REVIEW_FORBIDDEN_GATE}`)
+  lines.push(`- ${strictReviewForVariantGate(specVariant) ? SELF_REVIEW_FORBIDDEN_GATE : CORE_REVIEW_GATE}`)
   return lines.join('\n')
 }
 
@@ -85,7 +96,9 @@ export function enforcePromptSafetyGates({
   statusTransitionRule,
   prActionMode = '',
   expException = false,
+  variant = '',
 }) {
+  const strictReview = strictReviewForVariantGate(variant)
   const body = String(rendered || '').trim()
   const parts = [body]
   const isPr = kind === 'pr-handle'
@@ -95,7 +108,7 @@ export function enforcePromptSafetyGates({
   if (isPr && !body.includes('严禁自行 merge、push、发布或关闭 PR')) {
     parts.push(PR_SAFETY_GATE)
   }
-  if (!body.includes('实现与验证已完成，待质量评审') && prActionMode !== 'review') {
+  if (strictReview && !body.includes('实现与验证已完成，待质量评审') && prActionMode !== 'review') {
     parts.push(SELF_REVIEW_FORBIDDEN_GATE)
   }
   if (expException && !body.includes('HdbsSteveRogers')) {

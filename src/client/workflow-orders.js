@@ -290,6 +290,7 @@
         worktreeBranch,
         issue: snapshot.issue,
         detail: snapshot.detail || null,
+        variant: snapshot.dispatchVariant || snapshot.variant || 'dsh',
         autoPrompt: normalizeAutoPromptConfig(autoPrompt),
         ...(integration ? { integration } : {}),
         ...(snapshot.workflowId ? { workflowId: snapshot.workflowId } : {}),

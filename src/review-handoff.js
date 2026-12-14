@@ -1,3 +1,8 @@
+import {
+  normalizeSpecVariant,
+  normalizeReviewTopology,
+} from './spec-variants.js'
+
 export const REVIEW_CONCLUSIONS = ['pass', 'pass_with_risks', 'needs_changes', 'blocked']
 
 const SHA_HEX_PATTERN = /^[0-9a-fA-F]{7,40}$/
@@ -73,7 +78,8 @@ export function buildReviewHandoffPacket(input = {}) {
       summary: verificationText || '研发未提供自报验证结果（必须独立复跑验证）',
     },
     reviewHead: String(input.reviewHead || '').trim(),
-    topology: input.topology === 'dual-bot' ? 'dual-bot' : 'single-agent',
+    variant: normalizeSpecVariant(input.variant, ''),
+    topology: normalizeReviewTopology({ variant: input.variant, topology: input.topology }),
     allowSelfSignOff: false,
     readonly: true,
     createdAt: new Date().toISOString(),
@@ -138,6 +144,67 @@ export function renderDualBotReviewRequest(packet) {
     `研发自报验证（待复核声明）：${verificationSummary}`,
     '需要回复：四级结论报告（含评审时 HEAD、复跑证据、git status 前后对比、风险、必须修改项与是否触发熔断、交付建议）',
   ].join('\n')
+}
+
+function workflowIdFromOrderFile(orderFile) {
+  const base = String(orderFile || '').split(/[\\/]/).pop() || ''
+  return base.replace(/\.json$/i, '') || 'workflow'
+}
+
+function reviewerOutputFile(packet) {
+  const orderFile = String(packet.orderFile || '').trim()
+  const directory = /^(.*[\\/])[^\\/]*$/.exec(orderFile)?.[1] || ''
+  return `${directory}review-${workflowIdFromOrderFile(orderFile)}.md`
+}
+
+// 评审者 inner prompt：/code-review standards/spec 双 subagent 两轴方法 + 只读权限 + 四级结论
+// + 评审时 HEAD + git status 前后一致性；除评审报告文件外一律只读。
+export function renderReviewerInnerPrompt(packet) {
+  const base = renderSingleAgentReviewPrompt(packet)
+  const output = reviewerOutputFile(packet)
+  return [
+    base,
+    '',
+    '【评审方法（/code-review 两轴）】',
+    '- 按 /code-review 的方法并行拆出 standards 与 spec 两个评审 subagent：standards 轴核对仓库规范、度量与 commit 纪律，spec 轴核对派工单、Spec 业务边界与具体验证目标；两侧证据合并后给出一份四级结论。',
+    '- 报告必须写明「评审时 HEAD」（评审前先记录评审分支当时的 commit SHA）。',
+    '',
+    '【产出落盘】',
+    `- 除评审报告文件 ${output} 外严禁写入或修改任何文件；该文件位于派工单目录。仅当它不在评审 worktree 内时才落盘，否则只在回复中返回报告，确保 git status 前后一致。`,
+  ].join('\n')
+}
+
+// dsh 拓扑 fixedPrompt：给施工会话的 spawn 指令 + 评审者 inner prompt。
+export function renderImplementerSubagentHandoffPrompt(packet) {
+  const output = reviewerOutputFile(packet)
+  return [
+    '【评审交接（dsh 拓扑：施工会话 spawn 评审 subagent）】',
+    '你（施工会话）的实现与验证已完成，收尾仅汇报「实现与验证已完成，待质量评审」。现在执行以下步骤派发独立评审：',
+    '1. spawn 一个评审 subagent（独立干净上下文，只读权限），把下方「评审者提示词」整段原样作为它的输入，不得混入你的实现结论。',
+    `2. 评审者只被允许写 ${output}；它返回四级结论报告后，把报告原文交回 dashboard 校验（评审时 HEAD 与 git status 前后一致性）。`,
+    '3. 你本人严禁自审自签；评审期间不要改动评审分支。',
+    '',
+    '--- 评审者提示词（原样转交，勿裁剪） ---',
+    renderReviewerInnerPrompt(packet),
+  ].join('\n')
+}
+
+// core 拓扑：会话内 /code-review 即放行，无需独立评审交接。
+export function renderInSessionReviewNotice(packet) {
+  return [
+    '【评审交接（core 拓扑：会话内 /code-review 即质量门）】',
+    `任务分支：${packet.reviewBranch}    基线：${packet.baseBranch}`,
+    '该规范版本下 /code-review 即最终质量门：在会话内运行 /code-review（内部并行 standards/spec 双 subagent 两轴），通过后按派工单状态机收尾。',
+    '无需生成独立评审交接包、四级报告或 HEAD 校验；评审报告校验流程不适用于 core 变体。',
+  ].join('\n')
+}
+
+// 按拓扑选择 fixedPrompt：dsh=spawn 指令+inner prompt，bot=评审者提示词（人工复制到独立 bot 会话），core=会话内说明。
+export function renderReviewHandoffPrompt(packet) {
+  const topology = normalizeReviewTopology({ variant: packet.variant, topology: packet.topology })
+  if (topology === 'in-session') return renderInSessionReviewNotice(packet)
+  if (topology === 'dual-bot') return renderReviewerInnerPrompt(packet)
+  return renderImplementerSubagentHandoffPrompt(packet)
 }
 
 function extractField(text, pattern) {

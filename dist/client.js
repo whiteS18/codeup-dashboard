@@ -300,21 +300,33 @@ window.__ModuleLoader__.load({
       prActionModeLabel: 'PR 处理模式',
       prActionModeReview: '纯评审（默认只读 · 独立 detached worktree）',
       prActionModeModify: '需要修改代码（独立 worktree · 严禁直接修改主仓库）',
+      specVariantsLabel: '规范环境版本（多选，每版独立生成，不合并）',
+      specVariantCore: 'core（规范本体 + agent 优化 · /code-review 即放行）',
+      specVariantDsh: 'dsh（DSH 严格纪律 · 评审 subagent 拓扑）',
+      specVariantBot: 'bot（双 Bot · 人工复制评审请求到独立 bot 会话）',
+      specVariantDispatchNote: 'DSH 会话只允许派发 dsh 那份；未选 dsh 时其余版本仅供复制，派发按钮禁用。',
+      specVariantDispatchBlocked: '未选择 dsh 规范版本，禁止把 core / bot 提示词误派到 DSH 会话。请勾选 dsh，或复制其余版本到对应环境。',
+      specVariantCopy: '复制此版本',
       reviewHandoffAction: '质量评审交接',
       reviewHandoffTitle: '独立只读质量评审交接',
       reviewHandoffNoOrder: '该任务尚未生成派工单或尚未准备工作区，请先通过「开始/继续」创建派工单。',
-      reviewHandoffIsolationNotice: '施工上下文严禁自审自签。当前平台无法自动派生全新只读上下文，生成后派工单将置为「待质量评审」，请复制完整提示词到全新干净会话（或双 Bot 评审会话）执行独立只读评审。',
+      reviewHandoffIsolationNotice: '施工上下文严禁自审自签。dsh 拓扑由施工会话调用 subagent 工具，以全新上下文启动只读评审者；生成后派工单将置为「待质量评审」，评审报告经 HEAD 与 git status 一致性校验后才可放行。',
+      reviewHandoffBotNotice: '施工上下文严禁自审自签。bot 拓扑请复制完整评审提示词到独立 bot 会话执行；生成后派工单将置为「待质量评审」，评审报告经 HEAD 与 git status 一致性校验后才可放行。',
       reviewSpecLabel: 'Spec 路径 / 链接（可选）',
       reviewSpecPlaceholder: '如 HdbsSteveRogers/project/SPEC.md 或 .codex-tasks/.../SPEC.md',
       reviewVerificationLabel: '研发自报验证（将自动标注为「待复核声明」，仅供参考）',
       reviewVerificationPlaceholder: '填写实跑的 build/test/lint 命令、结果与总耗时…',
-      reviewTopologyLabel: '评审拓扑',
-      reviewTopologySingle: '单 Agent 干净会话（推荐）',
-      reviewTopologyDual: 'Orca 双 Bot（含 HEAD 一致性校验）',
+      reviewTopologyLabel: '评审拓扑（按规范变体）',
+      reviewTopologyCore: 'core · 会话内 /code-review 即放行',
+      reviewTopologyDsh: 'dsh · 施工会话 spawn 评审 subagent（推荐）',
+      reviewTopologyBot: 'bot · 人工复制评审请求到独立 bot 会话',
+      reviewTopologySingle: 'dsh · 施工会话 spawn 评审 subagent（推荐）',
+      reviewTopologyDual: 'bot · 人工复制评审请求到独立 bot 会话（双 Bot）',
+      reviewHandoffCoreNotice: 'core 拓扑下 /code-review 即最终质量门：无需独立评审交接与报告校验。',
       reviewGenerateBtn: '生成独立只读评审交接包',
       reviewCopyPromptBtn: '复制完整评审提示词',
-      reviewPromptOutputLabel: '固定只读评审提示词（粘贴到全新干净会话）',
-      reviewDualRequestLabel: 'Orca 双 Bot 评审请求模板',
+      reviewPromptOutputLabel: '评审交接提示词',
+      reviewDualRequestLabel: 'bot 评审请求模板（人工复制到独立 bot 会话）',
       reviewVerifyTitle: '校验评审报告（HEAD 与只读一致性）',
       reviewVerifyPlaceholder: '粘贴独立评审输出的四级结论报告（含评审分支、评审时 HEAD、结论、git status 前后对比）…',
       reviewVerifyBtn: '校验报告并更新状态',
@@ -594,21 +606,33 @@ window.__ModuleLoader__.load({
       prActionModeLabel: 'PR mode',
       prActionModeReview: 'Review only (read-only detached worktree, default)',
       prActionModeModify: 'Modify code (isolated worktree; never edit main repo)',
+      specVariantsLabel: 'Spec variants (multi-select; one independent prompt each)',
+      specVariantCore: 'core (base spec · /code-review is the quality gate)',
+      specVariantDsh: 'dsh (DSH strict discipline · reviewer subagent topology)',
+      specVariantBot: 'bot (dual-bot · hand-copy review request to a separate bot session)',
+      specVariantDispatchNote: 'Only the dsh copy may be dispatched to a DSH session; without dsh, other copies are copy-only and dispatch is disabled.',
+      specVariantDispatchBlocked: 'The dsh spec variant is not selected. Refusing to dispatch a core / bot prompt to a DSH session; select dsh or copy the prompt to its own environment.',
+      specVariantCopy: 'Copy this variant',
       reviewHandoffAction: 'Review handoff',
       reviewHandoffTitle: 'Independent read-only quality review handoff',
       reviewHandoffNoOrder: 'No workflow order found for this task yet. Start or continue the task first.',
-      reviewHandoffIsolationNotice: 'Self-review is forbidden. Copy the generated prompt into a fresh clean read-only session; the workflow order is set to 待质量评审.',
+      reviewHandoffIsolationNotice: 'Self-review is forbidden. In dsh topology, the implementer session uses the subagent tool to start a read-only reviewer with a fresh context. The order moves to 待质量评审; release requires HEAD and git-status consistency checks.',
+      reviewHandoffBotNotice: 'Self-review is forbidden. In bot topology, copy the full review prompt into a separate bot session. The order moves to 待质量评审; release requires HEAD and git-status consistency checks.',
       reviewSpecLabel: 'Spec path / URL (optional)',
       reviewSpecPlaceholder: 'e.g. .codex-tasks/.../SPEC.md',
       reviewVerificationLabel: 'Self-reported verification (marked as unverified claim)',
       reviewVerificationPlaceholder: 'Commands, real results, and duration…',
-      reviewTopologyLabel: 'Review topology',
-      reviewTopologySingle: 'Single-agent clean session',
-      reviewTopologyDual: 'Orca dual-Bot (with HEAD check)',
+      reviewTopologyLabel: 'Review topology (by spec variant)',
+      reviewTopologyCore: 'core · in-session /code-review is enough',
+      reviewTopologyDsh: 'dsh · implementer spawns reviewer subagent (recommended)',
+      reviewTopologyBot: 'bot · hand-copy review request to separate bot session',
+      reviewTopologySingle: 'dsh · implementer spawns reviewer subagent (recommended)',
+      reviewTopologyDual: 'bot · dual-bot hand-copied review request',
+      reviewHandoffCoreNotice: 'core topology: /code-review is the final gate; no independent review handoff or report verification needed.',
       reviewGenerateBtn: 'Generate read-only review handoff',
       reviewCopyPromptBtn: 'Copy full review prompt',
-      reviewPromptOutputLabel: 'Fixed read-only review prompt',
-      reviewDualRequestLabel: 'Orca dual-Bot review request',
+      reviewPromptOutputLabel: 'Review handoff prompt',
+      reviewDualRequestLabel: 'Bot review request template (copy to separate bot session)',
       reviewVerifyTitle: 'Verify review report (HEAD & read-only status)',
       reviewVerifyPlaceholder: 'Paste the independent review report here…',
       reviewVerifyBtn: 'Verify report & update status',
@@ -2252,6 +2276,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
         worktreeBranch,
         issue: snapshot.issue,
         detail: snapshot.detail || null,
+        variant: snapshot.dispatchVariant || snapshot.variant || 'dsh',
         autoPrompt: normalizeAutoPromptConfig(autoPrompt),
         ...(integration ? { integration } : {}),
         ...(snapshot.workflowId ? { workflowId: snapshot.workflowId } : {}),
@@ -2615,6 +2640,30 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
 // build.mjs at an /* include: */ marker. Lives inside the module factory scope:
 // no imports/exports here; shared helpers come from sibling fragments.
 
+    const SPEC_VARIANT_IDS = ['core', 'dsh', 'bot']
+
+    function normalizeSpecVariants(raw) {
+      const list = Array.isArray(raw) ? raw : []
+      const seen = []
+      for (const item of list) {
+        const clean = String(item || '').trim().toLowerCase()
+        if (SPEC_VARIANT_IDS.includes(clean) && !seen.includes(clean)) seen.push(clean)
+      }
+      return seen.length > 0 ? seen : ['dsh']
+    }
+
+    // 主编辑器在未选 dsh 时预览第一份副本，但提交端会禁止误派到 DSH 会话。
+    function resolveDispatchVariant(selected) {
+      const list = Array.isArray(selected) && selected.length > 0 ? selected : ['dsh']
+      return list.includes('dsh') ? 'dsh' : list[0]
+    }
+
+    function specVariantLabelKey(variant) {
+      if (variant === 'core') return 'specVariantCore'
+      if (variant === 'bot') return 'specVariantBot'
+      return 'specVariantDsh'
+    }
+
     function normalizeAutoPromptConfig(raw) {
       const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
       return {
@@ -2623,6 +2672,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
         taskStart: typeof source.taskStart === 'string' ? source.taskStart : '',
         taskContinue: typeof source.taskContinue === 'string' ? source.taskContinue : '',
         prHandle: typeof source.prHandle === 'string' ? source.prHandle : '',
+        specVariants: normalizeSpecVariants(source.specVariants),
       }
     }
 
@@ -3009,6 +3059,42 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
     }
 
     /** Shared confirm-prompt editor: hint, optional mode/PR-mode/baseBranch & model picker rows, status/error, and editable draft. */
+    /** 规范环境版本多选：每个所选环境独立渲染一份开工提示词，绝不揉进同一份。 */
+    function renderSpecVariantControls({ t, specVariants = ['dsh'], dispatchVariant = 'dsh', variantPrompts = null, onSpecVariantToggle = null, disabled = false }) {
+      if (typeof onSpecVariantToggle !== 'function') return null
+      const selected = normalizeSpecVariants(specVariants)
+      const copies = Object.entries(variantPrompts || {}).filter(([variant]) => variant !== dispatchVariant && typeof variantPrompts[variant] === 'string' && variantPrompts[variant])
+      return h('div', { className: `${CN}__workflowPanel`, 'data-role': 'spec-variants-panel' },
+        h('div', { className: `${CN}__baseBranchRow` },
+          h('span', { className: `${CN}__modelPickerLabel` }, t('specVariantsLabel')),
+        ),
+        h('div', { className: `${CN}__baseBranchRow`, 'data-role': 'spec-variant-chips' },
+          SPEC_VARIANT_IDS.map((variant) => {
+            const active = selected.includes(variant)
+            return h('button', {
+              key: variant,
+              type: 'button',
+              className: `${CN}__promptVarChip${active ? ' active' : ''}`,
+              'data-action': `toggle-spec-variant-${variant}`,
+              'aria-pressed': active,
+              disabled: Boolean(disabled),
+              onClick: () => onSpecVariantToggle(variant),
+            }, t(specVariantLabelKey(variant)))
+          }),
+        ),
+        h('p', { className: `${CN}__hint`, 'data-role': 'spec-variant-dispatch-note' }, t('specVariantDispatchNote')),
+        copies.map(([variant, text]) => h('div', { key: variant, className: `${CN}__field`, 'data-role': `spec-variant-copy-${variant}` },
+          h('label', { className: `${CN}__promptEditorLabel` }, t(specVariantLabelKey(variant))),
+          h('textarea', {
+            className: `${CN}__promptTextarea`,
+            rows: 8,
+            value: text,
+            readOnly: true,
+          }),
+        )),
+      )
+    }
+
     function renderConfirmPromptSection({
       t,
       promptDraft,
@@ -3017,6 +3103,10 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       sessionModel,
       onSessionModelChange,
       hintText = '',
+      specVariants = null,
+      dispatchVariant = 'dsh',
+      variantPrompts = null,
+      onSpecVariantToggle = null,
       showBaseBranch = false,
       baseBranch = '',
       onBaseBranchChange = null,
@@ -3036,6 +3126,14 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
     }) {
       return h('div', { className: `${CN}__promptPreview` },
         h('p', { className: `${CN}__hint` }, hintText || t('promptPreviewHint')),
+        renderSpecVariantControls({
+          t,
+          specVariants: specVariants || ['dsh'],
+          dispatchVariant,
+          variantPrompts,
+          onSpecVariantToggle,
+          disabled: Boolean(submitting),
+        }),
         showWorkflowMode && renderWorkflowModeControls({
           t,
           mode,
@@ -3081,7 +3179,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
     }
 
     /** Shared footer buttons for the confirm-prompt state of both clone modals. */
-    function buildConfirmPromptFooter({ t, promptDraft, onClose, onSkipSend, onConfirmSend, submitting = false }) {
+    function buildConfirmPromptFooter({ t, promptDraft, onClose, onSkipSend, onConfirmSend, submitting = false, sendDisabled = false }) {
       return [
         h('button', {
           key: 'cancel',
@@ -3102,7 +3200,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
           type: 'button',
           className: `${CN}__button ${CN}__buttonPrimary`,
           'data-action': 'confirm-send-prompt',
-          disabled: Boolean(submitting) || !promptDraft.trim(),
+          disabled: Boolean(submitting) || Boolean(sendDisabled) || !promptDraft.trim(),
           onClick: onConfirmSend,
         }, t('promptPreviewSend')),
       ]
@@ -3402,11 +3500,25 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       return {
         fixedPrompt: reviewState.fixedPrompt || '',
         dualBotRequest: reviewState.dualBotRequest || '',
-        topology: reviewState.topology === 'dual-bot' ? 'dual-bot' : 'single-agent',
+        topology: normalizeClientReviewTopology(reviewState.topology),
         workflowId,
         currentStatus: reviewState.statusText || order?.status || '',
         canGenerate: Boolean(workflowId && order && !reviewState.busy),
       }
+    }
+
+    // core=in-session（会话内 /code-review 即放行），dsh=implementer-subagent，bot=dual-bot。
+    function normalizeClientReviewTopology(raw) {
+      const clean = String(raw || '').trim().toLowerCase()
+      if (clean === 'in-session') return 'in-session'
+      if (clean === 'dual-bot') return 'dual-bot'
+      return 'implementer-subagent'
+    }
+
+    function reviewHandoffIsolationNoticeKey(topology) {
+      if (topology === 'dual-bot') return 'reviewHandoffBotNotice'
+      if (topology === 'in-session') return 'reviewHandoffCoreNotice'
+      return 'reviewHandoffIsolationNotice'
     }
 
     function reviewHandoffDerived(reviewState) {
@@ -3444,7 +3556,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
         workflowId,
         specRef: reviewState.specRef || '',
         selfReportedVerification: reviewState.selfReportedVerification || '',
-        topology,
+        topology: normalizeClientReviewTopology(topology),
         taskName: reviewHandoffTaskName(detail, issue),
         taskUrl: taskIssueUrl(platform, issue, detail),
       }).then((res) => {
@@ -3482,7 +3594,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
     }
 
     function copyReviewHandoffPrompt({ topology, dualBotRequest, fixedPrompt, setCopied }) {
-      const text = topology === 'dual-bot' ? (dualBotRequest || fixedPrompt) : fixedPrompt
+      const text = normalizeClientReviewTopology(topology) === 'dual-bot' ? (dualBotRequest || fixedPrompt) : fixedPrompt
       if (!text) return
       void copyText(text).then(() => {
         setCopied(true)
@@ -3528,12 +3640,13 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
           h(NativeSelect, {
             value: topology,
             options: [
-              { value: 'single-agent', label: t('reviewTopologySingle') },
-              { value: 'dual-bot', label: t('reviewTopologyDual') },
+              { value: 'implementer-subagent', label: t('reviewTopologyDsh') },
+              { value: 'dual-bot', label: t('reviewTopologyBot') },
+              { value: 'in-session', label: t('reviewTopologyCore') },
             ],
             disabled: Boolean(reviewState.busy),
             ariaLabel: t('reviewTopologyLabel'),
-            onChange: next => onUpdate({ topology: next === 'dual-bot' ? 'dual-bot' : 'single-agent' }),
+            onChange: next => onUpdate({ topology: normalizeClientReviewTopology(next) }),
           }),
         ),
         h('div', { className: `${CN}__field` },
@@ -3594,7 +3707,8 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       )
     }
 
-    function renderReviewHandoffVerify({ t, reviewState, onUpdate, onVerify }) {
+    function renderReviewHandoffVerify({ t, reviewState, topology, onUpdate, onVerify }) {
+      if (topology === 'in-session') return null
       return h('div', { className: `${CN}__reviewSection`, 'data-role': 'review-verify-section' },
         h('label', { className: `${CN}__promptEditorLabel` }, t('reviewVerifyTitle')),
         h('textarea', {
@@ -3639,6 +3753,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       const handleGenerate = () => generateReviewHandoff({ rpc, reviewState, workflowId, topology, detail, issue, platform, order, canGenerate, onUpdate })
       const handleVerify = () => verifyReviewHandoff({ rpc, reviewState, workflowId, order, currentStatus, onUpdate })
       const handleCopyPrompt = () => copyReviewHandoffPrompt({ topology, dualBotRequest, fixedPrompt, setCopied })
+      const isolationNoticeKey = reviewHandoffIsolationNoticeKey(topology)
       const footer = buildReviewHandoffFooter({ t, order, canGenerate, onClose, onGenerate: handleGenerate })
       const title = reviewHandoffTitle(t, issue)
 
@@ -3651,14 +3766,14 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
         footer,
       },
       h('div', { className: `${CN}__cloneModalBody` },
-        h('p', { className: `${CN}__warning`, role: 'note', 'data-role': 'review-isolation-notice' }, t('reviewHandoffIsolationNotice')),
+        h('p', { className: `${CN}__warning`, role: 'note', 'data-role': 'review-isolation-notice' }, t(isolationNoticeKey)),
         reviewState.loading && h('p', { className: `${CN}__status`, role: 'status' }, t('detailLoading')),
         reviewState.error && h('p', { className: `${CN}__error`, role: 'alert' }, reviewState.error),
         !reviewState.loading && !order && h('p', { className: `${CN}__error`, role: 'alert', 'data-role': 'review-no-order' }, t('reviewHandoffNoOrder')),
         order && renderReviewHandoffSummary({ t, order, packet, workflowId, currentStatus }),
         order && renderReviewHandoffForm({ t, reviewState, topology, onUpdate }),
         fixedPrompt && renderReviewHandoffPrompt({ t, fixedPrompt, dualBotRequest, topology, copied, onCopy: handleCopyPrompt }),
-        order && renderReviewHandoffVerify({ t, reviewState, onUpdate, onVerify: handleVerify }),
+        order && renderReviewHandoffVerify({ t, reviewState, topology, onUpdate, onVerify: handleVerify }),
       ))
     }
 
@@ -3677,6 +3792,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       modelCatalogState,
       sessionModel,
       onSessionModelChange,
+      onSpecVariantToggle,
     }) {
       const open = cloneState.status !== 'idle'
       if (!open) return null
@@ -3699,7 +3815,11 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
         : ''
 
       const footer = isConfirmPrompt
-        ? buildConfirmPromptFooter({ t, promptDraft, onClose, onSkipSend, onConfirmSend, submitting: isSubmitting })
+        ? buildConfirmPromptFooter({
+            t, promptDraft, onClose, onSkipSend, onConfirmSend,
+            submitting: isSubmitting,
+            sendDisabled: cloneState.dispatchVariant !== 'dsh',
+          })
         : isPreparingPrompt
           ? [
               h('button', {
@@ -3755,6 +3875,10 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
           onModeChange,
           integration: cloneState.integration || null,
           onIntegrationChange,
+          specVariants: cloneState.specVariants || null,
+          dispatchVariant: cloneState.dispatchVariant || 'dsh',
+          variantPrompts: cloneState.variantPrompts || null,
+          onSpecVariantToggle,
           workflowId: cloneState.workflowId || '',
           workflowStatus: cloneState.workflowStatus || '待派发',
           submitting: isSubmitting,
@@ -3836,7 +3960,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       return `${t('loadedCount')} ${loadedCount}+ ${unit}`
     }
 
-    function IssueWorkbench({ t, rpc, workspaces, uiWorkspace, sessionRemote, autoPrompt, account, accountTools }) {
+    function IssueWorkbench({ t, rpc, workspaces, uiWorkspace, sessionRemote, autoPrompt, account, accountTools, onSaveAutoPrompt }) {
       const [organizationId, setOrganizationId] = React.useState('')
       const [projectId, setProjectId] = React.useState('all')
       const [reload, setReload] = React.useState(0)
@@ -3885,7 +4009,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
         packet: null,
         fixedPrompt: '',
         dualBotRequest: '',
-        topology: 'single-agent',
+        topology: 'implementer-subagent',
         specRef: '',
         selfReportedVerification: '',
         reportText: '',
@@ -4355,21 +4479,31 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
               ? buildIntegrationPayloadFromForm(initialIntegration, worktreeBranch)
               : null
             const initialWorktreeBranch = initialIntegrationPayload?.sliceBranch || worktreeBranch
+            const initialSpecVariants = normalizeSpecVariants(promptConfig.specVariants)
+            const initialDispatchVariant = resolveDispatchVariant(initialSpecVariants)
+            const buildVariantPayload = (variant) => ({
+              accountId: account.id,
+              platform: account.platform,
+              kind: promptKind,
+              mode: initialMode,
+              variant,
+              baseBranch: initialBaseBranch,
+              worktreeBranch: initialWorktreeBranch,
+              issue,
+              detail,
+              autoPrompt: promptConfig,
+              ...(initialIntegrationPayload ? { integration: initialIntegrationPayload } : {}),
+              ...(existingOrder?.workflowId ? { workflowId: existingOrder.workflowId } : {}),
+              validateGate: false,
+            })
             try {
-              const rendered = await callRpc(rpc, 'renderPrompt', {
-                accountId: account.id,
-                platform: account.platform,
-                kind: promptKind,
-                mode: initialMode,
-                baseBranch: initialBaseBranch,
-                worktreeBranch: initialWorktreeBranch,
-                issue,
-                detail,
-                autoPrompt: promptConfig,
-                ...(initialIntegrationPayload ? { integration: initialIntegrationPayload } : {}),
-                ...(existingOrder?.workflowId ? { workflowId: existingOrder.workflowId } : {}),
-                validateGate: false,
-              }, controller.signal)
+              // 每个所选环境独立生成一份开工提示词，绝不揉进同一份；DSH 派发用 dsh 那份。
+              const variantResults = await Promise.all(initialSpecVariants.map(async (variant) => [
+                variant,
+                await callRpc(rpc, 'renderPrompt', buildVariantPayload(variant), controller.signal),
+              ]))
+              const variantPrompts = Object.fromEntries(variantResults.map(([variant, res]) => [variant, res?.rendered || res?.prompt || '']))
+              const rendered = variantResults.find(([variant]) => variant === initialDispatchVariant)?.[1] || null
               if (controller.signal.aborted) return
               if (cloneControllerRef.current === controller) cloneControllerRef.current = null
               setCloneState({
@@ -4387,6 +4521,9 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
                 results: [],
                 workspaceId: '',
                 promptDraft: rendered?.rendered || rendered?.prompt || '',
+                specVariants: initialSpecVariants,
+                dispatchVariant: initialDispatchVariant,
+                variantPrompts,
                 error: '',
                 submitting: false,
               })
@@ -4674,6 +4811,12 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
 
       const submitConfirmedTaskPrompt = React.useCallback((sendPrompt) => {
         if (cloneState.status !== 'confirm-prompt' || cloneState.submitting || !cloneState.issue?.id) return
+        if (sendPrompt && cloneState.dispatchVariant !== 'dsh') {
+          setCloneState(previous => (previous.status === 'confirm-prompt'
+            ? { ...previous, submitting: false, error: t('specVariantDispatchBlocked') }
+            : previous))
+          return
+        }
         const organizationId = cloneState.issue.organizationId || data?.selectedOrganizationId || selectedOrganizationId
         const context = createTaskSubmission({
           cloneState, sendPrompt, organizationId, platform: account.platform,
@@ -4728,6 +4871,56 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
         submitConfirmedTaskPrompt(false)
       }, [submitConfirmedTaskPrompt])
 
+      // 多选=为多个环境各生成一份开工提示词，绝不揉进同一份；持久化上次选择。
+      const toggleTaskSpecVariant = React.useCallback((variant) => {
+        if (cloneState.status !== 'confirm-prompt' || cloneState.submitting) return
+        const current = normalizeSpecVariants(cloneState.specVariants)
+        const clean = String(variant || '').trim().toLowerCase()
+        let nextList
+        if (current.includes(clean)) {
+          if (current.length <= 1) return
+          nextList = current.filter(item => item !== clean)
+        } else {
+          nextList = SPEC_VARIANT_IDS.filter(item => item === clean || current.includes(item))
+        }
+        const nextDispatch = resolveDispatchVariant(nextList)
+        const dispatchChanged = nextDispatch !== resolveDispatchVariant(current)
+        const snapshot = {
+          ...cloneState,
+          specVariants: nextList,
+          dispatchVariant: nextDispatch,
+          error: '',
+        }
+        setCloneState(snapshot)
+        void (async () => {
+          if (typeof onSaveAutoPrompt === 'function') {
+            try { await onSaveAutoPrompt({ ...normalizeAutoPromptConfig(autoPrompt), specVariants: nextList }) } catch (_error) { /* 持久化失败不阻塞生成 */ }
+          }
+          try {
+            // 为新增的环境版本补渲染一份；派发版本变化时用新 dsh 版本重置草稿。
+            const missing = nextList.filter(item => !(cloneState.variantPrompts || {})[item] || dispatchChanged)
+            const fetched = await Promise.all(missing.map(async (item) => [
+              item,
+              await callRpc(rpc, 'renderPrompt', { ...buildTaskPromptRequest(snapshot, account, autoPrompt), variant: item }),
+            ]))
+            const additions = Object.fromEntries(fetched.map(([item, res]) => [item, res?.rendered || res?.prompt || '']))
+            const dispatchText = additions[nextDispatch] || (cloneState.variantPrompts || {})[nextDispatch] || ''
+            setCloneState(previous => (previous.status === 'confirm-prompt'
+              ? {
+                  ...previous,
+                  variantPrompts: { ...(previous.variantPrompts || {}), ...additions },
+                  promptDraft: dispatchText || previous.promptDraft,
+                  error: '',
+                }
+              : previous))
+          } catch (err) {
+            setCloneState(previous => (previous.status === 'confirm-prompt'
+              ? { ...previous, error: err?.message || t('workflowPromptSourceError') }
+              : previous))
+          }
+        })()
+      }, [cloneState, rpc, autoPrompt, account.id, account.platform, onSaveAutoPrompt, t])
+
       const updateTaskBaseBranch = React.useCallback((nextBaseBranch) => {
         setCloneState(previous => (previous.status === 'confirm-prompt' && !previous.submitting
           ? {
@@ -4755,7 +4948,12 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
             'renderPrompt',
             buildTaskPromptRequest(effective, account, autoPrompt),
           )
-          setCloneState(previous => applyTaskPromptResult(previous, effective, rendered))
+          setCloneState(previous => {
+            const next = applyTaskPromptResult(previous, effective, rendered)
+            const dispatchV = effective.dispatchVariant || 'dsh'
+            if (next === previous || !next.variantPrompts) return next
+            return { ...next, variantPrompts: { ...next.variantPrompts, [dispatchV]: next.promptDraft } }
+          })
         })().catch((err) => {
           setCloneState(previous => (taskPromptContextMatches(previous, snapshot)
             ? { ...previous, error: err?.message || t('workflowPromptSourceError') }
@@ -4837,7 +5035,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
           packet: null,
           fixedPrompt: '',
           dualBotRequest: '',
-          topology: 'single-agent',
+          topology: 'implementer-subagent',
           specRef: '',
           selfReportedVerification: '',
           reportText: '',
@@ -5033,6 +5231,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
           modelCatalogState,
           sessionModel,
           onSessionModelChange: setSessionModel,
+          onSpecVariantToggle: toggleTaskSpecVariant,
         }),
         h(ReviewHandoffModal, {
           t,
@@ -6761,6 +6960,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
                 accountId: account.id,
                 platform: account.platform,
                 kind: 'pr-handle',
+                variant: 'dsh',
                 mode: 'pr-review',
                 prActionMode: 'review',
                 baseBranch: detail?.targetBranch || pr.targetBranch || '',
@@ -6845,6 +7045,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
               accountId: account.id,
               platform: account.platform,
               kind: 'pr-handle',
+                variant: 'dsh',
               mode: 'pr-review',
               prActionMode: 'review',
               baseBranch: targetBranch,
@@ -7114,6 +7315,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
           accountId: account.id,
           platform: account.platform,
           kind: 'pr-handle',
+                variant: 'dsh',
           mode: normalized === 'modify' ? 'pr-modify' : 'pr-review',
           prActionMode: normalized,
           baseBranch: detail?.targetBranch || pr.targetBranch || '',
@@ -7720,6 +7922,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
         setDeletingId('')
         setModal({ kind: 'prompts', accountId: '', returnToList: false })
       }
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- plain helper, closures read latest snapshot
       const saveAutoPromptConfig = async (nextConfig) => {
         if (typeof form.set === 'function') {
           return Boolean(await form.set('autoPrompt', nextConfig))
@@ -7990,8 +8193,8 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
           snapshot.status === 'ready' && selected && (viewMode === 'repos'
             ? h(RepoWorkbench, { key: `repos:${selected.id}`, t, rpc, workspaces, uiWorkspace, account: selected, accountTools })
             : viewMode === 'prs'
-              ? h(PullRequestWorkbench, { key: `prs:${selected.id}`, t, rpc, workspaces, uiWorkspace, sessionRemote, autoPrompt, account: selected, accountTools })
-              : h(IssueWorkbench, { key: selected.id, t, rpc, workspaces, uiWorkspace, sessionRemote, autoPrompt, account: selected, accountTools })),
+              ? h(PullRequestWorkbench, { key: `prs:${selected.id}`, t, rpc, workspaces, uiWorkspace, sessionRemote, autoPrompt, account: selected, accountTools, onSaveAutoPrompt: saveAutoPromptConfig })
+              : h(IssueWorkbench, { key: selected.id, t, rpc, workspaces, uiWorkspace, sessionRemote, autoPrompt, account: selected, accountTools, onSaveAutoPrompt: saveAutoPromptConfig })),
         ),
         h(DialogModal, {
           open: isAccountModalOpen,

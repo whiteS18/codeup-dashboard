@@ -364,6 +364,7 @@
         setDeletingId('')
         setModal({ kind: 'prompts', accountId: '', returnToList: false })
       }
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- plain helper, closures read latest snapshot
       const saveAutoPromptConfig = async (nextConfig) => {
         if (typeof form.set === 'function') {
           return Boolean(await form.set('autoPrompt', nextConfig))
@@ -634,8 +635,8 @@
           snapshot.status === 'ready' && selected && (viewMode === 'repos'
             ? h(RepoWorkbench, { key: `repos:${selected.id}`, t, rpc, workspaces, uiWorkspace, account: selected, accountTools })
             : viewMode === 'prs'
-              ? h(PullRequestWorkbench, { key: `prs:${selected.id}`, t, rpc, workspaces, uiWorkspace, sessionRemote, autoPrompt, account: selected, accountTools })
-              : h(IssueWorkbench, { key: selected.id, t, rpc, workspaces, uiWorkspace, sessionRemote, autoPrompt, account: selected, accountTools })),
+              ? h(PullRequestWorkbench, { key: `prs:${selected.id}`, t, rpc, workspaces, uiWorkspace, sessionRemote, autoPrompt, account: selected, accountTools, onSaveAutoPrompt: saveAutoPromptConfig })
+              : h(IssueWorkbench, { key: selected.id, t, rpc, workspaces, uiWorkspace, sessionRemote, autoPrompt, account: selected, accountTools, onSaveAutoPrompt: saveAutoPromptConfig })),
         ),
         h(DialogModal, {
           open: isAccountModalOpen,

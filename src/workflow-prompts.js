@@ -3,6 +3,10 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { defaultProjectBaseDir } from './clone.js'
 import {
+  normalizeSpecVariant,
+  reviewTopologyForVariant,
+} from './spec-variants.js'
+import {
   EXP_DOC_POLICY_GATE,
   PR_SAFETY_GATE,
   SELF_REVIEW_FORBIDDEN_GATE,
@@ -104,6 +108,11 @@ export async function loadPromptTemplates(options = {}) {
     statusTransitionRule: String(mod.TASK_STATUS_TRANSITION_RULE),
     buildTaskSkillPrompt: mod.buildTaskSkillPrompt,
     buildPrSkillPrompt: mod.buildPrSkillPrompt,
+    composeSpec: typeof mod.composeSpec === 'function' ? mod.composeSpec : null,
+    buildTaskSpecPieces: typeof mod.buildTaskSpecPieces === 'function' ? mod.buildTaskSpecPieces : null,
+    renderTaskTemplate: typeof mod.renderTaskTemplate === 'function' ? mod.renderTaskTemplate : null,
+    renderPrTemplate: typeof mod.renderPrTemplate === 'function' ? mod.renderPrTemplate : null,
+    buildStatusTransitionRule: typeof mod.buildStatusTransitionRule === 'function' ? mod.buildStatusTransitionRule : null,
   }
 }
 
@@ -127,7 +136,7 @@ function inferIssueWebUrl(platform, issue, detail) {
 function renderTruthSourceBody(truthSource, options) {
   const { kind, platform, issue, pr, detail, autoPrompt, baseBranch, explicitBaseBranch } = options
   if (kind === 'pr-handle') {
-    return truthSource.buildPrSkillPrompt({ platform, pr, detail, autoPrompt })
+    return truthSource.buildPrSkillPrompt({ platform, pr, detail, autoPrompt, variant: options.variant || '' })
   }
   const inferredUrl = inferIssueWebUrl(platform, issue, detail)
   const enrichedIssue = issue && typeof issue === 'object' && inferredUrl && !issue.webUrl
@@ -137,6 +146,7 @@ function renderTruthSourceBody(truthSource, options) {
     platform, issue: enrichedIssue, detail,
     actionKind: kind === 'task-continue' ? 'continue' : 'start',
     autoPrompt,
+    variant: options.variant || '',
   })
   const metaBaseBranch = String(explicitBaseBranch || '').trim()
     || (baseBranch && baseBranch !== 'origin/master' ? baseBranch : '')
@@ -147,12 +157,16 @@ function renderTruthSourceBody(truthSource, options) {
 function buildGuardedPromptResult(options, truthSource, rawBody) {
   const kind = options.kind || 'task-start'
   const mode = options.mode || (kind === 'pr-handle' ? 'pr-review' : 'direct')
+  const statusTransitionRule = truthSource.buildStatusTransitionRule
+    ? truthSource.buildStatusTransitionRule(options.variant)
+    : truthSource.statusTransitionRule
   const guardedBody = enforcePromptSafetyGates({
     rendered: rawBody,
     kind,
-    statusTransitionRule: truthSource.statusTransitionRule,
+    statusTransitionRule,
     prActionMode: options.prActionMode || '',
     expException: Boolean(options.expException),
+    variant: options.variant || '',
   })
   const boundary = buildRuntimeBoundaryBlock({
     workflowId: options.workflowId || '',
@@ -165,6 +179,7 @@ function buildGuardedPromptResult(options, truthSource, rawBody) {
     integration: options.integration || null,
     expException: Boolean(options.expException),
     prActionMode: options.prActionMode || '',
+    variant: options.variant || '',
   })
   return {
     rendered: `${boundary}\n\n${guardedBody}`,
@@ -172,11 +187,15 @@ function buildGuardedPromptResult(options, truthSource, rawBody) {
     boundary,
     sourcePath: truthSource.sourcePath,
     kind,
-    statusTransitionRule: truthSource.statusTransitionRule,
+    variant: normalizeSpecVariant(options.variant),
+    reviewTopology: reviewTopologyForVariant(options.variant),
+    statusTransitionRule,
   }
 }
 
 export async function renderWorkflowPrompt(options = {}) {
+  const variant = normalizeSpecVariant(options.variant)
+  options = { ...options, variant }
   const kind = options.kind || 'task-start'
   if (!VALID_PROMPT_KINDS.has(kind)) {
     throw createPromptError('bad-request', `不支持的提示词类型：${kind}`)

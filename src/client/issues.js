@@ -195,11 +195,25 @@
       return {
         fixedPrompt: reviewState.fixedPrompt || '',
         dualBotRequest: reviewState.dualBotRequest || '',
-        topology: reviewState.topology === 'dual-bot' ? 'dual-bot' : 'single-agent',
+        topology: normalizeClientReviewTopology(reviewState.topology),
         workflowId,
         currentStatus: reviewState.statusText || order?.status || '',
         canGenerate: Boolean(workflowId && order && !reviewState.busy),
       }
+    }
+
+    // core=in-session（会话内 /code-review 即放行），dsh=implementer-subagent，bot=dual-bot。
+    function normalizeClientReviewTopology(raw) {
+      const clean = String(raw || '').trim().toLowerCase()
+      if (clean === 'in-session') return 'in-session'
+      if (clean === 'dual-bot') return 'dual-bot'
+      return 'implementer-subagent'
+    }
+
+    function reviewHandoffIsolationNoticeKey(topology) {
+      if (topology === 'dual-bot') return 'reviewHandoffBotNotice'
+      if (topology === 'in-session') return 'reviewHandoffCoreNotice'
+      return 'reviewHandoffIsolationNotice'
     }
 
     function reviewHandoffDerived(reviewState) {
@@ -237,7 +251,7 @@
         workflowId,
         specRef: reviewState.specRef || '',
         selfReportedVerification: reviewState.selfReportedVerification || '',
-        topology,
+        topology: normalizeClientReviewTopology(topology),
         taskName: reviewHandoffTaskName(detail, issue),
         taskUrl: taskIssueUrl(platform, issue, detail),
       }).then((res) => {
@@ -275,7 +289,7 @@
     }
 
     function copyReviewHandoffPrompt({ topology, dualBotRequest, fixedPrompt, setCopied }) {
-      const text = topology === 'dual-bot' ? (dualBotRequest || fixedPrompt) : fixedPrompt
+      const text = normalizeClientReviewTopology(topology) === 'dual-bot' ? (dualBotRequest || fixedPrompt) : fixedPrompt
       if (!text) return
       void copyText(text).then(() => {
         setCopied(true)
@@ -321,12 +335,13 @@
           h(NativeSelect, {
             value: topology,
             options: [
-              { value: 'single-agent', label: t('reviewTopologySingle') },
-              { value: 'dual-bot', label: t('reviewTopologyDual') },
+              { value: 'implementer-subagent', label: t('reviewTopologyDsh') },
+              { value: 'dual-bot', label: t('reviewTopologyBot') },
+              { value: 'in-session', label: t('reviewTopologyCore') },
             ],
             disabled: Boolean(reviewState.busy),
             ariaLabel: t('reviewTopologyLabel'),
-            onChange: next => onUpdate({ topology: next === 'dual-bot' ? 'dual-bot' : 'single-agent' }),
+            onChange: next => onUpdate({ topology: normalizeClientReviewTopology(next) }),
           }),
         ),
         h('div', { className: `${CN}__field` },
@@ -387,7 +402,8 @@
       )
     }
 
-    function renderReviewHandoffVerify({ t, reviewState, onUpdate, onVerify }) {
+    function renderReviewHandoffVerify({ t, reviewState, topology, onUpdate, onVerify }) {
+      if (topology === 'in-session') return null
       return h('div', { className: `${CN}__reviewSection`, 'data-role': 'review-verify-section' },
         h('label', { className: `${CN}__promptEditorLabel` }, t('reviewVerifyTitle')),
         h('textarea', {
@@ -432,6 +448,7 @@
       const handleGenerate = () => generateReviewHandoff({ rpc, reviewState, workflowId, topology, detail, issue, platform, order, canGenerate, onUpdate })
       const handleVerify = () => verifyReviewHandoff({ rpc, reviewState, workflowId, order, currentStatus, onUpdate })
       const handleCopyPrompt = () => copyReviewHandoffPrompt({ topology, dualBotRequest, fixedPrompt, setCopied })
+      const isolationNoticeKey = reviewHandoffIsolationNoticeKey(topology)
       const footer = buildReviewHandoffFooter({ t, order, canGenerate, onClose, onGenerate: handleGenerate })
       const title = reviewHandoffTitle(t, issue)
 
@@ -444,14 +461,14 @@
         footer,
       },
       h('div', { className: `${CN}__cloneModalBody` },
-        h('p', { className: `${CN}__warning`, role: 'note', 'data-role': 'review-isolation-notice' }, t('reviewHandoffIsolationNotice')),
+        h('p', { className: `${CN}__warning`, role: 'note', 'data-role': 'review-isolation-notice' }, t(isolationNoticeKey)),
         reviewState.loading && h('p', { className: `${CN}__status`, role: 'status' }, t('detailLoading')),
         reviewState.error && h('p', { className: `${CN}__error`, role: 'alert' }, reviewState.error),
         !reviewState.loading && !order && h('p', { className: `${CN}__error`, role: 'alert', 'data-role': 'review-no-order' }, t('reviewHandoffNoOrder')),
         order && renderReviewHandoffSummary({ t, order, packet, workflowId, currentStatus }),
         order && renderReviewHandoffForm({ t, reviewState, topology, onUpdate }),
         fixedPrompt && renderReviewHandoffPrompt({ t, fixedPrompt, dualBotRequest, topology, copied, onCopy: handleCopyPrompt }),
-        order && renderReviewHandoffVerify({ t, reviewState, onUpdate, onVerify: handleVerify }),
+        order && renderReviewHandoffVerify({ t, reviewState, topology, onUpdate, onVerify: handleVerify }),
       ))
     }
 
@@ -470,6 +487,7 @@
       modelCatalogState,
       sessionModel,
       onSessionModelChange,
+      onSpecVariantToggle,
     }) {
       const open = cloneState.status !== 'idle'
       if (!open) return null
@@ -492,7 +510,11 @@
         : ''
 
       const footer = isConfirmPrompt
-        ? buildConfirmPromptFooter({ t, promptDraft, onClose, onSkipSend, onConfirmSend, submitting: isSubmitting })
+        ? buildConfirmPromptFooter({
+            t, promptDraft, onClose, onSkipSend, onConfirmSend,
+            submitting: isSubmitting,
+            sendDisabled: cloneState.dispatchVariant !== 'dsh',
+          })
         : isPreparingPrompt
           ? [
               h('button', {
@@ -548,6 +570,10 @@
           onModeChange,
           integration: cloneState.integration || null,
           onIntegrationChange,
+          specVariants: cloneState.specVariants || null,
+          dispatchVariant: cloneState.dispatchVariant || 'dsh',
+          variantPrompts: cloneState.variantPrompts || null,
+          onSpecVariantToggle,
           workflowId: cloneState.workflowId || '',
           workflowStatus: cloneState.workflowStatus || '待派发',
           submitting: isSubmitting,
@@ -629,7 +655,7 @@
       return `${t('loadedCount')} ${loadedCount}+ ${unit}`
     }
 
-    function IssueWorkbench({ t, rpc, workspaces, uiWorkspace, sessionRemote, autoPrompt, account, accountTools }) {
+    function IssueWorkbench({ t, rpc, workspaces, uiWorkspace, sessionRemote, autoPrompt, account, accountTools, onSaveAutoPrompt }) {
       const [organizationId, setOrganizationId] = React.useState('')
       const [projectId, setProjectId] = React.useState('all')
       const [reload, setReload] = React.useState(0)
@@ -678,7 +704,7 @@
         packet: null,
         fixedPrompt: '',
         dualBotRequest: '',
-        topology: 'single-agent',
+        topology: 'implementer-subagent',
         specRef: '',
         selfReportedVerification: '',
         reportText: '',
@@ -1148,21 +1174,31 @@
               ? buildIntegrationPayloadFromForm(initialIntegration, worktreeBranch)
               : null
             const initialWorktreeBranch = initialIntegrationPayload?.sliceBranch || worktreeBranch
+            const initialSpecVariants = normalizeSpecVariants(promptConfig.specVariants)
+            const initialDispatchVariant = resolveDispatchVariant(initialSpecVariants)
+            const buildVariantPayload = (variant) => ({
+              accountId: account.id,
+              platform: account.platform,
+              kind: promptKind,
+              mode: initialMode,
+              variant,
+              baseBranch: initialBaseBranch,
+              worktreeBranch: initialWorktreeBranch,
+              issue,
+              detail,
+              autoPrompt: promptConfig,
+              ...(initialIntegrationPayload ? { integration: initialIntegrationPayload } : {}),
+              ...(existingOrder?.workflowId ? { workflowId: existingOrder.workflowId } : {}),
+              validateGate: false,
+            })
             try {
-              const rendered = await callRpc(rpc, 'renderPrompt', {
-                accountId: account.id,
-                platform: account.platform,
-                kind: promptKind,
-                mode: initialMode,
-                baseBranch: initialBaseBranch,
-                worktreeBranch: initialWorktreeBranch,
-                issue,
-                detail,
-                autoPrompt: promptConfig,
-                ...(initialIntegrationPayload ? { integration: initialIntegrationPayload } : {}),
-                ...(existingOrder?.workflowId ? { workflowId: existingOrder.workflowId } : {}),
-                validateGate: false,
-              }, controller.signal)
+              // 每个所选环境独立生成一份开工提示词，绝不揉进同一份；DSH 派发用 dsh 那份。
+              const variantResults = await Promise.all(initialSpecVariants.map(async (variant) => [
+                variant,
+                await callRpc(rpc, 'renderPrompt', buildVariantPayload(variant), controller.signal),
+              ]))
+              const variantPrompts = Object.fromEntries(variantResults.map(([variant, res]) => [variant, res?.rendered || res?.prompt || '']))
+              const rendered = variantResults.find(([variant]) => variant === initialDispatchVariant)?.[1] || null
               if (controller.signal.aborted) return
               if (cloneControllerRef.current === controller) cloneControllerRef.current = null
               setCloneState({
@@ -1180,6 +1216,9 @@
                 results: [],
                 workspaceId: '',
                 promptDraft: rendered?.rendered || rendered?.prompt || '',
+                specVariants: initialSpecVariants,
+                dispatchVariant: initialDispatchVariant,
+                variantPrompts,
                 error: '',
                 submitting: false,
               })
@@ -1467,6 +1506,12 @@
 
       const submitConfirmedTaskPrompt = React.useCallback((sendPrompt) => {
         if (cloneState.status !== 'confirm-prompt' || cloneState.submitting || !cloneState.issue?.id) return
+        if (sendPrompt && cloneState.dispatchVariant !== 'dsh') {
+          setCloneState(previous => (previous.status === 'confirm-prompt'
+            ? { ...previous, submitting: false, error: t('specVariantDispatchBlocked') }
+            : previous))
+          return
+        }
         const organizationId = cloneState.issue.organizationId || data?.selectedOrganizationId || selectedOrganizationId
         const context = createTaskSubmission({
           cloneState, sendPrompt, organizationId, platform: account.platform,
@@ -1521,6 +1566,56 @@
         submitConfirmedTaskPrompt(false)
       }, [submitConfirmedTaskPrompt])
 
+      // 多选=为多个环境各生成一份开工提示词，绝不揉进同一份；持久化上次选择。
+      const toggleTaskSpecVariant = React.useCallback((variant) => {
+        if (cloneState.status !== 'confirm-prompt' || cloneState.submitting) return
+        const current = normalizeSpecVariants(cloneState.specVariants)
+        const clean = String(variant || '').trim().toLowerCase()
+        let nextList
+        if (current.includes(clean)) {
+          if (current.length <= 1) return
+          nextList = current.filter(item => item !== clean)
+        } else {
+          nextList = SPEC_VARIANT_IDS.filter(item => item === clean || current.includes(item))
+        }
+        const nextDispatch = resolveDispatchVariant(nextList)
+        const dispatchChanged = nextDispatch !== resolveDispatchVariant(current)
+        const snapshot = {
+          ...cloneState,
+          specVariants: nextList,
+          dispatchVariant: nextDispatch,
+          error: '',
+        }
+        setCloneState(snapshot)
+        void (async () => {
+          if (typeof onSaveAutoPrompt === 'function') {
+            try { await onSaveAutoPrompt({ ...normalizeAutoPromptConfig(autoPrompt), specVariants: nextList }) } catch (_error) { /* 持久化失败不阻塞生成 */ }
+          }
+          try {
+            // 为新增的环境版本补渲染一份；派发版本变化时用新 dsh 版本重置草稿。
+            const missing = nextList.filter(item => !(cloneState.variantPrompts || {})[item] || dispatchChanged)
+            const fetched = await Promise.all(missing.map(async (item) => [
+              item,
+              await callRpc(rpc, 'renderPrompt', { ...buildTaskPromptRequest(snapshot, account, autoPrompt), variant: item }),
+            ]))
+            const additions = Object.fromEntries(fetched.map(([item, res]) => [item, res?.rendered || res?.prompt || '']))
+            const dispatchText = additions[nextDispatch] || (cloneState.variantPrompts || {})[nextDispatch] || ''
+            setCloneState(previous => (previous.status === 'confirm-prompt'
+              ? {
+                  ...previous,
+                  variantPrompts: { ...(previous.variantPrompts || {}), ...additions },
+                  promptDraft: dispatchText || previous.promptDraft,
+                  error: '',
+                }
+              : previous))
+          } catch (err) {
+            setCloneState(previous => (previous.status === 'confirm-prompt'
+              ? { ...previous, error: err?.message || t('workflowPromptSourceError') }
+              : previous))
+          }
+        })()
+      }, [cloneState, rpc, autoPrompt, account.id, account.platform, onSaveAutoPrompt, t])
+
       const updateTaskBaseBranch = React.useCallback((nextBaseBranch) => {
         setCloneState(previous => (previous.status === 'confirm-prompt' && !previous.submitting
           ? {
@@ -1548,7 +1643,12 @@
             'renderPrompt',
             buildTaskPromptRequest(effective, account, autoPrompt),
           )
-          setCloneState(previous => applyTaskPromptResult(previous, effective, rendered))
+          setCloneState(previous => {
+            const next = applyTaskPromptResult(previous, effective, rendered)
+            const dispatchV = effective.dispatchVariant || 'dsh'
+            if (next === previous || !next.variantPrompts) return next
+            return { ...next, variantPrompts: { ...next.variantPrompts, [dispatchV]: next.promptDraft } }
+          })
         })().catch((err) => {
           setCloneState(previous => (taskPromptContextMatches(previous, snapshot)
             ? { ...previous, error: err?.message || t('workflowPromptSourceError') }
@@ -1630,7 +1730,7 @@
           packet: null,
           fixedPrompt: '',
           dualBotRequest: '',
-          topology: 'single-agent',
+          topology: 'implementer-subagent',
           specRef: '',
           selfReportedVerification: '',
           reportText: '',
@@ -1826,6 +1926,7 @@
           modelCatalogState,
           sessionModel,
           onSessionModelChange: setSessionModel,
+          onSpecVariantToggle: toggleTaskSpecVariant,
         }),
         h(ReviewHandoffModal, {
           t,

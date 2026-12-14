@@ -22,6 +22,7 @@ import {
 import {
   buildReviewHandoffPacket,
   renderDualBotReviewRequest,
+  renderReviewHandoffPrompt,
   renderSingleAgentReviewPrompt,
   verifyDualBotReviewReport,
 } from '../src/review-handoff.js'
@@ -110,6 +111,53 @@ test('renderWorkflowPrompt layers runtime boundary over truth-source and prevent
   })
   assert.ok(expRes.rendered.includes(EXP_DOC_POLICY_GATE))
   assert.ok(expRes.rendered.includes('严禁同步到 HdbsSteveRogers'))
+})
+
+test('spec variants keep independent quality gates and status rules without cross-variant leakage', async () => {
+  const options = {
+    kind: 'task-start',
+    platform: 'codeup',
+    issue: { id: 'issue-v3', serialNumber: 'V3-1', title: '规范分层验证' },
+    detail: { description: '按运行环境生成独立提示词' },
+    autoPrompt: { enabled: true },
+    mode: 'direct',
+    baseBranch: 'origin/master',
+    worktreeBranch: 'feat/V3-1',
+    workflowId: 'codeup-V3-1',
+  }
+  const core = await renderWorkflowPrompt({ ...options, variant: 'core' })
+  assert.equal(core.variant, 'core')
+  assert.equal(core.reviewTopology, 'in-session')
+  assert.ok(core.rendered.includes('规范变体：core'))
+  assert.ok(core.rendered.includes('会话内 /code-review 给出 pass'))
+  assert.ok(core.rendered.includes('为最终质量门'))
+  assert.equal(core.rendered.includes('仅当独立只读质量评审'), false)
+  assert.equal(core.rendered.includes(SELF_REVIEW_FORBIDDEN_GATE), false)
+
+  const dsh = await renderWorkflowPrompt({ ...options, variant: 'dsh' })
+  assert.equal(dsh.reviewTopology, 'implementer-subagent')
+  assert.ok(dsh.rendered.includes('仅当独立只读质量评审'))
+  assert.ok(dsh.rendered.includes(SELF_REVIEW_FORBIDDEN_GATE))
+
+  const bot = await renderWorkflowPrompt({ ...options, variant: 'bot' })
+  assert.equal(bot.reviewTopology, 'dual-bot')
+  assert.ok(bot.rendered.includes('评审 bot 会话'))
+  assert.ok(bot.rendered.includes(SELF_REVIEW_FORBIDDEN_GATE))
+})
+
+test('dsh reviewer report stays beside the order and cannot dirty the review worktree', () => {
+  const packet = buildReviewHandoffPacket({
+    reviewWorktree: 'C:\\worktrees\\demo\\feat-V3-1',
+    reviewBranch: 'feat/V3-1',
+    baseBranch: 'origin/master',
+    orderFile: 'C:\\workflow-state\\.agent-workflows\\codeup-V3-1.json',
+    variant: 'dsh',
+  })
+  const prompt = renderReviewHandoffPrompt(packet)
+  assert.ok(prompt.includes('C:\\workflow-state\\.agent-workflows\\review-codeup-V3-1.md'))
+  assert.ok(prompt.includes('仅当它不在评审 worktree 内时才落盘'))
+  assert.ok(prompt.includes('subagent'))
+  assert.ok(prompt.includes('standards 与 spec'))
 })
 
 test('workflow store writes atomic JSON to .agent-workflows, enforces Chinese state machine, normalizes legacy status, and guards single-writer revision', async () => {

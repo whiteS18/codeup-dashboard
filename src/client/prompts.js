@@ -2,6 +2,30 @@
 // build.mjs at an /* include: */ marker. Lives inside the module factory scope:
 // no imports/exports here; shared helpers come from sibling fragments.
 
+    const SPEC_VARIANT_IDS = ['core', 'dsh', 'bot']
+
+    function normalizeSpecVariants(raw) {
+      const list = Array.isArray(raw) ? raw : []
+      const seen = []
+      for (const item of list) {
+        const clean = String(item || '').trim().toLowerCase()
+        if (SPEC_VARIANT_IDS.includes(clean) && !seen.includes(clean)) seen.push(clean)
+      }
+      return seen.length > 0 ? seen : ['dsh']
+    }
+
+    // 主编辑器在未选 dsh 时预览第一份副本，但提交端会禁止误派到 DSH 会话。
+    function resolveDispatchVariant(selected) {
+      const list = Array.isArray(selected) && selected.length > 0 ? selected : ['dsh']
+      return list.includes('dsh') ? 'dsh' : list[0]
+    }
+
+    function specVariantLabelKey(variant) {
+      if (variant === 'core') return 'specVariantCore'
+      if (variant === 'bot') return 'specVariantBot'
+      return 'specVariantDsh'
+    }
+
     function normalizeAutoPromptConfig(raw) {
       const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
       return {
@@ -10,6 +34,7 @@
         taskStart: typeof source.taskStart === 'string' ? source.taskStart : '',
         taskContinue: typeof source.taskContinue === 'string' ? source.taskContinue : '',
         prHandle: typeof source.prHandle === 'string' ? source.prHandle : '',
+        specVariants: normalizeSpecVariants(source.specVariants),
       }
     }
 
@@ -396,6 +421,42 @@
     }
 
     /** Shared confirm-prompt editor: hint, optional mode/PR-mode/baseBranch & model picker rows, status/error, and editable draft. */
+    /** 规范环境版本多选：每个所选环境独立渲染一份开工提示词，绝不揉进同一份。 */
+    function renderSpecVariantControls({ t, specVariants = ['dsh'], dispatchVariant = 'dsh', variantPrompts = null, onSpecVariantToggle = null, disabled = false }) {
+      if (typeof onSpecVariantToggle !== 'function') return null
+      const selected = normalizeSpecVariants(specVariants)
+      const copies = Object.entries(variantPrompts || {}).filter(([variant]) => variant !== dispatchVariant && typeof variantPrompts[variant] === 'string' && variantPrompts[variant])
+      return h('div', { className: `${CN}__workflowPanel`, 'data-role': 'spec-variants-panel' },
+        h('div', { className: `${CN}__baseBranchRow` },
+          h('span', { className: `${CN}__modelPickerLabel` }, t('specVariantsLabel')),
+        ),
+        h('div', { className: `${CN}__baseBranchRow`, 'data-role': 'spec-variant-chips' },
+          SPEC_VARIANT_IDS.map((variant) => {
+            const active = selected.includes(variant)
+            return h('button', {
+              key: variant,
+              type: 'button',
+              className: `${CN}__promptVarChip${active ? ' active' : ''}`,
+              'data-action': `toggle-spec-variant-${variant}`,
+              'aria-pressed': active,
+              disabled: Boolean(disabled),
+              onClick: () => onSpecVariantToggle(variant),
+            }, t(specVariantLabelKey(variant)))
+          }),
+        ),
+        h('p', { className: `${CN}__hint`, 'data-role': 'spec-variant-dispatch-note' }, t('specVariantDispatchNote')),
+        copies.map(([variant, text]) => h('div', { key: variant, className: `${CN}__field`, 'data-role': `spec-variant-copy-${variant}` },
+          h('label', { className: `${CN}__promptEditorLabel` }, t(specVariantLabelKey(variant))),
+          h('textarea', {
+            className: `${CN}__promptTextarea`,
+            rows: 8,
+            value: text,
+            readOnly: true,
+          }),
+        )),
+      )
+    }
+
     function renderConfirmPromptSection({
       t,
       promptDraft,
@@ -404,6 +465,10 @@
       sessionModel,
       onSessionModelChange,
       hintText = '',
+      specVariants = null,
+      dispatchVariant = 'dsh',
+      variantPrompts = null,
+      onSpecVariantToggle = null,
       showBaseBranch = false,
       baseBranch = '',
       onBaseBranchChange = null,
@@ -423,6 +488,14 @@
     }) {
       return h('div', { className: `${CN}__promptPreview` },
         h('p', { className: `${CN}__hint` }, hintText || t('promptPreviewHint')),
+        renderSpecVariantControls({
+          t,
+          specVariants: specVariants || ['dsh'],
+          dispatchVariant,
+          variantPrompts,
+          onSpecVariantToggle,
+          disabled: Boolean(submitting),
+        }),
         showWorkflowMode && renderWorkflowModeControls({
           t,
           mode,
@@ -468,7 +541,7 @@
     }
 
     /** Shared footer buttons for the confirm-prompt state of both clone modals. */
-    function buildConfirmPromptFooter({ t, promptDraft, onClose, onSkipSend, onConfirmSend, submitting = false }) {
+    function buildConfirmPromptFooter({ t, promptDraft, onClose, onSkipSend, onConfirmSend, submitting = false, sendDisabled = false }) {
       return [
         h('button', {
           key: 'cancel',
@@ -489,7 +562,7 @@
           type: 'button',
           className: `${CN}__button ${CN}__buttonPrimary`,
           'data-action': 'confirm-send-prompt',
-          disabled: Boolean(submitting) || !promptDraft.trim(),
+          disabled: Boolean(submitting) || Boolean(sendDisabled) || !promptDraft.trim(),
           onClick: onConfirmSend,
         }, t('promptPreviewSend')),
       ]
