@@ -204,12 +204,11 @@ test('registers the channel even when credentials is absent, and reports a clear
   assert.equal(resolvedRefs.length, 0)
 })
 
-test('rejects unauthenticated, non-POST, non-JSON, and mismatched requests before dispatch', async () => {
-  const unauthorized = setup({ connectionAvailable: false, api: { async load() { return {} }, async detail() { return {} } } })
-  const denied = await unauthorized.exchange({ endpoint: 'load' })
-  assert.equal(denied.status, 401)
-
-  const { exchange: send } = setup({ api: { async load() { return {} }, async detail() { return {} } } })
+test('rejects non-POST, non-JSON, and mismatched requests before dispatch', async () => {
+  // Since DSH 0.2.2-rc.2 the WebServer owns admission: the route registers
+  // with auth 'required', so unauthenticated requests never reach the handler.
+  const { exchange: send, routes } = setup({ api: { async load() { return {} }, async detail() { return {} } } })
+  assert.equal(routes[0].auth, 'required')
   assert.equal((await send({ endpoint: 'load', method: 'GET' })).status, 404)
   assert.equal((await send({ endpoint: 'load', mediaType: 'text/plain' })).status, 415)
   const mismatched = await send({ endpoint: 'load', payload: {}, body: JSON.stringify({ type: 'client-request', rpcId: 'r', method: 'detail', payload: {} }) })

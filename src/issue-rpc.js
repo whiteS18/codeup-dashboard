@@ -212,19 +212,12 @@ function readJsonBody(req, maxBytes) {
  * the Connection service's own Context, which cannot read `webServer` without
  * an inject declaration ("cannot get property webServer without inject"), so
  * the POST falls through to the SPA fallback with HTTP 405. Registering the
- * prefix route directly against `webServer`, and admitting each request with
- * Connection, keeps the same wire protocol without that broken indirection.
+ * prefix route directly against `webServer` keeps the same wire protocol.
+ * Since DSH 0.2.2-rc.2 the WebServer owns route admission itself (`auth`
+ * defaults to 'required') and passes the admitted Peer as the trailing
+ * handler argument; Connection.admit no longer exists.
  */
-async function serveRpc(req, res, connection, dispatch) {
-  const admission = connection.admit(req)
-  if ('rejection' in admission) {
-    if (!res.writableEnded) {
-      res.writeHead(admission.rejection)
-      res.end(admission.rejection === 401 ? 'unauthorized' : 'forbidden')
-    }
-    return
-  }
-
+async function serveRpc(req, res, connection, dispatch, peer) {
   let pathname
   try { pathname = new URL(req.url ?? '/', 'http://localhost').pathname }
   catch { pathname = '' }
@@ -262,7 +255,7 @@ async function serveRpc(req, res, connection, dispatch) {
   res.on('close', () => controller.abort())
   let result
   try {
-    result = await dispatch(endpoint, message.payload, controller.signal, admission.peer)
+    result = await dispatch(endpoint, message.payload, controller.signal, peer)
   } catch (_error) {
     result = { ok: false, error: { code: 'internal', message: '工作台后台服务异常。', details: {} } }
   }
@@ -534,11 +527,14 @@ export function registerIssueRpc(
   ctx.inject(['connection', 'webServer'], (scoped) => {
     const connection = scoped.get('connection')
     const webServer = scoped.get('webServer')
-    if (typeof connection?.admit !== 'function' || typeof webServer?.register !== 'function') return
+    if (typeof webServer?.register !== 'function') return
+    // DSH >= 0.2.2-rc.2: the WebServer admits the request (auth defaults to
+    // 'required') and passes the Peer as the trailing handler argument.
     scoped.effect(() => webServer.register({
       kind: 'prefix',
       path: RPC_CHANNEL,
-      handler: (req, res) => serveRpc(req, res, connection, dispatch),
+      auth: 'required',
+      handler: (req, res, peer) => serveRpc(req, res, connection, dispatch, peer),
     }), 'git-workbench: issue RPC route')
   })
 }
