@@ -1348,14 +1348,9 @@
               submitting: false,
             })
             try {
-              let primaryWorkspace = null
-              for (const repo of readyRepos) {
-                if (controller.signal.aborted) return
-                const created = await workspaces.create({ path: repo.targetDir })
-                if (!primaryWorkspace && created?.workspaceId) {
-                  primaryWorkspace = created
-                }
-              }
+              const primaryWorkspace = await openSharedSessionWorkspace(
+                workspaces, result?.baseDir, readyRepos[0]?.targetDir, controller.signal,
+              )
               if (controller.signal.aborted) return
               const shouldAutoPrompt = Boolean(primaryWorkspace?.workspaceId && promptConfig.enabled && promptText)
               if (shouldAutoPrompt && workflowId) {

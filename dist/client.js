@@ -232,7 +232,7 @@ window.__ModuleLoader__.load({
       repoCloneExists: '本地已存在该仓库。',
       repoCloneFailed: '仓库克隆失败，请检查权限或本地目录后重试。',
       repoCloneError: '克隆仓库失败。',
-      repoCreateWorkspacePrompt: '是否创建该仓库的工作区？',
+      repoCreateWorkspacePrompt: '是否打开项目根目录（agents-home）工作区？',
       repoCreateWorkspaceConfirm: '是',
       repoCreateWorkspaceCancel: '否',
       viewPrs: '查看 PR',
@@ -526,7 +526,7 @@ window.__ModuleLoader__.load({
       repoCloneExists: 'Repository already exists locally.',
       repoCloneFailed: 'Failed to clone repository. Check permissions or local directory and retry.',
       repoCloneError: 'Could not clone repository.',
-      repoCreateWorkspacePrompt: 'Create a workspace for this repository?',
+      repoCreateWorkspacePrompt: 'Open the project root (agents-home) workspace?',
       repoCreateWorkspaceConfirm: 'Yes',
       repoCreateWorkspaceCancel: 'No',
       viewPrs: 'View PRs',
@@ -1111,6 +1111,32 @@ window.__ModuleLoader__.load({
       if (/^(feat|bug|hotfix)\//i.test(normalizedId)) return normalizedId
       const prefix = workitemCategoryKind(issue) === 'bug' ? 'bug' : 'feat'
       return `${prefix}/${normalizedId}`
+    }
+
+    /**
+     * Sessions always open in the shared agents-home root (the clone baseDir,
+     * e.g. ~/project) so workspace-level rules like AGENTS.md apply. The
+     * worktree repo path stays inside the prompt/order; only the session cwd
+     * moves to the root. Falls back to the repo worktree path when baseDir is
+     * unknown (e.g. a mock or legacy response without it).
+     */
+    function resolveSessionWorkspaceRoot(baseDir, fallbackTargetDir = '') {
+      const root = String(baseDir || '').trim()
+      if (root) return root
+      return String(fallbackTargetDir || '').trim()
+    }
+
+    /**
+     * Open the single shared Workspace at the agents-home root and return it.
+     * One workspace per root: the Host resolves the same path idempotently, so
+     * repos never multiply workspace entries.
+     */
+    async function openSharedSessionWorkspace(workspaces, baseDir, fallbackTargetDir, signal) {
+      const path = resolveSessionWorkspaceRoot(baseDir, fallbackTargetDir)
+      if (!path) return null
+      if (signal?.aborted) return null
+      const created = await workspaces.create({ path })
+      return created?.workspaceId ? created : null
     }
 
     function workitemTypeBadge(t, issue) {
@@ -2422,14 +2448,12 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       }, runtime.controller.signal).catch(() => null)
     }
 
-    async function openTaskWorkspaces(context, runtime, readyRepos) {
-      let primaryWorkspace = null
-      for (const repo of readyRepos) {
-        if (runtime.controller.signal.aborted) return undefined
-        const created = await runtime.workspaces.create({ path: repo.targetDir })
-        if (!primaryWorkspace && created?.workspaceId) primaryWorkspace = created
-      }
-      return runtime.controller.signal.aborted ? undefined : primaryWorkspace
+    async function openTaskWorkspaces(context, runtime, readyRepos, baseDir = '') {
+      if (runtime.controller.signal.aborted) return undefined
+      const opened = await openSharedSessionWorkspace(
+        runtime.workspaces, baseDir, readyRepos[0]?.targetDir, runtime.controller.signal,
+      )
+      return runtime.controller.signal.aborted ? undefined : opened
     }
 
     async function openTaskSubmission(context, runtime, input) {
@@ -2440,7 +2464,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
         baseDir: result?.baseDir || '', results: readyRepos, promptDraft: context.promptText,
       }))
       try {
-        const primaryWorkspace = await openTaskWorkspaces(context, runtime, readyRepos)
+        const primaryWorkspace = await openTaskWorkspaces(context, runtime, readyRepos, result?.baseDir || '')
         if (primaryWorkspace === undefined) return
         await markTaskActive(context, runtime, { ...persisted, readyRepos })
         await runtime.finalize({
@@ -4531,14 +4555,9 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
               submitting: false,
             })
             try {
-              let primaryWorkspace = null
-              for (const repo of readyRepos) {
-                if (controller.signal.aborted) return
-                const created = await workspaces.create({ path: repo.targetDir })
-                if (!primaryWorkspace && created?.workspaceId) {
-                  primaryWorkspace = created
-                }
-              }
+              const primaryWorkspace = await openSharedSessionWorkspace(
+                workspaces, result?.baseDir, readyRepos[0]?.targetDir, controller.signal,
+              )
               if (controller.signal.aborted) return
               const shouldAutoPrompt = Boolean(primaryWorkspace?.workspaceId && promptConfig.enabled && promptText)
               if (shouldAutoPrompt && workflowId) {
@@ -5539,7 +5558,9 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
         }))
         void (async () => {
           try {
-            const created = await workspaces.create({ path: readyRepo.targetDir })
+            const created = await workspaces.create({
+              path: resolveSessionWorkspaceRoot(cloneState.baseDir, readyRepo.targetDir),
+            })
             if (controller.signal.aborted) return
             if (created?.workspaceId && uiWorkspace && typeof uiWorkspace.openWorkspace === 'function') {
               await uiWorkspace.openWorkspace(created.workspaceId)
@@ -5564,7 +5585,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
             }))
           }
         })()
-      }, [canCreateWorkspace, workspaces, uiWorkspace, t])
+      }, [canCreateWorkspace, workspaces, uiWorkspace, t, cloneState.baseDir])
 
       const closeCloneModal = React.useCallback(() => {
         cloneControllerRef.current?.abort()
@@ -6138,13 +6159,11 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       }))
     }
 
-    async function openConfirmedPrWorkspaces({ workspaces, controller, readyRepos }) {
-      let primaryWorkspace = null
-      for (const repo of readyRepos) {
-        if (controller.signal.aborted) return { aborted: true, primaryWorkspace }
-        const created = await workspaces.create({ path: repo.targetDir })
-        if (!primaryWorkspace && created?.workspaceId) primaryWorkspace = created
-      }
+    async function openConfirmedPrWorkspaces({ workspaces, controller, readyRepos, baseDir = '' }) {
+      if (controller.signal.aborted) return { aborted: true, primaryWorkspace: null }
+      const primaryWorkspace = await openSharedSessionWorkspace(
+        workspaces, baseDir, readyRepos[0]?.targetDir, controller.signal,
+      )
       return { aborted: controller.signal.aborted, primaryWorkspace }
     }
 
@@ -6274,7 +6293,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
         submitting: false,
       })
       try {
-        const opened = await openConfirmedPrWorkspaces({ workspaces, controller, readyRepos })
+        const opened = await openConfirmedPrWorkspaces({ workspaces, controller, readyRepos, baseDir: result?.baseDir || '' })
         if (opened.aborted) return
         await saveActivePrDispatchOrder({ rpc, controller, submission, resolvedWorkflowId, savedOrder, prPreStatus, readyRepos, sendPrompt, promptText })
         await finalizePrWorkspaceAndPrompt({
@@ -6920,14 +6939,9 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
               submitting: false,
             })
             try {
-              let primaryWorkspace = null
-              for (const repo of readyRepos) {
-                if (controller.signal.aborted) return
-                const created = await workspaces.create({ path: repo.targetDir })
-                if (!primaryWorkspace && created?.workspaceId) {
-                  primaryWorkspace = created
-                }
-              }
+              const primaryWorkspace = await openSharedSessionWorkspace(
+                workspaces, result?.baseDir, readyRepos[0]?.targetDir, controller.signal,
+              )
               if (controller.signal.aborted) return
               const shouldAutoPrompt = Boolean(primaryWorkspace?.workspaceId && promptConfig.enabled && promptText)
               if (shouldAutoPrompt && workflowId) {

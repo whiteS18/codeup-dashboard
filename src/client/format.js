@@ -100,6 +100,32 @@
       return `${prefix}/${normalizedId}`
     }
 
+    /**
+     * Sessions always open in the shared agents-home root (the clone baseDir,
+     * e.g. ~/project) so workspace-level rules like AGENTS.md apply. The
+     * worktree repo path stays inside the prompt/order; only the session cwd
+     * moves to the root. Falls back to the repo worktree path when baseDir is
+     * unknown (e.g. a mock or legacy response without it).
+     */
+    function resolveSessionWorkspaceRoot(baseDir, fallbackTargetDir = '') {
+      const root = String(baseDir || '').trim()
+      if (root) return root
+      return String(fallbackTargetDir || '').trim()
+    }
+
+    /**
+     * Open the single shared Workspace at the agents-home root and return it.
+     * One workspace per root: the Host resolves the same path idempotently, so
+     * repos never multiply workspace entries.
+     */
+    async function openSharedSessionWorkspace(workspaces, baseDir, fallbackTargetDir, signal) {
+      const path = resolveSessionWorkspaceRoot(baseDir, fallbackTargetDir)
+      if (!path) return null
+      if (signal?.aborted) return null
+      const created = await workspaces.create({ path })
+      return created?.workspaceId ? created : null
+    }
+
     function workitemTypeBadge(t, issue) {
       const kind = workitemCategoryKind(issue)
       const rawName = String(issue?.workitemType?.name || '').trim()

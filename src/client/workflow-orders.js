@@ -486,14 +486,12 @@
       }, runtime.controller.signal).catch(() => null)
     }
 
-    async function openTaskWorkspaces(context, runtime, readyRepos) {
-      let primaryWorkspace = null
-      for (const repo of readyRepos) {
-        if (runtime.controller.signal.aborted) return undefined
-        const created = await runtime.workspaces.create({ path: repo.targetDir })
-        if (!primaryWorkspace && created?.workspaceId) primaryWorkspace = created
-      }
-      return runtime.controller.signal.aborted ? undefined : primaryWorkspace
+    async function openTaskWorkspaces(context, runtime, readyRepos, baseDir = '') {
+      if (runtime.controller.signal.aborted) return undefined
+      const opened = await openSharedSessionWorkspace(
+        runtime.workspaces, baseDir, readyRepos[0]?.targetDir, runtime.controller.signal,
+      )
+      return runtime.controller.signal.aborted ? undefined : opened
     }
 
     async function openTaskSubmission(context, runtime, input) {
@@ -504,7 +502,7 @@
         baseDir: result?.baseDir || '', results: readyRepos, promptDraft: context.promptText,
       }))
       try {
-        const primaryWorkspace = await openTaskWorkspaces(context, runtime, readyRepos)
+        const primaryWorkspace = await openTaskWorkspaces(context, runtime, readyRepos, result?.baseDir || '')
         if (primaryWorkspace === undefined) return
         await markTaskActive(context, runtime, { ...persisted, readyRepos })
         await runtime.finalize({

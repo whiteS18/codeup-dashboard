@@ -1522,7 +1522,9 @@ test('clicking Start or Continue selects the issue and triggers cloneRepos RPC',
   assert.equal(stateSlots[3], 'issue-continue')
   assert.equal(stateSlots[6].status, 'idle')
   assert.deepEqual(JSON.parse(JSON.stringify(createdWorkspaces)), [
-    { path: '/Users/tester/project/app-repo' },
+    // The session workspace opens once at the shared agents-home root so
+    // workspace-level rules apply; the worktree path stays inside the prompt.
+    { path: '/Users/tester/project' },
   ])
   assert.deepEqual(openedWorkspaces, ['ws-1'])
   assert.equal(sessionCalls.create.length, 1)
@@ -1961,7 +1963,7 @@ test('RepoWorkbench clones selected repo, prompts to create workspace, and creat
   await new Promise(resolve => setTimeout(resolve, 25))
 
   assert.deepEqual(JSON.parse(JSON.stringify(createdWorkspaces)), [
-    { path: '/Users/tester/project/backend' },
+    { path: '/Users/tester/project' },
   ])
   assert.deepEqual(openedWorkspaces, ['ws-1'])
   assert.equal(stateSlots[6].status, 'idle')
@@ -2367,7 +2369,7 @@ test('clicking Start on an open PR clones its repository, opens workspace, and l
   await new Promise(resolve => setTimeout(resolve, 25))
 
   assert.deepEqual(JSON.parse(JSON.stringify(createdWorkspaces)), [
-    { path: '/Users/tester/project/demo-app' },
+    { path: '/Users/tester/project' },
   ])
   assert.deepEqual(openedWorkspaces, ['ws-1'])
   assert.deepEqual(JSON.parse(JSON.stringify(createdSessions)), [{ workspaceId: 'ws-1' }])

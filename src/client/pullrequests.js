@@ -416,13 +416,11 @@
       }))
     }
 
-    async function openConfirmedPrWorkspaces({ workspaces, controller, readyRepos }) {
-      let primaryWorkspace = null
-      for (const repo of readyRepos) {
-        if (controller.signal.aborted) return { aborted: true, primaryWorkspace }
-        const created = await workspaces.create({ path: repo.targetDir })
-        if (!primaryWorkspace && created?.workspaceId) primaryWorkspace = created
-      }
+    async function openConfirmedPrWorkspaces({ workspaces, controller, readyRepos, baseDir = '' }) {
+      if (controller.signal.aborted) return { aborted: true, primaryWorkspace: null }
+      const primaryWorkspace = await openSharedSessionWorkspace(
+        workspaces, baseDir, readyRepos[0]?.targetDir, controller.signal,
+      )
       return { aborted: controller.signal.aborted, primaryWorkspace }
     }
 
@@ -552,7 +550,7 @@
         submitting: false,
       })
       try {
-        const opened = await openConfirmedPrWorkspaces({ workspaces, controller, readyRepos })
+        const opened = await openConfirmedPrWorkspaces({ workspaces, controller, readyRepos, baseDir: result?.baseDir || '' })
         if (opened.aborted) return
         await saveActivePrDispatchOrder({ rpc, controller, submission, resolvedWorkflowId, savedOrder, prPreStatus, readyRepos, sendPrompt, promptText })
         await finalizePrWorkspaceAndPrompt({
@@ -1198,14 +1196,9 @@
               submitting: false,
             })
             try {
-              let primaryWorkspace = null
-              for (const repo of readyRepos) {
-                if (controller.signal.aborted) return
-                const created = await workspaces.create({ path: repo.targetDir })
-                if (!primaryWorkspace && created?.workspaceId) {
-                  primaryWorkspace = created
-                }
-              }
+              const primaryWorkspace = await openSharedSessionWorkspace(
+                workspaces, result?.baseDir, readyRepos[0]?.targetDir, controller.signal,
+              )
               if (controller.signal.aborted) return
               const shouldAutoPrompt = Boolean(primaryWorkspace?.workspaceId && promptConfig.enabled && promptText)
               if (shouldAutoPrompt && workflowId) {

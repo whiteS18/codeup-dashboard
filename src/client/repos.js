@@ -512,7 +512,9 @@
         }))
         void (async () => {
           try {
-            const created = await workspaces.create({ path: readyRepo.targetDir })
+            const created = await workspaces.create({
+              path: resolveSessionWorkspaceRoot(cloneState.baseDir, readyRepo.targetDir),
+            })
             if (controller.signal.aborted) return
             if (created?.workspaceId && uiWorkspace && typeof uiWorkspace.openWorkspace === 'function') {
               await uiWorkspace.openWorkspace(created.workspaceId)
@@ -537,7 +539,7 @@
             }))
           }
         })()
-      }, [canCreateWorkspace, workspaces, uiWorkspace, t])
+      }, [canCreateWorkspace, workspaces, uiWorkspace, t, cloneState.baseDir])
 
       const closeCloneModal = React.useCallback(() => {
         cloneControllerRef.current?.abort()
