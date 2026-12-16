@@ -1,68 +1,72 @@
 {
-  "name": "dsh-dev-dashboard",
-  "version": "1.4.0",
-  "private": true,
-  "description": "A Git account workbench with Codeup work items and GitHub issues, filters, details, and repository cloning, backed by local credential-store tokens.",
-  "type": "module",
-  "exports": {
-    ".": "./dist/index.js",
-    "./client": "./dist/client.js",
-    "./locale/*.json": "./locale/*.json",
-    "./icon": "./icon.svg",
-    "./package.json": "./package.json"
-  },
-  "files": [
-    "dist/index.js",
-    "dist/codeup.js",
-    "dist/github.js",
-    "dist/clone.js",
-    "dist/spec-variants.js",
-    "dist/clone-utils.js",
-    "dist/rich-text.js",
-    "dist/workflow-prompt-gates.js",
-    "dist/workflow-prompts.js",
-    "dist/workflow-status.js",
-    "dist/workflow-reuse.js",
-    "dist/workflow-order-store.js",
-    "dist/workflow-coordination-store.js",
-    "dist/workflow-integration.js",
-    "dist/workflow-integration-record.js",
-    "dist/workflow-store.js",
-    "dist/workflow-rpc.js",
-    "dist/workflow-clone-rpc.js",
-    "dist/review-handoff.js",
-    "dist/issue-rpc.js",
-    "dist/client.js",
-    "cordis.patch.yml",
-    "locale/*.json",
-    "icon.svg",
-    "README.md"
-  ],
-  "scripts": {
-    "build": "node ./build.mjs",
-    "check": "node ./build.mjs && node --check ./dist/index.js && node --check ./dist/codeup.js && node --check ./dist/github.js && node --check ./dist/clone.js && node --check ./dist/spec-variants.js && node --check ./dist/clone-utils.js && node --check ./dist/rich-text.js && node --check ./dist/workflow-prompt-gates.js && node --check ./dist/workflow-prompts.js && node --check ./dist/workflow-status.js && node --check ./dist/workflow-reuse.js && node --check ./dist/workflow-order-store.js && node --check ./dist/workflow-coordination-store.js && node --check ./dist/workflow-integration.js && node --check ./dist/workflow-integration-record.js && node --check ./dist/workflow-store.js && node --check ./dist/workflow-rpc.js && node --check ./dist/workflow-clone-rpc.js && node --check ./dist/review-handoff.js && node --check ./dist/issue-rpc.js && node --check ./dist/client.js && node ./test/split-metrics.test.mjs && node ./test/codeup.test.mjs && node ./test/github.test.mjs && node ./test/clone.test.mjs && node ./test/workflow.test.mjs && node ./test/host.test.mjs && node ./test/render.test.mjs && node ./test/verify.mjs"
-  },
-  "peerDependencies": {
-    "@deepseek-ai/schemastery": "^3.18.1"
-  },
-  "dsh": {
-    "bundle": {
-      "patch": "./cordis.patch.yml"
+    "name": "dsh-dev-dashboard",
+    "version": "1.4.1",
+    "private": true,
+    "description": "A Git account workbench with Codeup work items and GitHub issues, filters, details, and repository cloning, backed by local credential-store tokens.",
+    "type": "module",
+    "exports": {
+        ".": "./dist/index.js",
+        "./client": "./dist/client.js",
+        "./locale/*.json": "./locale/*.json",
+        "./icon": "./icon.svg",
+        "./package.json": "./package.json"
     },
-    "client": {
-      "platform": "web",
-      "immediately": true,
-      "inject": [
-        "@deepseek-ai/dsh-api-remotes",
-        "@deepseek-ai/dsh-api-workspace-controller",
-        "@deepseek-ai/dsh-client-connection",
-        "@deepseek-ai/dsh-client-locale",
-        "@deepseek-ai/dsh-client-ui-layout",
-        "@deepseek-ai/dsh-client-ui-primitives",
-        "@deepseek-ai/dsh-client-ui-settings",
-        "@deepseek-ai/dsh-client-ui-sidebar",
-        "@deepseek-ai/dsh-client-ui-workspace"
-      ]
+    "files": [
+        "dist/index.js",
+        "dist/codeup.js",
+        "dist/github.js",
+        "dist/clone.js",
+        "dist/spec-variants.js",
+        "dist/clone-utils.js",
+        "dist/rich-text.js",
+        "dist/workflow-prompt-gates.js",
+        "dist/workflow-prompts.js",
+        "dist/workflow-status.js",
+        "dist/workflow-reuse.js",
+        "dist/workflow-order-store.js",
+        "dist/workflow-coordination-store.js",
+        "dist/workflow-integration.js",
+        "dist/workflow-integration-record.js",
+        "dist/workflow-store.js",
+        "dist/workflow-rpc.js",
+        "dist/workflow-clone-rpc.js",
+        "dist/review-handoff.js",
+        "dist/issue-rpc.js",
+        "dist/client.js",
+        "cordis.patch.yml",
+        "locale/*.json",
+        "icon.svg",
+        "README.md"
+    ],
+    "scripts": {
+        "build": "node ./build.mjs",
+        "check": "node ./build.mjs && node --check ./dist/index.js && node --check ./dist/codeup.js && node --check ./dist/github.js && node --check ./dist/clone.js && node --check ./dist/spec-variants.js && node --check ./dist/clone-utils.js && node --check ./dist/rich-text.js && node --check ./dist/workflow-prompt-gates.js && node --check ./dist/workflow-prompts.js && node --check ./dist/workflow-status.js && node --check ./dist/workflow-reuse.js && node --check ./dist/workflow-order-store.js && node --check ./dist/workflow-coordination-store.js && node --check ./dist/workflow-integration.js && node --check ./dist/workflow-integration-record.js && node --check ./dist/workflow-store.js && node --check ./dist/workflow-rpc.js && node --check ./dist/workflow-clone-rpc.js && node --check ./dist/review-handoff.js && node --check ./dist/issue-rpc.js && node --check ./dist/client.js && node ./test/split-metrics.test.mjs && node ./test/codeup.test.mjs && node ./test/github.test.mjs && node ./test/clone.test.mjs && node ./test/workflow.test.mjs && node ./test/host.test.mjs && node ./test/render.test.mjs && node ./test/verify.mjs"
+    },
+    "peerDependencies": {
+        "@deepseek-ai/schemastery": "^3.18.1"
+    },
+    "dsh": {
+        "bundle": {
+            "patch": "./cordis.patch.yml"
+        },
+        "client": {
+            "platform": "web",
+            "immediately": true,
+            "inject": [
+                "@deepseek-ai/dsh-api-remotes",
+                "@deepseek-ai/dsh-api-workspace-controller",
+                "@deepseek-ai/dsh-client-connection",
+                "@deepseek-ai/dsh-client-locale",
+                "@deepseek-ai/dsh-client-ui-layout",
+                "@deepseek-ai/dsh-client-ui-primitives",
+                "@deepseek-ai/dsh-client-ui-settings",
+                "@deepseek-ai/dsh-client-ui-sidebar",
+                "@deepseek-ai/dsh-client-ui-workspace"
+            ]
+        }
+    },
+    "engines": {
+        "node": ">=20.0.0",
+        "dsh": ">=0.1.5-rc.1 <0.4.0-0"
     }
-  }
 }
