@@ -140,6 +140,8 @@ test('spec variants keep independent quality gates and status rules without cros
   assert.ok(dsh.rendered.includes(SELF_REVIEW_FORBIDDEN_GATE))
   // 主动派评：dsh 变体必须含 spawn 指令与内嵌评审者提示词，云效开工流转为强制动作
   assert.ok(dsh.rendered.includes('派评动作（立即执行'))
+      assert.ok(dsh.rendered.includes('review_submit'), 'dsh 闭环指令必须点名 review_submit 工具')
+      assert.ok(!dsh.rendered.includes('请人工将报告贴入'), 'dsh 提示词不得再要求人工手动粘贴评审报告')
   assert.ok(dsh.rendered.includes('subagent 工具'))
   assert.ok(dsh.rendered.includes('【评审者提示词'))
   assert.ok(dsh.rendered.includes('开工动作（先执行再读代码）'))
