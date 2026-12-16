@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import {
@@ -80,7 +80,7 @@ test('renderWorkflowPrompt layers runtime boundary over truth-source and prevent
   assert.ok(taskRes.rendered.includes('施工模式：direct'))
   assert.ok(taskRes.rendered.includes('基线分支：origin/master'))
   assert.ok(taskRes.rendered.includes('自定义指令：直接写完并推到 master：PROJ-101'))
-  assert.ok(taskRes.rendered.includes('云效状态约束：状态上限为「已自测」'))
+  assert.ok(taskRes.rendered.includes('云效状态约束（强制动作，非许可）：状态上限为「已自测」'))
   assert.ok(taskRes.rendered.includes(SELF_REVIEW_FORBIDDEN_GATE))
 
   const prRes = await renderWorkflowPrompt({
@@ -138,11 +138,21 @@ test('spec variants keep independent quality gates and status rules without cros
   assert.equal(dsh.reviewTopology, 'implementer-subagent')
   assert.ok(dsh.rendered.includes('仅当独立只读质量评审'))
   assert.ok(dsh.rendered.includes(SELF_REVIEW_FORBIDDEN_GATE))
+  // 主动派评：dsh 变体必须含 spawn 指令与内嵌评审者提示词，云效开工流转为强制动作
+  assert.ok(dsh.rendered.includes('派评动作（立即执行'))
+  assert.ok(dsh.rendered.includes('subagent 工具'))
+  assert.ok(dsh.rendered.includes('【评审者提示词'))
+  assert.ok(dsh.rendered.includes('开工动作（先执行再读代码）'))
+  assert.ok(dsh.rendered.includes('开工第一步必须流转「开发中」'))
 
   const bot = await renderWorkflowPrompt({ ...options, variant: 'bot' })
   assert.equal(bot.reviewTopology, 'dual-bot')
   assert.ok(bot.rendered.includes('评审 bot 会话'))
   assert.ok(bot.rendered.includes(SELF_REVIEW_FORBIDDEN_GATE))
+  // bot 拓扑禁止 subagent spawn 指令，改为主动生成评审请求
+  assert.ok(!bot.rendered.includes('spawn 一个只读评审者'))
+  assert.ok(bot.rendered.includes('主动生成完整评审请求'))
+  assert.ok(bot.rendered.includes('开工动作（先执行再读代码）'))
 })
 
 test('dsh reviewer report stays beside the order and cannot dirty the review worktree', () => {
@@ -691,6 +701,87 @@ test('B: order save scans integration branch/directory and blocks cross-task and
     )
     assert.deepEqual(await readFile(first.filePath), originalBytes)
     assert.deepEqual((await readdir(workflowDir)).sort(), filesBefore)
+  } finally {
+    await rm(tempRoot, { recursive: true, force: true })
+  }
+})
+
+test('out-of-band invalid statuses degrade gracefully on read, stay listed, and are repairable through the strict write path', async () => {
+  const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'dsh-corrupt-order-'))
+  try {
+    const workflowDir = path.join(tempRoot, '.agent-workflows')
+    await mkdir(workflowDir, { recursive: true })
+    const store = createWorkflowStore({ workflowDir })
+    // 带外写入的脏单（真实事故形态：有人手工/旧流程写了 v3 之外的中文或自由文本状态）
+    const corruptPath = store.orderPath('corrupt-order')
+    await writeFile(corruptPath, JSON.stringify({
+      workflowId: 'corrupt-order',
+      mode: 'direct',
+      status: '暂缓',
+      target: { id: 'corrupt-1', serialNumber: 'C-1' },
+      statusHistory: [
+        { from: '', to: '开发中', at: '2026-12-09T06:45:00.000Z', reason: '带外写入' },
+        { from: '开发中', to: '暂缓', at: '2026-12-09T06:50:00.000Z', reason: '带外写入' },
+      ],
+    }), 'utf8')
+
+    // 读路径降级而不是崩溃：原始状态保留并附标记
+    const loaded = await store.loadWorkflowOrder('corrupt-order')
+    assert.equal(loaded.status, '暂缓')
+    assert.equal(loaded.statusInvalid.raw, '暂缓')
+
+    // 列表包含脏单而不是静默丢弃
+    const listed = await store.listWorkflowOrders()
+    const inList = listed.find(order => order.workflowId === 'corrupt-order')
+    assert.ok(inList, 'corrupt order must stay visible in listWorkflowOrders')
+    assert.equal(inList.statusInvalid.raw, '暂缓')
+
+    // 修复通道：显式合法目标状态可以通过严格写路径修复脏单
+    const repaired = await store.saveWorkflowOrder(
+      { workflowId: 'corrupt-order', status: '待派发' },
+      { transitionReason: '状态机修复：暂缓 非法，按人工裁决迁回待派发' },
+    )
+    assert.equal(repaired.order.status, '待派发')
+    assert.equal(repaired.order.statusInvalid, undefined)
+    const history = repaired.order.statusHistory
+    assert.equal(history.at(-1).from, '暂缓')
+    assert.equal(history.at(-1).to, '待派发')
+
+    const reloaded = await store.loadWorkflowOrder('corrupt-order')
+    assert.equal(reloaded.status, '待派发')
+    assert.equal(reloaded.statusInvalid, undefined)
+
+    // 修复后严格性恢复：不允许的流转照常拒绝
+    await assert.rejects(
+      () => store.saveWorkflowOrder({ workflowId: 'corrupt-order', status: '已完成' }),
+      error => error.code === 'invalid-status-transition',
+    )
+
+    // 显式写入非法目标状态照常拒绝
+    await assert.rejects(
+      () => store.saveWorkflowOrder({ workflowId: 'corrupt-order', status: '暂缓' }),
+      error => error.code === 'invalid-workflow-status',
+    )
+
+    // 脏单未显式给状态时，报错信息必须点名修复方式而不是抛出通用非法状态错误
+    await writeFile(corruptPath, JSON.stringify({
+      workflowId: 'corrupt-order', mode: 'direct', status: '合并中',
+    }), 'utf8')
+    await assert.rejects(
+      () => store.saveWorkflowOrder({ workflowId: 'corrupt-order' }),
+      (error) => {
+        assert.equal(error.code, 'invalid-workflow-status')
+        assert.ok(error.message.includes('显式指定合法 v3 状态'))
+        return true
+      },
+    )
+
+    // 健康单严格性不受降级逻辑影响：研发中 → 已完成 仍然拒绝
+    await store.saveWorkflowOrder({ workflowId: 'healthy-order', status: '研发中' })
+    await assert.rejects(
+      () => store.saveWorkflowOrder({ workflowId: 'healthy-order', status: '已完成' }),
+      error => error.code === 'invalid-status-transition',
+    )
   } finally {
     await rm(tempRoot, { recursive: true, force: true })
   }

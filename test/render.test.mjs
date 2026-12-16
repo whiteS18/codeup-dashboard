@@ -14,7 +14,7 @@ import {
   verifyDualBotReviewReport,
 } from '../src/review-handoff.js'
 
-const TASK_STATUS_TRANSITION_RULE = '云效状态约束：状态上限为「已自测」，永远不改「已完成 / 已关闭」。进场研发可自动流转「开发中」；仅当独立只读质量评审给出 pass（或 pass_with_risks 且人工逐条确认）并取得人工当次确认后，才可从 .codex-tasks/ 叶子行状态派生并流转「已自测」（细则见 ref-yunxiao.md）。若当前环境无法操作云效，不改任何完成态并在汇报中说明。'
+const TASK_STATUS_TRANSITION_RULE = '云效状态约束（强制动作，非许可）：状态上限为「已自测」，永远不改「已完成 / 已关闭」。开工第一步必须流转「开发中」（见开工动作条款），跳过即违规；仅当独立只读质量评审给出 pass（或 pass_with_risks 且人工逐条确认）并取得人工当次确认后，才可从 .codex-tasks/ 叶子行状态派生并流转「已自测」（细则见 ref-yunxiao.md）。若当前环境无法操作云效，所有写操作降级为「待人工手动执行的操作清单」并在汇报中逐条说明，严禁不执行也不说明。'
 
 const zhDict = {
   title: 'Git 工作台', back: '返回对话',
@@ -4840,6 +4840,12 @@ test('v3 PR confirm-first distinguishes review vs modify modes, and ReviewHandof
 
       // Anti-self-review notice must be visible
       assert.equal(h.collect(n => n.props?.['data-role'] === 'review-isolation-notice').length, 1)
+
+      // 自动化补强：打开交接即自动生成交接包（无需先点生成按钮），提示条可见，派工单已转「待质量评审」
+      assert.equal(h.collect(n => n.props?.['data-role'] === 'review-auto-generated-hint').length, 1)
+      const orderAfterAuto = JSON.parse(await readFile(wf.store.orderPath('codeup-EWUX-RV1'), 'utf8'))
+      assert.equal(orderAfterAuto.status, '待质量评审')
+      assert.ok(orderAfterAuto.review?.packet)
 
       // Fill Spec & self-reported verification and generate handoff packet
       h.collect(n => n.props?.['data-role'] === 'review-spec-input')[0].props.onChange({ target: { value: 'docs/SPEC.md' } })

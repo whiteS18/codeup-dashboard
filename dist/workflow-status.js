@@ -7,7 +7,7 @@ const VALID_PASS_CONCLUSIONS = new Set(['pass', 'pass_with_risks'])
 
 const LEGACY_STATUS_MAP = {
   ready_to_dispatch: '待派发', pending: '待派发', queued: '待派发',
-  in_progress: '研发中', developing: '研发中', running: '研发中',
+  in_progress: '研发中', developing: '研发中', running: '研发中', 开发中: '研发中',
   pending_review: '待质量评审', ready_for_review: '待质量评审', in_review: '待质量评审',
   needs_changes: '整改中', fixing: '整改中',
   pending_confirm: '待确认', waiting_owner: '待确认', 待主人确认: '待确认', 待人工确认: '待确认',
@@ -42,12 +42,28 @@ export function normalizeWorkflowStatus(rawStatus) {
   throw statusError('invalid-workflow-status', `非法派工单状态：${text}。必须使用 v3 中文状态机。`, { rawStatus })
 }
 
+// 读路径宽容归一：带外写入的脏单（手工编辑、旧流程直改 JSON）不得让仪表盘
+// 整个崩溃，必须保留原文并附标记，把修复决定权交给人工；写入路径仍走严格版。
+export function normalizeWorkflowStatusLenient(rawStatus) {
+  const raw = String(rawStatus ?? '')
+  try {
+    return { status: normalizeWorkflowStatus(raw), invalid: null }
+  } catch (error) {
+    if (error?.code !== 'invalid-workflow-status') throw error
+    return { status: raw.trim(), invalid: { raw: raw.trim(), code: error.code } }
+  }
+}
+
 function resolveBlockedFromStatus(existing) {
-  if (existing?.blockedFromStatus) return normalizeWorkflowStatus(existing.blockedFromStatus)
+  if (existing?.blockedFromStatus) return normalizeWorkflowStatusLenient(existing.blockedFromStatus).status
   const history = Array.isArray(existing?.statusHistory) ? existing.statusHistory : []
   for (let idx = history.length - 1; idx >= 0; idx -= 1) {
     const from = String(history[idx]?.from || '').trim()
-    if (from && from !== '已阻塞') return normalizeWorkflowStatus(from)
+    if (!from || from === '已阻塞') continue
+    const lenient = normalizeWorkflowStatusLenient(from)
+    // 非法历史值（带外写入）跳过而不是炸掉恢复判定
+    if (lenient.invalid) continue
+    return lenient.status
   }
   return ''
 }
@@ -89,7 +105,14 @@ function assertInitialStatus(to) {
 export function assertValidStatusTransition(fromStatus, toStatus, context = {}) {
   const to = normalizeWorkflowStatus(toStatus)
   if (!String(fromStatus || '').trim()) return assertInitialStatus(to)
-  const from = normalizeWorkflowStatus(fromStatus)
+  const fromLenient = normalizeWorkflowStatusLenient(fromStatus)
+  if (fromLenient.invalid) {
+    // 修复通道：来源状态本身非法（带外写入的脏数据）时，状态机已经没有可守护的
+    // 合法轨迹，允许显式合法目标把单子迁回 v3——目标仍走上面的严格归一，
+    // 来源原文由 statusHistory 原样留证。合法来源的严格流转不受此影响。
+    return to
+  }
+  const from = fromLenient.status
   if (from === '待质量评审' && to === '待确认'
     && !hasValidPassReport(context?.nextOrder) && !hasValidPassReport(context?.existing)) {
     throw statusError(

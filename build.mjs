@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 const root = dirname(fileURLToPath(import.meta.url))
 const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
 assert.equal(manifest.name, 'dsh-dev-dashboard')
-assert.equal(manifest.version, '1.4.0')
+assert.equal(manifest.version, '1.4.1')
 assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml')
 assert.equal(manifest.exports['.'], './dist/index.js')
 assert.equal(manifest.exports['./client'], './dist/client.js')

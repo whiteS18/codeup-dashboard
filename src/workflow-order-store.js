@@ -2,7 +2,7 @@ import crypto from 'node:crypto'
 import { mkdir, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { defaultProjectBaseDir } from './clone.js'
-import { assertValidStatusTransition, normalizeWorkflowStatus } from './workflow-status.js'
+import { assertValidStatusTransition, normalizeWorkflowStatus, normalizeWorkflowStatusLenient } from './workflow-status.js'
 import { orderClaimsBranchOrPath, verifyOrderReuseConsistency } from './workflow-reuse.js'
 
 export const WORKFLOW_MODES = ['direct', 'integration', 'pr-review', 'pr-modify']
@@ -72,14 +72,23 @@ export async function writeJsonAtomic(filePath, data) {
   }
 }
 
+// 带外写入的脏单（手工编辑、旧流程直改 JSON 留下 v3 之外的状态）在读取时保留
+// 原文并附 statusInvalid 标记：仪表盘降级展示而不是崩溃，修复由人工显式指定
+// 合法状态后经严格写路径完成。
+function normalizeOrderStatusOnRead(order) {
+  if (!order || typeof order !== 'object' || !order.status) return order
+  const lenient = normalizeWorkflowStatusLenient(order.status)
+  order.status = lenient.status
+  if (lenient.invalid) order.statusInvalid = lenient.invalid
+  else delete order.statusInvalid
+  return order
+}
+
 async function loadOrder(context, workflowId) {
   if (!workflowId) return null
   try {
     const parsed = JSON.parse(await readFile(context.orderPath(workflowId), 'utf8'))
-    if (parsed && typeof parsed === 'object' && parsed.status) {
-      parsed.status = normalizeWorkflowStatus(parsed.status)
-    }
-    return parsed
+    return normalizeOrderStatusOnRead(parsed)
   } catch (error) {
     if (error?.code === 'ENOENT') return null
     throw error
@@ -99,7 +108,7 @@ async function listOrders(context) {
     if (!name.endsWith('.json') || name.endsWith('-integration.json') || name.startsWith('last-')) continue
     try {
       const order = JSON.parse(await readFile(path.join(context.resolvedDir, name), 'utf8'))
-      if (order?.status) order.status = normalizeWorkflowStatus(order.status)
+      normalizeOrderStatusOnRead(order)
       if (order && typeof order === 'object') orders.push(order)
     } catch { /* Ignore corrupt/unrelated JSON while scanning. */ }
   }
@@ -191,6 +200,8 @@ function mergeOrder(existing, orderInput, { workflowId, mode, nextStatus, now, t
     : ''
   return {
     ...(existing || {}), ...orderInput,
+    // 修复完成后清除读路径标记，避免 statusInvalid 脏数据被固化回磁盘
+    statusInvalid: undefined,
     schemaVersion: 'dev-loop-v3', workflowId, mode, status: nextStatus, blockedFromStatus,
     statusHistory: history, ownership: { ...SINGLE_WRITER_OWNERSHIP },
     revision: Number(existing?.revision || 0) + 1,
@@ -210,9 +221,19 @@ async function saveOrder(context, orderInput, { expectedRevision = null, transit
   assertRevision(existing, expectedRevision, workflowId)
   const mode = orderInput.mode || existing?.mode || (orderInput.kind === 'pr-handle' ? 'pr-review' : 'direct')
   if (!WORKFLOW_MODES.includes(mode)) throw storeError('bad-request', `不支持的施工模式：${mode}。`)
-  const nextStatus = orderInput.status
-    ? normalizeWorkflowStatus(orderInput.status)
-    : (existing?.status ? normalizeWorkflowStatus(existing.status) : '待派发')
+  let nextStatus
+  if (orderInput.status) {
+    nextStatus = normalizeWorkflowStatus(orderInput.status)
+  } else if (existing?.statusInvalid) {
+    // 修复脏单必须显式指定合法目标状态；自动沿用非法旧值等于把脏数据合法化。
+    throw storeError(
+      'invalid-workflow-status',
+      `派工单当前状态「${existing.statusInvalid.raw}」非法，必须显式指定合法 v3 状态完成修复。`,
+      { rawStatus: existing.statusInvalid.raw, workflowId },
+    )
+  } else {
+    nextStatus = existing?.status ? normalizeWorkflowStatus(existing.status) : '待派发'
+  }
   assertValidStatusTransition(existing?.status || '', nextStatus, { existing, nextOrder: orderInput })
   await assertOrderSaveGuards(context, { existing, workflowId, orderInput, mode, nextStatus })
   const now = new Date().toISOString()
