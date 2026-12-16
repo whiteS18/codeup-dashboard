@@ -2304,9 +2304,15 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       const effectiveBaseBranch = mode === 'integration'
         ? (integrationPayload?.integrationBranch || baseBranch)
         : baseBranch
+      const detail = cloneState.detail || null
       return {
         issue,
-        detail: cloneState.detail || null,
+        detail,
+        sessionTitle: dispatchSessionTitle({
+          serialNumber: detail?.serialNumber || issue.serialNumber || '',
+          title: detail?.title || detail?.subject || issue.title || issue.subject || '',
+          id: issue.id,
+        }),
         actionKind,
         promptKind: actionKind === 'continue' ? 'task-continue' : 'task-start',
         mode,
@@ -2505,6 +2511,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
           sendPrompt: Boolean(context.sendPrompt && context.promptText),
           promptText: context.promptText,
           modelSelection: context.modelSelection,
+          sessionTitle: context.sessionTitle,
         })
       } catch (error) {
         if (runtime.controller.signal.aborted) return
@@ -3208,7 +3215,29 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       ]
     }
 
-    async function launchTaskSkillSession(sessionRemote, uiWorkspace, { workspaceId, sessionId: initialSessionId = '', prompt, modelSelection = null }) {
+    // 派工会话的可见标题：任务/PR 的「编号 标题」。提示词首行是 v3 运行边界
+    // 门闸，若交给自动命名会话标题就是一截门闸文本，必须在发送前用任务标题钉死。
+    function dispatchSessionTitle(target) {
+      const source = target && typeof target === 'object' ? target : {}
+      const serial = String(source.serialNumber || '').trim()
+      const title = String(source.title || source.subject || '').trim()
+      if (!title) return serial || String(source.id || '').trim()
+      if (!serial || title.startsWith(serial)) return title
+      return `${serial} ${title}`
+    }
+
+    // 标题是尽力而为的命名：用户标题事件一旦写入就会钉死标题并取代自动命名，
+    // 失败（如旧主机没有 rename 接口）不得中断派工提示词发送。
+    async function pinSessionTitle(sessionRemote, sessionId, title) {
+      if (!sessionRemote || !sessionId || typeof sessionRemote.rename !== 'function') return
+      const clean = String(title || '').replace(/\s+/gu, ' ').trim()
+      if (!clean) return
+      try {
+        remoteValue(await sessionRemote.rename({ sessionId, title: clean }))
+      } catch (_error) { /* Best-effort session title; the dispatch prompt still sends. */ }
+    }
+
+    async function launchTaskSkillSession(sessionRemote, uiWorkspace, { workspaceId, sessionId: initialSessionId = '', prompt, modelSelection = null, title = '' }) {
       let sessionId = typeof initialSessionId === 'string' ? initialSessionId : ''
       if (!sessionId) {
         const created = remoteValue(await sessionRemote.create({ workspaceId }))
@@ -3221,6 +3250,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
           }
         }
       }
+      await pinSessionTitle(sessionRemote, sessionId, title)
       if (modelSelection && canSelectSessionModel(sessionRemote)) {
         remoteValue(await sessionRemote.selectModel({
           sessionId,
@@ -4242,7 +4272,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       }, [hasMore, loading, loadingMore, loadMoreError, loadMore])
 
       const finalizeTaskWorkspaceAndPrompt = React.useCallback(async ({
-        controller, issue, actionKind, baseBranch: requestedBaseBranch = '', baseDir, results, workspaceId, sendPrompt, promptText, modelSelection = null,
+        controller, issue, actionKind, baseBranch: requestedBaseBranch = '', baseDir, results, workspaceId, sendPrompt, promptText, modelSelection = null, sessionTitle = '',
       }) => {
         const hasConnectAndOpen = Boolean(
           sendPrompt
@@ -4274,6 +4304,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
                 sessionId,
                 prompt: promptText,
                 modelSelection,
+                title: sessionTitle,
               })
             } catch (skillError) {
               if (controller.signal.aborted) return
@@ -4370,6 +4401,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
                 sessionId: openedSessionId,
                 prompt: promptText,
                 modelSelection,
+                title: sessionTitle,
               })
             } catch (skillError) {
               if (controller.signal.aborted) return
@@ -4739,6 +4771,11 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
                 sendPrompt: shouldAutoPrompt,
                 promptText,
                 modelSelection: null,
+                sessionTitle: dispatchSessionTitle({
+                  serialNumber: detail?.serialNumber || issue.serialNumber || '',
+                  title: detail?.title || detail?.subject || issue.title || issue.subject || '',
+                  id: issue.id,
+                }),
               })
               return
             } catch (workspaceError) {
@@ -4853,6 +4890,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
             sendPrompt: Boolean(context.sendPrompt && context.promptText),
             promptText: context.promptText,
             modelSelection: context.modelSelection,
+            sessionTitle: context.sessionTitle,
           })
           return
         }
@@ -6340,6 +6378,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       void finalizePrWorkspaceAndPrompt({
         controller,
         pr: submission.pr,
+        detail: submission.detail || null,
         baseDir: cloneState.baseDir || '',
         results: cloneState.results || [],
         workspaceId: cloneState.workspaceId,
@@ -6531,6 +6570,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
         await finalizePrWorkspaceAndPrompt({
           controller,
           pr: submission.pr,
+          detail: submission.detail || null,
           baseDir: result?.baseDir || '',
           results,
           workspaceId: opened.primaryWorkspace?.workspaceId || '',
@@ -6777,8 +6817,13 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       }, [hasMore, loading, loadingMore, loadMoreError, loadMore])
 
       const finalizePrWorkspaceAndPrompt = React.useCallback(async ({
-        controller, pr, baseDir, results, workspaceId, sendPrompt, promptText, modelSelection = null,
+        controller, pr, detail = null, baseDir, results, workspaceId, sendPrompt, promptText, modelSelection = null,
       }) => {
+        const sessionTitle = dispatchSessionTitle({
+          serialNumber: detail?.serialNumber || pr?.serialNumber || '',
+          title: detail?.title || pr?.title || '',
+          id: pr?.id || '',
+        })
         const hasConnectAndOpen = Boolean(
           sendPrompt
           && workspaceId
@@ -6807,6 +6852,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
                 sessionId,
                 prompt: promptText,
                 modelSelection,
+                title: sessionTitle,
               })
             } catch (skillError) {
               if (controller.signal.aborted) return
@@ -6891,6 +6937,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
                 sessionId: openedSessionId,
                 prompt: promptText,
                 modelSelection,
+                title: sessionTitle,
               })
             } catch (skillError) {
               if (controller.signal.aborted) return
@@ -7199,6 +7246,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
               await finalizePrWorkspaceAndPrompt({
                 controller,
                 pr,
+                detail,
                 baseDir: result?.baseDir || '',
                 results,
                 workspaceId: primaryWorkspace?.workspaceId || '',

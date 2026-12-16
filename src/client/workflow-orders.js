@@ -316,9 +316,15 @@
       const effectiveBaseBranch = mode === 'integration'
         ? (integrationPayload?.integrationBranch || baseBranch)
         : baseBranch
+      const detail = cloneState.detail || null
       return {
         issue,
-        detail: cloneState.detail || null,
+        detail,
+        sessionTitle: dispatchSessionTitle({
+          serialNumber: detail?.serialNumber || issue.serialNumber || '',
+          title: detail?.title || detail?.subject || issue.title || issue.subject || '',
+          id: issue.id,
+        }),
         actionKind,
         promptKind: actionKind === 'continue' ? 'task-continue' : 'task-start',
         mode,
@@ -517,6 +523,7 @@
           sendPrompt: Boolean(context.sendPrompt && context.promptText),
           promptText: context.promptText,
           modelSelection: context.modelSelection,
+          sessionTitle: context.sessionTitle,
         })
       } catch (error) {
         if (runtime.controller.signal.aborted) return

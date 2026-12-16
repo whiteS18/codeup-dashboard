@@ -1415,7 +1415,7 @@ test('clicking Start or Continue selects the issue and triggers cloneRepos RPC',
       if (workspaceOpenError) throw workspaceOpenError
     },
   }
-  const sessionCalls = { create: [], prompt: [] }
+  const sessionCalls = { create: [], prompt: [], rename: [] }
   const sessionRemote = {
     async create(request) {
       sessionCalls.create.push(request)
@@ -1424,6 +1424,10 @@ test('clicking Start or Continue selects the issue and triggers cloneRepos RPC',
     async prompt(request) {
       sessionCalls.prompt.push(request)
       return { ok: true, value: { accepted: true } }
+    },
+    async rename(request) {
+      sessionCalls.rename.push(request)
+      return { ok: true, value: { title: request.title, seq: 1 } }
     },
   }
   plugin.apply({
@@ -1554,6 +1558,10 @@ test('clicking Start or Continue selects the issue and triggers cloneRepos RPC',
   assert.equal(promptText.split(TASK_STATUS_TRANSITION_RULE).length - 1, 1)
   assert.match(promptText, /修复登录超时/)
   assert.match(promptText, /完整描述：把登录超时改为 60s/)
+  // 会话标题必须是任务标题，而不是提示词首行（v3 运行边界门闸）。
+  assert.deepEqual(JSON.parse(JSON.stringify(sessionCalls.rename)), [
+    { sessionId: 'sess-1', title: 'EWUX-3759 修复登录超时' },
+  ])
 
   workspaceOpenError = new Error('workspace busy')
   buttons[1].props.onClick({ stopPropagation() {} })
@@ -2257,6 +2265,7 @@ test('clicking Start on an open PR clones its repository, opens workspace, and l
       openedWorkspaces.push(id)
     },
   }
+  const renamedSessions = []
   const sessionRemote = {
     async create(input) {
       createdSessions.push(input)
@@ -2265,6 +2274,10 @@ test('clicking Start on an open PR clones its repository, opens workspace, and l
     async prompt(input) {
       sentPrompts.push(input)
       return { ok: true, value: {} }
+    },
+    async rename(input) {
+      renamedSessions.push(input)
+      return { ok: true, value: { title: input.title, seq: 1 } }
     },
   }
   const ghSnapshot = {
@@ -2385,6 +2398,10 @@ test('clicking Start on an open PR clones its repository, opens workspace, and l
   assert.ok(sentPrompts[0].content[0].text.includes('待质量评审'))
   assert.ok(sentPrompts[0].content[0].text.includes('严禁自行 merge、push、发布或关闭 PR'))
   assert.equal(sentPrompts[0].content[0].text.includes('PR 描述或任务明确要求'), false)
+  // 会话标题必须是 PR 标题，而不是提示词首行（v3 运行边界门闸）。
+  assert.deepEqual(JSON.parse(JSON.stringify(renamedSessions)), [
+    { sessionId: 'sess-1', title: '#12 Support PR viewer' },
+  ])
   assert.equal(stateSlots[8].status, 'idle')
 
   const cloneCall = rpcCalls.find(call => call.endpoint === 'cloneRepo')
@@ -2604,7 +2621,7 @@ test('supports custom start/continue templates, disabled auto-send, and confirm-
     const registrations = []
     const openedWorkspaces = []
     const focusedSessions = []
-    const sessionCalls = { create: [], prompt: [] }
+    const sessionCalls = { create: [], prompt: [], rename: [] }
     const rpc = {
       async call(_channel, endpoint, payload) {
         if (endpoint === 'load') {
@@ -2637,6 +2654,7 @@ test('supports custom start/continue templates, disabled auto-send, and confirm-
     const sessionRemote = {
       async create(req) { sessionCalls.create.push(req); return { ok: true, value: { sessionId: 'sess-9' } } },
       async prompt(req) { sessionCalls.prompt.push(req); return { ok: true, value: { accepted: true } } },
+      async rename(req) { sessionCalls.rename.push(req); return { ok: true, value: { title: req.title, seq: 1 } } },
     }
     const snap = {
       status: 'ready',
@@ -2755,6 +2773,10 @@ test('supports custom start/continue templates, disabled auto-send, and confirm-
   assert.ok(contSentText.includes('【v3 运行边界与派工约束'))
   assert.ok(contSentText.includes('CONT T-2: 进行中B'))
   assert.ok(contSentText.includes(TASK_STATUS_TRANSITION_RULE))
+  // 会话标题必须是任务标题，而不是提示词首行（v3 运行边界门闸）。
+  assert.deepEqual(JSON.parse(JSON.stringify(contRes.sessionCalls.rename)), [
+    { sessionId: 'sess-9', title: 'T-2 进行中B' },
+  ])
 
   // 3. Disabled auto-send opens workspace without creating a session
   const disabledRes = await runTaskAction({
@@ -2778,6 +2800,9 @@ test('supports custom start/continue templates, disabled auto-send, and confirm-
   assert.ok(confirmSendRes.previewDraft.includes(TASK_STATUS_TRANSITION_RULE))
   assert.equal(confirmSendRes.openedWorkspaces[0], 'ws-9')
   assert.equal(confirmSendRes.sessionCalls.prompt[0].content[0].text, 'EDITED BY USER: T-1')
+  assert.deepEqual(JSON.parse(JSON.stringify(confirmSendRes.sessionCalls.rename)), [
+    { sessionId: 'sess-9', title: 'T-1 新任务A' },
+  ])
 
   // 5. Confirm-before-send skip opens workspace without sending
   const confirmSkipRes = await runTaskAction({

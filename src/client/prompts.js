@@ -568,7 +568,29 @@
       ]
     }
 
-    async function launchTaskSkillSession(sessionRemote, uiWorkspace, { workspaceId, sessionId: initialSessionId = '', prompt, modelSelection = null }) {
+    // 派工会话的可见标题：任务/PR 的「编号 标题」。提示词首行是 v3 运行边界
+    // 门闸，若交给自动命名会话标题就是一截门闸文本，必须在发送前用任务标题钉死。
+    function dispatchSessionTitle(target) {
+      const source = target && typeof target === 'object' ? target : {}
+      const serial = String(source.serialNumber || '').trim()
+      const title = String(source.title || source.subject || '').trim()
+      if (!title) return serial || String(source.id || '').trim()
+      if (!serial || title.startsWith(serial)) return title
+      return `${serial} ${title}`
+    }
+
+    // 标题是尽力而为的命名：用户标题事件一旦写入就会钉死标题并取代自动命名，
+    // 失败（如旧主机没有 rename 接口）不得中断派工提示词发送。
+    async function pinSessionTitle(sessionRemote, sessionId, title) {
+      if (!sessionRemote || !sessionId || typeof sessionRemote.rename !== 'function') return
+      const clean = String(title || '').replace(/\s+/gu, ' ').trim()
+      if (!clean) return
+      try {
+        remoteValue(await sessionRemote.rename({ sessionId, title: clean }))
+      } catch (_error) { /* Best-effort session title; the dispatch prompt still sends. */ }
+    }
+
+    async function launchTaskSkillSession(sessionRemote, uiWorkspace, { workspaceId, sessionId: initialSessionId = '', prompt, modelSelection = null, title = '' }) {
       let sessionId = typeof initialSessionId === 'string' ? initialSessionId : ''
       if (!sessionId) {
         const created = remoteValue(await sessionRemote.create({ workspaceId }))
@@ -581,6 +603,7 @@
           }
         }
       }
+      await pinSessionTitle(sessionRemote, sessionId, title)
       if (modelSelection && canSelectSessionModel(sessionRemote)) {
         remoteValue(await sessionRemote.selectModel({
           sessionId,

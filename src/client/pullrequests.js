@@ -365,6 +365,7 @@
       void finalizePrWorkspaceAndPrompt({
         controller,
         pr: submission.pr,
+        detail: submission.detail || null,
         baseDir: cloneState.baseDir || '',
         results: cloneState.results || [],
         workspaceId: cloneState.workspaceId,
@@ -556,6 +557,7 @@
         await finalizePrWorkspaceAndPrompt({
           controller,
           pr: submission.pr,
+          detail: submission.detail || null,
           baseDir: result?.baseDir || '',
           results,
           workspaceId: opened.primaryWorkspace?.workspaceId || '',
@@ -802,8 +804,13 @@
       }, [hasMore, loading, loadingMore, loadMoreError, loadMore])
 
       const finalizePrWorkspaceAndPrompt = React.useCallback(async ({
-        controller, pr, baseDir, results, workspaceId, sendPrompt, promptText, modelSelection = null,
+        controller, pr, detail = null, baseDir, results, workspaceId, sendPrompt, promptText, modelSelection = null,
       }) => {
+        const sessionTitle = dispatchSessionTitle({
+          serialNumber: detail?.serialNumber || pr?.serialNumber || '',
+          title: detail?.title || pr?.title || '',
+          id: pr?.id || '',
+        })
         const hasConnectAndOpen = Boolean(
           sendPrompt
           && workspaceId
@@ -832,6 +839,7 @@
                 sessionId,
                 prompt: promptText,
                 modelSelection,
+                title: sessionTitle,
               })
             } catch (skillError) {
               if (controller.signal.aborted) return
@@ -916,6 +924,7 @@
                 sessionId: openedSessionId,
                 prompt: promptText,
                 modelSelection,
+                title: sessionTitle,
               })
             } catch (skillError) {
               if (controller.signal.aborted) return
@@ -1224,6 +1233,7 @@
               await finalizePrWorkspaceAndPrompt({
                 controller,
                 pr,
+                detail,
                 baseDir: result?.baseDir || '',
                 results,
                 workspaceId: primaryWorkspace?.workspaceId || '',

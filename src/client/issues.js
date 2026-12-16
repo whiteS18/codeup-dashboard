@@ -935,7 +935,7 @@
       }, [hasMore, loading, loadingMore, loadMoreError, loadMore])
 
       const finalizeTaskWorkspaceAndPrompt = React.useCallback(async ({
-        controller, issue, actionKind, baseBranch: requestedBaseBranch = '', baseDir, results, workspaceId, sendPrompt, promptText, modelSelection = null,
+        controller, issue, actionKind, baseBranch: requestedBaseBranch = '', baseDir, results, workspaceId, sendPrompt, promptText, modelSelection = null, sessionTitle = '',
       }) => {
         const hasConnectAndOpen = Boolean(
           sendPrompt
@@ -967,6 +967,7 @@
                 sessionId,
                 prompt: promptText,
                 modelSelection,
+                title: sessionTitle,
               })
             } catch (skillError) {
               if (controller.signal.aborted) return
@@ -1063,6 +1064,7 @@
                 sessionId: openedSessionId,
                 prompt: promptText,
                 modelSelection,
+                title: sessionTitle,
               })
             } catch (skillError) {
               if (controller.signal.aborted) return
@@ -1432,6 +1434,11 @@
                 sendPrompt: shouldAutoPrompt,
                 promptText,
                 modelSelection: null,
+                sessionTitle: dispatchSessionTitle({
+                  serialNumber: detail?.serialNumber || issue.serialNumber || '',
+                  title: detail?.title || detail?.subject || issue.title || issue.subject || '',
+                  id: issue.id,
+                }),
               })
               return
             } catch (workspaceError) {
@@ -1546,6 +1553,7 @@
             sendPrompt: Boolean(context.sendPrompt && context.promptText),
             promptText: context.promptText,
             modelSelection: context.modelSelection,
+            sessionTitle: context.sessionTitle,
           })
           return
         }
