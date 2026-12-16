@@ -1517,7 +1517,13 @@ test('cloneRepositories prepares a real exp branch in place and still blocks a d
     assert.equal(worktrees.length, 1)
     assert.equal(path.resolve(worktrees[0]), path.resolve(expRepoDir))
 
+    // 未跟踪文件不再触发门禁（43512ae 上游语义：untracked 永不阻塞 worktree/branch 准备）
     await writeFile(path.join(expRepoDir, 'local-note.md'), 'keep me\n')
+    const untracked = await service.cloneRepositories(params)
+    assert.equal(untracked.results[0].status, 'exists', untracked.results[0].error)
+    // 已跟踪文件的修改仍然必须拦截
+    const tracked = path.join(expRepoDir, 'EXP.md')
+    await writeFile(tracked, 'experiment\nmodified\n')
     const dirty = await service.cloneRepositories(params)
     assert.equal(dirty.results[0].status, 'failed')
     assert.match(dirty.results[0].error, /存在未提交的本地改动/)

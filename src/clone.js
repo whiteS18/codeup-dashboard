@@ -121,7 +121,7 @@ export function createCloneService({
 
   async function ensureCleanWorkingTree(targetDir, label, signal, token = '') {
     try {
-      const status = await runGit(['-C', targetDir, 'status', '--porcelain'], { signal })
+      const status = await runGit(['-C', targetDir, 'status', '--porcelain', '--untracked-files=no'], { signal })
       const dirtyLines = String(status?.stdout || '')
         .split(/\r?\n/)
         .map(line => line.trim())
