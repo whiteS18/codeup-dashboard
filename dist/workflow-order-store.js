@@ -3,7 +3,7 @@ import { mkdir, readdir, readFile, rename, unlink, writeFile } from 'node:fs/pro
 import path from 'node:path'
 import { defaultProjectBaseDir } from './clone.js'
 import { assertValidStatusTransition, normalizeWorkflowStatus, normalizeWorkflowStatusLenient } from './workflow-status.js'
-import { orderClaimsBranchOrPath, verifyOrderReuseConsistency } from './workflow-reuse.js'
+import { isAllowedSharedIntegrationReuse, orderClaimsBranchOrPath, verifyOrderReuseConsistency } from './workflow-reuse.js'
 
 export const WORKFLOW_MODES = ['direct', 'integration', 'pr-review', 'pr-modify']
 export const SINGLE_WRITER_OWNERSHIP = Object.freeze({
@@ -140,8 +140,8 @@ async function findForTask(context, input = {}) {
     if (direct) return direct
   }
   const orders = await listOrders(context)
-  return orders.find(order => orderClaimsBranchOrPath(order, branch, targetDir, reuseClaim(input)))
-    || orders.find(order => taskId && order?.target?.id === taskId)
+  return (taskId ? orders.find(order => order?.target?.id === taskId) : null)
+    || orders.find(order => orderClaimsBranchOrPath(order, branch, targetDir, reuseClaim(input)))
     || null
 }
 
@@ -169,7 +169,9 @@ async function assertOrderSaveGuards(context, { existing, workflowId, orderInput
     integrationTargetDir: check.integration?.integrationTargetDir || '',
   })
   for (const other of matched) {
-    if (other.workflowId !== workflowId) verifyOrderReuseConsistency({ ...check, existingOrder: other })
+    if (other.workflowId !== workflowId && !isAllowedSharedIntegrationReuse(other, check)) {
+      verifyOrderReuseConsistency({ ...check, existingOrder: other })
+    }
   }
   const established = Boolean(existing?.workspace?.path || PROTECTED_MUTATION_STATUSES.has(existing?.status))
   if (existing && established) {

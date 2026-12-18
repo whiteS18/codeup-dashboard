@@ -155,6 +155,7 @@ function assertSliceBranches({ integrationBranch, sliceBranch, baseBranch }) {
 
 export function validateIntegrationDispatch({
   coordination,
+  role = 'slice',
   sliceId,
   sliceBranch = '',
   triageRole = '',
@@ -162,6 +163,17 @@ export function validateIntegrationDispatch({
 } = {}) {
   const integrationBranch = assertCoordinationReady(coordination)
   const { frontier, blocked } = computeFrontier(coordination.slices || [])
+  if (String(role || '').trim().toLowerCase() === 'parent') {
+    return {
+      ok: true,
+      role: 'parent',
+      frontier,
+      slice: null,
+      integrationBranch,
+      sliceBranch: '',
+      baseBranch: coordination.integrationBaseBranch || 'origin/master',
+    }
+  }
   const slice = assertSliceDispatchable({
     coordination, frontier, blocked, sliceId, triageRole, integrationBranch,
   })
@@ -169,6 +181,7 @@ export function validateIntegrationDispatch({
   assertSliceBranches({ integrationBranch, sliceBranch: effectiveSliceBranch, baseBranch })
   return {
     ok: true,
+    role: 'slice',
     frontier,
     slice,
     integrationBranch,

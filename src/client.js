@@ -26,6 +26,7 @@ window.__ModuleLoader__.load({
     /* include: ./client/primitives.js */
     /* include: ./client/format.js */
     /* __RICH_TEXT_MODULE__ */
+    /* __INTEGRATION_RELATION_MODULE__ */
     /* include: ./client/markdown.js */
     /* include: ./client/links.js */
     /* include: ./client/workflow-orders.js */

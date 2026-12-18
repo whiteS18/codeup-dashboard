@@ -1108,6 +1108,39 @@ export function createCodeupApi(fetchImpl = globalThis.fetch) {
     return normalizeWorkitem(objectBody(result))
   }
 
+  async function searchWorkitems({
+    token,
+    organizationId,
+    spaceId,
+    subject = '',
+    category = CATEGORY,
+    page = 1,
+    perPage = 50,
+    signal,
+  } = {}) {
+    const accessToken = cleanToken(token)
+    const org = encodeURIComponent(required(organizationId, 'organizationId'))
+    const project = asString(spaceId).trim()
+    if (!project) return []
+    const body = {
+      category: asString(category).trim() || CATEGORY,
+      orderBy: 'gmtCreate',
+      page: Number.isInteger(page) && page >= 1 ? page : 1,
+      perPage: Number.isInteger(perPage) && perPage >= 1 ? Math.min(perPage, 100) : 50,
+      sort: 'desc',
+      spaceId: project,
+      spaceType: 'Project',
+    }
+    const keyword = asString(subject).trim()
+    if (keyword) body.subject = keyword
+    const result = await request(
+      accessToken,
+      `/oapi/v1/projex/organizations/${org}/workitems:search`,
+      { method: 'POST', body, signal },
+    )
+    return arrayBody(result).map(raw => normalizeWorkitem(raw))
+  }
+
   async function fetchExtRelationRecords(accessToken, org, issue, signal) {
     const basePath = `/oapi/v1/projex/organizations/${org}/workitems/${issue}/extRelationRecords`
     try {
@@ -1493,5 +1526,5 @@ export function createCodeupApi(fetchImpl = globalThis.fetch) {
     return normalizeChangeRequest(objectBody(result), rawOrg)
   }
 
-  return { load, count, detail, repositories, listRepositories, repository, listPullRequests, pullRequestDetail }
+  return { load, count, detail, searchWorkitems, repositories, listRepositories, repository, listPullRequests, pullRequestDetail }
 }

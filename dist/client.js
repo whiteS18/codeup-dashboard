@@ -297,6 +297,8 @@ window.__ModuleLoader__.load({
       integrationCircuitBreakerLabel: '熔断状态（服务端真源，只读）',
       integrationMergeAuthLabel: '人工已授权本 Spec 内部 slice ↔ integration merge（仅记录授权，dashboard 不执行 merge）',
       integrationMergeScopePlaceholder: '授权范围说明（如 s1-s3 内部合入）',
+      integrationParentRoleHint: '当前为主任务（Spec 总控模式）：仅准备 integration 分支 worktree，不绑定 Slice ID；主 Agent 将结合云效平级 Slice 子任务与 .scratch/ 本地切片文档调度子代理。',
+      integrationParentRefPrefix: '已自动关联主任务',
       prActionModeLabel: 'PR 处理模式',
       prActionModeReview: '纯评审（默认只读 · 独立 detached worktree）',
       prActionModeModify: '需要修改代码（独立 worktree · 严禁直接修改主仓库）',
@@ -604,6 +606,8 @@ window.__ModuleLoader__.load({
       integrationCircuitBreakerLabel: 'Circuit breaker (server truth, read-only)',
       integrationMergeAuthLabel: 'Owner authorized internal slice ↔ integration merge (recorded only; dashboard never merges)',
       integrationMergeScopePlaceholder: 'Authorization scope',
+      integrationParentRoleHint: 'Parent Spec orchestrator mode: prepares only the integration worktree with no Slice ID; the lead agent dispatches subagents for flat Slice tickets.',
+      integrationParentRefPrefix: 'Linked parent task',
       prActionModeLabel: 'PR mode',
       prActionModeReview: 'Review only (read-only detached worktree, default)',
       prActionModeModify: 'Modify code (isolated worktree; never edit main repo)',
@@ -1720,6 +1724,528 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
 
   return { description: text, formatType }
 }
+    // Pure integration parent/slice relation & naming resolver shared by
+// dsh-dev-dashboard (host + browser bundle) and git-workflow-mcp.
+// Keep this file dependency-free so build.mjs can inline it cleanly.
+
+const BUSINESS_CODE_LEADING_RE = /^\s*([A-Za-z][A-Za-z0-9]{1,15}-\d{1,4}-\d{1,5})(?=$|[\s:：\-_/【\[（(])/
+const BUSINESS_CODE_GLOBAL_RE = /\b([A-Za-z][A-Za-z0-9]{1,15}-\d{1,4}-\d{1,5})\b/g
+const SERIAL_TOKEN_GLOBAL_RE = /#\d+|\b[A-Za-z][A-Za-z0-9_]*-\d+\b/g
+const SLICE_TITLE_RE = /\[\s*slice\s*0*(\d+)\s*\]/i
+const SLICE_FILE_RE = /(?:^|[\/\-_\s\[])slice[-_]?0*(\d+)(?=$|[\/\-_\s\].])/i
+const BACKUP_ISSUE_NUM_RE = /issues\/0*(\d+)-/i
+const MARKDOWN_HEADING_RE = /^\s{0,3}#{1,6}\s/
+const PARENT_SLICE_HEADING_RE = /^\s{0,3}#{1,6}\s*(?:Slice\s*任务|Slice\s*列表|Slices?|切片(?:任务|列表)?|Tickets?|子任务)(?=$|[\s（(【:：—-])/i
+const PARENT_REF_LINE_RE = /(?:Spec\s*)?(?:主任务|父任务|parent(?:\s+task)?)\s*[:：]?\s*([^\n。；;]+)/gi
+const BLOCKED_BY_LABEL = '(?:block(?:ed)?\\s*[-_\\s]?by|前置切片|前置依赖|依赖切片|阻塞于|阻塞)'
+const BLOCKED_BY_HEADING_RE = new RegExp(`^\\s{0,3}#{1,6}\\s*[*_]*\\s*${BLOCKED_BY_LABEL}(?=\\s*$|[\\s:：*_(（【|—-、])`, 'i')
+const BLOCKED_BY_INLINE_RE = new RegExp(`^\\s*(?:[-*+>]+\\s*|\\d+\\.\\s*)*(?:\\*\\*|__)?\\s*${BLOCKED_BY_LABEL}\\s*(?:\\*\\*|__)?\\s*[:：]`, 'i')
+const PASSIVE_BLOCKED_RE = /被\s*([^。；;\n（）()]{1,120}?)\s*阻塞/g
+const SLICE_REF_RE = /\[\s*slice\s*0*(\d+)\s*\]|\bslice[-_\s]?0*(\d+)\b|\bs0*(\d+)\b|#\d+|\b[A-Za-z][A-Za-z0-9_]*(?:-[A-Za-z0-9]+)+\b/gi
+const SHORT_CODE_TOKEN_RE = /(?:^|[^A-Za-z0-9])(\d{2,5})(?=$|[^A-Za-z0-9])/g
+const IGNORE_BLOCKED_TOKENS = new Set(['none', 'null', 'n/a', 'na', '无', '无依赖', '无前置依赖'])
+
+function slugifyFeatureSlug(raw) {
+  return String(raw || '').trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '')
+}
+
+function extractBusinessCode(text) {
+  const match = BUSINESS_CODE_LEADING_RE.exec(String(text || ''))
+  return match ? match[1].toUpperCase() : ''
+}
+
+function extractShortCode(businessCode) {
+  const match = /-(\d{2,5})$/.exec(String(businessCode || '').trim())
+  return match ? match[1] : ''
+}
+
+function extractBusinessPrefix(businessCode) {
+  const match = /^([A-Za-z][A-Za-z0-9]{1,15}-\d{1,4}-)/.exec(String(businessCode || '').trim())
+  return match ? match[1].toUpperCase() : ''
+}
+
+function buildSliceBranchName(featureSlug, sliceId) {
+  const slug = slugifyFeatureSlug(featureSlug)
+  const rawSlice = String(sliceId || '').trim()
+  if (!slug || !rawSlice) return ''
+  const numMatch = /^(?:s|slice[-_]?)0*(\d+)$/i.exec(rawSlice)
+  if (numMatch) return `feat/${slug}-slice-${numMatch[1].padStart(2, '0')}`
+  const cleanSlice = slugifyFeatureSlug(rawSlice)
+  return cleanSlice ? `feat/${slug}-slice-${cleanSlice}` : ''
+}
+
+function deriveFeatureSlugFromTask(task, existingSlug = '') {
+  const persisted = slugifyFeatureSlug(existingSlug)
+  if (persisted) return persisted
+  const title = String(task?.title || task?.subject || '')
+  const business = slugifyFeatureSlug(extractBusinessCode(title))
+  if (business) return business
+  const serial = slugifyFeatureSlug(task?.serialNumber || task?.id)
+  return serial || 'feature'
+}
+
+function extractSliceIdFromTitle(title) {
+  const match = SLICE_TITLE_RE.exec(String(title || ''))
+  return match ? `s${Number(match[1])}` : ''
+}
+
+function extractParentRefsFromDescription(description) {
+  const text = String(description || '')
+  const refs = []
+  const push = (value) => {
+    const clean = String(value || '').trim().toUpperCase()
+    if (clean && !refs.includes(clean)) refs.push(clean)
+  }
+  for (const match of text.matchAll(PARENT_REF_LINE_RE)) {
+    const tail = match[1] || ''
+    for (const biz of tail.matchAll(BUSINESS_CODE_GLOBAL_RE)) push(biz[1])
+    for (const ser of tail.matchAll(SERIAL_TOKEN_GLOBAL_RE)) {
+      const token = ser[0].toUpperCase()
+      if (!refs.some(existing => existing.includes(token))) push(token)
+    }
+  }
+  return refs
+}
+
+function extractSliceIdFromDescription(description) {
+  const lines = String(description || '').split(/\r?\n/)
+  let inSliceListSection = false
+  for (const line of lines) {
+    if (PARENT_SLICE_HEADING_RE.test(line)) { inSliceListSection = true; continue }
+    if (MARKDOWN_HEADING_RE.test(line)) { inSliceListSection = false; continue }
+    if (inSliceListSection) continue
+    const titleMatch = SLICE_TITLE_RE.exec(line)
+    if (titleMatch) return `s${Number(titleMatch[1])}`
+    if (/(?:ticket|\.md|local\s+backup|切片)/i.test(line)) {
+      const fileMatch = SLICE_FILE_RE.exec(line)
+      if (fileMatch) return `s${Number(fileMatch[1])}`
+      const issueMatch = BACKUP_ISSUE_NUM_RE.exec(line)
+      if (issueMatch) return `s${Number(issueMatch[1])}`
+    }
+  }
+  return ''
+}
+
+function parseParentSliceList(description) {
+  const lines = String(description || '').split(/\r?\n/)
+  const entries = []
+  let collecting = false
+  for (const line of lines) {
+    if (PARENT_SLICE_HEADING_RE.test(line)) { collecting = true; continue }
+    if (!collecting) continue
+    if (MARKDOWN_HEADING_RE.test(line)) break
+    const listMatch = /^\s*(?:[-*+]|\d+\.)\s+(.+)$/.exec(line)
+    if (!listMatch) continue
+    const body = listMatch[1].trim()
+    if (!body) continue
+    const order = entries.length + 1
+    const explicitSlice = SLICE_TITLE_RE.exec(body) || SLICE_FILE_RE.exec(body)
+    const sliceId = explicitSlice ? `s${Number(explicitSlice[1])}` : `s${order}`
+    const bizMatches = [...body.matchAll(BUSINESS_CODE_GLOBAL_RE)].map(m => m[1].toUpperCase())
+    const businessCode = bizMatches[0] || ''
+    const serialMatches = [...body.matchAll(SERIAL_TOKEN_GLOBAL_RE)]
+      .map(m => m[0].toUpperCase())
+      .filter(token => !businessCode || !businessCode.includes(token))
+    const serialNumber = serialMatches[0] || ''
+    const blockedByRaw = extractBlockedByRawTokens(body)
+    entries.push({
+      order,
+      sliceId,
+      businessCode,
+      shortCode: extractShortCode(businessCode),
+      serialNumber,
+      blockedByRaw,
+      rawLine: body,
+    })
+  }
+  return entries
+}
+
+function pushUniqueToken(refs, value) {
+  const cleaned = String(value || '').trim()
+  if (!cleaned) return
+  if (IGNORE_BLOCKED_TOKENS.has(cleaned.toLowerCase())) return
+  if (!refs.includes(cleaned)) refs.push(cleaned)
+}
+
+function collectRefsFromFragment(fragment, refs, includeShortCodes = false) {
+  const text = String(fragment || '')
+  if (!text.trim()) return
+  let matchedAnyStructured = false
+  for (const match of text.matchAll(SLICE_REF_RE)) {
+    matchedAnyStructured = true
+    if (match[1] || match[2] || match[3]) {
+      pushUniqueToken(refs, `s${Number(match[1] || match[2] || match[3])}`)
+    } else {
+      pushUniqueToken(refs, match[0])
+    }
+  }
+  if (includeShortCodes || !matchedAnyStructured) {
+    const stripped = text.replace(SLICE_REF_RE, ' ')
+    for (const num of stripped.matchAll(SHORT_CODE_TOKEN_RE)) {
+      pushUniqueToken(refs, num[1])
+    }
+  }
+}
+
+function extractBlockedByRawTokens(description) {
+  const text = String(description || '')
+  const lines = text.split(/\r?\n/)
+  const fragments = []
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]
+    const inline = line.match(BLOCKED_BY_INLINE_RE)
+    if (inline) {
+      fragments.push({ text: line.slice(inline[0].length), shortCodes: false })
+      continue
+    }
+    if (BLOCKED_BY_HEADING_RE.test(line)) {
+      const sameLine = line.replace(BLOCKED_BY_HEADING_RE, '').replace(/^[*_:\s：]+|[*_]+$/g, '')
+      if (sameLine.trim()) fragments.push({ text: sameLine, shortCodes: false })
+      for (let cursor = index + 1; cursor < lines.length && !MARKDOWN_HEADING_RE.test(lines[cursor]); cursor += 1) {
+        fragments.push({ text: lines[cursor], shortCodes: false })
+      }
+    }
+  }
+  for (const passive of text.matchAll(PASSIVE_BLOCKED_RE)) {
+    fragments.push({ text: passive[1] || '', shortCodes: true })
+  }
+  const refs = []
+  for (const fragment of fragments) {
+    collectRefsFromFragment(fragment.text, refs, fragment.shortCodes)
+  }
+  return refs
+}
+
+function inferTaskActionKind(task) {
+  const stageId = String(task?.statusStageId || '').trim()
+  if (stageId === '2') return 'continue'
+  if (stageId === '1') return 'start'
+  const statusName = String(task?.status?.name || task?.status?.displayName || task?.statusName || task?.status || '').trim().toLowerCase()
+  if (['处理中', '开发中', '研发中', 'in progress', 'doing'].includes(statusName)) return 'continue'
+  return 'start'
+}
+
+function normalizeTextDesc(raw, formatType, normalizeDescription) {
+  if (typeof normalizeDescription === 'function') {
+    const out = normalizeDescription(raw, formatType)
+    return typeof out === 'string' ? out : String(out?.description || '')
+  }
+  return String(raw || '')
+}
+
+function summarizeTask(raw, normalizeDescription) {
+  const src = raw && typeof raw === 'object' ? raw : {}
+  const title = String(src.title || src.subject || '').trim()
+  const serialNumber = String(src.serialNumber || '').trim()
+  const id = String(src.id || '').trim()
+  const description = normalizeTextDesc(src.description, src.formatType, normalizeDescription)
+  const businessCode = extractBusinessCode(title)
+  const statusName = String(src.status?.name || src.status?.displayName || src.statusName || (typeof src.status === 'string' ? src.status : '') || '').trim()
+  return {
+    raw: src,
+    id,
+    serialNumber,
+    title,
+    description,
+    businessCode,
+    shortCode: extractShortCode(businessCode),
+    businessPrefix: extractBusinessPrefix(businessCode),
+    statusStageId: String(src.statusStageId || '').trim(),
+    statusName,
+    labels: Array.isArray(src.labels) ? src.labels : [],
+    spaceId: String(src.space?.id || src.project?.id || '').trim(),
+    webUrl: String(src.webUrl || src.url || src.htmlUrl || '').trim(),
+  }
+}
+
+function mergeIssueAndDetail(issue, detail, normalizeDescription) {
+  const base = issue && typeof issue === 'object' ? issue : {}
+  const full = detail && typeof detail === 'object' ? detail : {}
+  return summarizeTask({
+    ...base,
+    ...full,
+    title: full.title || full.subject || base.title || base.subject || '',
+    serialNumber: full.serialNumber || base.serialNumber || '',
+    description: full.description || base.description || '',
+    formatType: full.formatType || base.formatType || null,
+    statusStageId: full.statusStageId || base.statusStageId || '',
+    status: full.status || base.status || null,
+    labels: (Array.isArray(full.labels) && full.labels.length > 0 ? full.labels : base.labels) || [],
+    space: full.space || base.space || null,
+    project: full.project || base.project || null,
+  }, normalizeDescription)
+}
+
+function taskMatchesToken(task, rawToken) {
+  const token = String(rawToken || '').trim().replace(/^#/, '').toUpperCase()
+  if (!token) return false
+  const serial = task.serialNumber.replace(/^#/, '').toUpperCase()
+  if (serial && serial === token) return true
+  if (task.businessCode && task.businessCode.toUpperCase() === token) return true
+  if (task.id && task.id.toUpperCase() === token) return true
+  return false
+}
+
+function isSameTask(left, right) {
+  if (!left || !right) return false
+  if (left.id && right.id && left.id === right.id) return true
+  if (left.serialNumber && right.serialNumber && left.serialNumber.toUpperCase() === right.serialNumber.toUpperCase()) return true
+  if (left.businessCode && right.businessCode && left.businessCode === right.businessCode) return true
+  return false
+}
+
+function sliceEntryMatchesTask(entry, task) {
+  if (entry.businessCode && task.businessCode && entry.businessCode === task.businessCode) return true
+  if (entry.serialNumber && task.serialNumber && entry.serialNumber.replace(/^#/, '').toUpperCase() === task.serialNumber.replace(/^#/, '').toUpperCase()) return true
+  return false
+}
+
+function buildSliceLookupMaps(parentSliceList, candidates, selfPrefix) {
+  const exactMap = new Map()
+  const shortMap = new Map()
+  const addShort = (code, sliceId) => {
+    if (!code || !sliceId) return
+    if (!shortMap.has(code)) shortMap.set(code, sliceId)
+  }
+  for (const entry of parentSliceList) {
+    if (entry.businessCode) exactMap.set(entry.businessCode.toUpperCase(), entry.sliceId)
+    if (entry.serialNumber) exactMap.set(entry.serialNumber.replace(/^#/, '').toUpperCase(), entry.sliceId)
+    if (entry.shortCode) addShort(entry.shortCode, entry.sliceId)
+  }
+  for (const candidate of candidates) {
+    const matched = parentSliceList.find(entry => sliceEntryMatchesTask(entry, candidate))
+    const cid = extractSliceIdFromTitle(candidate.title) || matched?.sliceId || extractSliceIdFromDescription(candidate.description)
+    if (!cid) continue
+    if (candidate.serialNumber) exactMap.set(candidate.serialNumber.replace(/^#/, '').toUpperCase(), cid)
+    if (candidate.businessCode) exactMap.set(candidate.businessCode.toUpperCase(), cid)
+    if (candidate.shortCode && (!selfPrefix || candidate.businessPrefix === selfPrefix)) {
+      addShort(candidate.shortCode, cid)
+    }
+  }
+  return { exactMap, shortMap }
+}
+
+function resolveBlockedTokens({ rawTokens, currentSliceId, parentSliceList, candidates, selfPrefix }) {
+  const { exactMap, shortMap } = buildSliceLookupMaps(parentSliceList, candidates, selfPrefix)
+  const resolved = []
+  const push = (val) => {
+    const clean = String(val || '').trim()
+    if (!clean || clean === currentSliceId || resolved.includes(clean)) return
+    resolved.push(clean)
+  }
+  for (const raw of rawTokens) {
+    const token = String(raw || '').trim()
+    if (!token) continue
+    if (/^s\d+$/i.test(token)) { push(token.toLowerCase()); continue }
+    const upper = token.replace(/^#/, '').toUpperCase()
+    if (exactMap.has(upper)) { push(exactMap.get(upper)); continue }
+    if (selfPrefix && /^\d{2,5}$/.test(upper) && exactMap.has(`${selfPrefix}${upper}`)) {
+      push(exactMap.get(`${selfPrefix}${upper}`))
+      continue
+    }
+    if (shortMap.has(upper)) { push(shortMap.get(upper)); continue }
+    if (/^(?:#\d+|[A-Za-z][A-Za-z0-9_]*(?:-[A-Za-z0-9]+)+)$/.test(token)) {
+      push(token)
+    }
+  }
+  return resolved
+}
+
+function buildParentChildSlices({ current, parentSliceList, candidates, featureSlug }) {
+  const children = []
+  const usedTaskIds = new Set()
+  for (const entry of parentSliceList) {
+    const found = candidates.find(item => !isSameTask(item, current) && sliceEntryMatchesTask(entry, item)) || null
+    if (found?.id) usedTaskIds.add(found.id)
+    const rawTokens = found?.description ? extractBlockedByRawTokens(found.description) : entry.blockedByRaw
+    const blockedBy = resolveBlockedTokens({
+      rawTokens: rawTokens.length > 0 ? rawTokens : entry.blockedByRaw,
+      currentSliceId: entry.sliceId,
+      parentSliceList,
+      candidates,
+      selfPrefix: current.businessPrefix || extractBusinessPrefix(entry.businessCode),
+    })
+    children.push({
+      sliceId: entry.sliceId,
+      branch: buildSliceBranchName(featureSlug, entry.sliceId),
+      businessCode: entry.businessCode || found?.businessCode || '',
+      serialNumber: found?.serialNumber || entry.serialNumber || '',
+      id: found?.id || '',
+      title: found?.title || entry.rawLine,
+      statusStageId: found?.statusStageId || '',
+      statusName: found?.statusName || '',
+      actionKind: found ? inferTaskActionKind(found) : 'start',
+      blockedBy,
+    })
+  }
+  // Also pick up candidate items whose description explicitly points to current as 主任务
+  for (const candidate of candidates) {
+    if (isSameTask(candidate, current) || (candidate.id && usedTaskIds.has(candidate.id))) continue
+    const refs = extractParentRefsFromDescription(candidate.description)
+    if (!refs.some(ref => taskMatchesToken(current, ref))) continue
+    const sliceId = extractSliceIdFromTitle(candidate.title) || extractSliceIdFromDescription(candidate.description) || `s${children.length + 1}`
+    if (children.some(c => c.sliceId === sliceId)) continue
+    const blockedBy = resolveBlockedTokens({
+      rawTokens: extractBlockedByRawTokens(candidate.description),
+      currentSliceId: sliceId,
+      parentSliceList,
+      candidates,
+      selfPrefix: candidate.businessPrefix || current.businessPrefix,
+    })
+    children.push({
+      sliceId,
+      branch: buildSliceBranchName(featureSlug, sliceId),
+      businessCode: candidate.businessCode,
+      serialNumber: candidate.serialNumber,
+      id: candidate.id,
+      title: candidate.title,
+      statusStageId: candidate.statusStageId,
+      statusName: candidate.statusName,
+      actionKind: inferTaskActionKind(candidate),
+      blockedBy,
+    })
+  }
+  return children
+}
+
+function resolveIntegrationRelation({
+  issue = null,
+  detail = null,
+  items = [],
+  existingOrder = null,
+  existingParentOrder = null,
+  coordination = null,
+  normalizeDescription = null,
+} = {}) {
+  const current = mergeIssueAndDetail(issue, detail, normalizeDescription)
+  const candidates = (Array.isArray(items) ? items : []).map(item => summarizeTask(item, normalizeDescription))
+  const ownParentSliceList = parseParentSliceList(current.description)
+  const ownParentRefs = extractParentRefsFromDescription(current.description).filter(ref => !taskMatchesToken(current, ref))
+  const titleSliceId = extractSliceIdFromTitle(current.title)
+  const descSliceId = ownParentSliceList.length === 0 ? extractSliceIdFromDescription(current.description) : ''
+
+  let matchedParent = null
+  let matchedParentSliceList = []
+  let matchedEntry = null
+  if (ownParentSliceList.length === 0) {
+    if (ownParentRefs.length > 0) {
+      matchedParent = candidates.find(item => !isSameTask(item, current) && ownParentRefs.some(ref => taskMatchesToken(item, ref))) || null
+      if (matchedParent) matchedParentSliceList = parseParentSliceList(matchedParent.description)
+    }
+    if (!matchedParent) {
+      for (const candidate of candidates) {
+        if (isSameTask(candidate, current)) continue
+        const list = parseParentSliceList(candidate.description)
+        const hit = list.find(entry => sliceEntryMatchesTask(entry, current))
+        if (hit) {
+          matchedParent = candidate
+          matchedParentSliceList = list
+          matchedEntry = hit
+          break
+        }
+      }
+    } else if (matchedParentSliceList.length > 0) {
+      matchedEntry = matchedParentSliceList.find(entry => sliceEntryMatchesTask(entry, current)) || null
+    }
+  }
+
+  const explicitOrderRole = String(existingOrder?.integration?.role || '').trim().toLowerCase()
+  const hasExistingSliceOrder = Boolean(existingOrder?.integration?.sliceId)
+  const hasExistingParentOrder = explicitOrderRole === 'parent'
+    || (existingOrder?.mode === 'integration' && Boolean(existingOrder?.integration?.featureSlug) && !hasExistingSliceOrder)
+
+  const isParent = ownParentSliceList.length > 0
+    || hasExistingParentOrder
+    || !(titleSliceId || descSliceId || ownParentRefs.length > 0 || matchedParent || hasExistingSliceOrder)
+
+  if (isParent) {
+    const featureSlug = deriveFeatureSlugFromTask(
+      current,
+      existingOrder?.integration?.featureSlug || coordination?.featureSlug || '',
+    )
+    const integrationBranch = String(
+      existingOrder?.integration?.integrationBranch || coordination?.integrationBranch || '',
+    ).trim() || `feat/${featureSlug}`
+    const childSlices = buildParentChildSlices({
+      current,
+      parentSliceList: ownParentSliceList,
+      candidates,
+      featureSlug,
+    })
+    return {
+      role: 'parent',
+      featureSlug,
+      integrationBranch,
+      integrationBaseBranch: String(existingOrder?.integration?.integrationBaseBranch || coordination?.integrationBaseBranch || 'origin/master').trim() || 'origin/master',
+      sliceId: '',
+      sliceBranch: '',
+      triageRole: '',
+      blockedBy: [],
+      parentTask: current,
+      parentRefs: [],
+      needsParentLookup: false,
+      needsChildrenLookup: Boolean(current.businessPrefix) && (ownParentSliceList.length === 0 || childSlices.some(s => !s.id)),
+      childSlices,
+      businessCode: current.businessCode,
+      businessPrefix: current.businessPrefix,
+    }
+  }
+
+  const inheritedSlug = existingOrder?.integration?.featureSlug
+    || existingParentOrder?.integration?.featureSlug
+    || coordination?.featureSlug
+    || ''
+  const featureSlug = matchedParent
+    ? deriveFeatureSlugFromTask(matchedParent, inheritedSlug)
+    : (inheritedSlug
+      ? slugifyFeatureSlug(inheritedSlug)
+      : (ownParentRefs.length > 0
+        ? slugifyFeatureSlug(ownParentRefs[0])
+        : deriveFeatureSlugFromTask(current)))
+  const sliceId = String(existingOrder?.integration?.sliceId || '').trim()
+    || titleSliceId
+    || matchedEntry?.sliceId
+    || descSliceId
+    || 's1'
+  const coordSlice = (coordination?.slices || []).find(item => item.sliceId === sliceId) || null
+  const integrationBranch = String(
+    existingOrder?.integration?.integrationBranch
+    || existingParentOrder?.integration?.integrationBranch
+    || coordination?.integrationBranch
+    || '',
+  ).trim() || `feat/${featureSlug}`
+  const sliceBranch = String(
+    existingOrder?.integration?.sliceBranch
+    || coordSlice?.branch
+    || '',
+  ).trim() || buildSliceBranchName(featureSlug, sliceId)
+  const rawBlocked = extractBlockedByRawTokens(current.description)
+  const blockedBy = resolveBlockedTokens({
+    rawTokens: rawBlocked.length > 0 ? rawBlocked : (matchedEntry?.blockedByRaw || []),
+    currentSliceId: sliceId,
+    parentSliceList: matchedParentSliceList,
+    candidates,
+    selfPrefix: current.businessPrefix || matchedParent?.businessPrefix || '',
+  })
+  return {
+    role: 'slice',
+    featureSlug,
+    integrationBranch,
+    integrationBaseBranch: String(existingOrder?.integration?.integrationBaseBranch || coordination?.integrationBaseBranch || 'origin/master').trim() || 'origin/master',
+    sliceId,
+    sliceBranch,
+    triageRole: String(existingOrder?.integration?.triageRole || coordSlice?.triageRole || 'ready-for-agent').trim() || 'ready-for-agent',
+    blockedBy,
+    parentTask: matchedParent,
+    parentRefs: ownParentRefs,
+    needsParentLookup: !matchedParent && (ownParentRefs.length > 0 || Boolean(current.businessPrefix)),
+    needsChildrenLookup: false,
+    childSlices: [],
+    businessCode: current.businessCode,
+    businessPrefix: current.businessPrefix,
+  }
+}
     // Bundle fragment of src/client.js — concatenated into dist/client.js by
 // build.mjs at an /* include: */ marker. Lives inside the module factory scope:
 // no imports/exports here; shared helpers come from sibling fragments.
@@ -2068,7 +2594,10 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       const src = seed && typeof seed === 'object' ? seed : {}
       const blockedList = Array.isArray(src.blockedBy) ? src.blockedBy : []
       const mergedList = Array.isArray(src.mergedSlices) ? src.mergedSlices : []
+      const rawRole = String(src.role || '').trim().toLowerCase()
+      const role = rawRole === 'parent' ? 'parent' : (rawRole === 'slice' ? 'slice' : '')
       return {
+        role,
         featureSlug: String(src.featureSlug || '').trim(),
         integrationBranch: String(src.integrationBranch || '').trim(),
         integrationBaseBranch: String(src.integrationBaseBranch || 'origin/master').trim() || 'origin/master',
@@ -2085,76 +2614,25 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
           : (src.circuitBreaker?.tripped ? `已触发：${src.circuitBreaker.reason || '硬熔断'}` : ''),
         internalMergeAuthorized: Boolean(src.internalMergeAuthorized ?? src.internalMergeAuthorization?.authorized),
         internalMergeScope: String(src.internalMergeScope || src.internalMergeAuthorization?.scope || '').trim(),
+        parentSerial: String(src.parentSerial || src.parentTask?.serialNumber || '').trim(),
+        parentTitle: String(src.parentTitle || src.parentTask?.title || '').trim(),
+        parentBusinessCode: String(src.parentBusinessCode || src.parentTask?.businessCode || '').trim(),
+        childSlices: Array.isArray(src.childSlices) ? src.childSlices : [],
+        needsRemoteLookup: Boolean(src.needsRemoteLookup),
       }
-    }
-
-    const MARKDOWN_HEADING_RE = /^\s{0,3}#{1,6}\s/
-    const BLOCKED_BY_LABEL = '(?:block(?:ed)?\\s*[-_\\s]?by|前置切片|前置依赖|依赖切片|阻塞于|阻塞)'
-    const BLOCKED_BY_HEADING_RE = new RegExp(`^\\s{0,3}#{1,6}\\s*[*_]*\\s*${BLOCKED_BY_LABEL}(?=\\s*$|[\\s:：*_(（【|—-、])`, 'i')
-    const BLOCKED_BY_INLINE_RE = new RegExp(`^\\s*(?:[-*+>]+\\s*|\\d+\\.\\s*)*(?:\\*\\*|__)?\\s*${BLOCKED_BY_LABEL}\\s*(?:\\*\\*|__)?\\s*[:：]`, 'i')
-    const SLICE_REF_RE = /\[slice\s*(\d+)\]|\bslice\s*(\d+)|\bslice[-_]\d+\b|\bs\d+\b|#\d+|\b[A-Za-z][A-Za-z0-9_]*(?:-[A-Za-z0-9]+)+\b/gi
-
-    // to-issues/to-tickets 以 `[SliceN]` 前缀平级建单，coordination 里对应 sliceId 为 `sN`。
-    function sliceIdFromSliceTitle(title) {
-      const match = String(title || '').match(/^\s*\[\s*slice\s*(\d+)\s*\]/i)
-      return match ? `s${match[1]}` : ''
-    }
-
-    // 描述中的 Blocked by 通常引用兄弟工单（编号或链接）。能映射到已加载
-    // 工单时换算成它的 [SliceN] -> sN；映射不上时保留原文，交由人工在表单里改。
-    function buildSliceSerialResolver(items) {
-      const list = Array.isArray(items) ? items : []
-      return (rawRef) => {
-        const token = String(rawRef || '').trim().replace(/^#/, '')
-        if (!token) return ''
-        const found = list.find(item => String(item?.serialNumber || '').trim().replace(/^#/, '') === token)
-        return found ? sliceIdFromSliceTitle(found.title || found.subject) : ''
-      }
-    }
-
-    function blockedByRefsFromDescription(rawDescription, formatType, resolveSerialRef) {
-      const normalized = normalizeRichDescription(rawDescription, formatType)
-      const lines = String(normalized.description || '').split(/\r?\n/)
-      const fragments = []
-      for (let index = 0; index < lines.length; index += 1) {
-        const line = lines[index]
-        const inline = line.match(BLOCKED_BY_INLINE_RE)
-        if (inline) {
-          fragments.push(line.slice(inline[0].length))
-          continue
-        }
-        if (BLOCKED_BY_HEADING_RE.test(line)) {
-          const sameLine = line.replace(BLOCKED_BY_HEADING_RE, '').replace(/^[*_:\s：]+|[*_]+$/g, '')
-          if (sameLine.trim()) fragments.push(sameLine)
-          for (let cursor = index + 1; cursor < lines.length && !MARKDOWN_HEADING_RE.test(lines[cursor]); cursor += 1) {
-            fragments.push(lines[cursor])
-          }
-        }
-      }
-      const refs = []
-      const push = (value) => {
-        const cleaned = String(value || '').trim()
-        if (cleaned && !refs.includes(cleaned)) refs.push(cleaned)
-      }
-      for (const fragment of fragments) {
-        for (const match of fragment.matchAll(SLICE_REF_RE)) {
-          if (match[1] || match[2]) push(`s${match[1] || match[2]}`)
-          else if (/^(?:#\d+|[A-Za-z][A-Za-z0-9_]*(?:-[A-Za-z0-9]+)+)$/.test(match[0])) {
-            const resolved = typeof resolveSerialRef === 'function' ? resolveSerialRef(match[0]) : ''
-            push(resolved || match[0])
-          } else push(match[0])
-        }
-      }
-      return refs
     }
 
     // 仅在 blockedByText 为空时从描述预填；coordination 真源与人工编辑优先。
     function seedIntegrationFormFromDescription(form, { detail = null, issue = null, items = [] } = {}) {
       const clean = defaultIntegrationForm(form)
       if (clean.blockedByText.trim()) return clean
-      const description = detail?.description || issue?.description || ''
-      const formatType = detail?.formatType || issue?.formatType || null
-      const refs = blockedByRefsFromDescription(description, formatType, buildSliceSerialResolver(items))
+      const relation = resolveIntegrationRelation({
+        issue,
+        detail,
+        items,
+        normalizeDescription: (raw, fmt) => normalizeRichDescription(raw, fmt).description,
+      })
+      const refs = Array.isArray(relation.blockedBy) ? relation.blockedBy : []
       return refs.length ? { ...clean, blockedByText: refs.join(', ') } : clean
     }
 
@@ -2199,15 +2677,17 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
     function integrationFormFromCoordination(form, coordination) {
       const clean = defaultIntegrationForm(form)
       if (!coordination) return clean
-      const slice = (coordination.slices || []).find(item => item.sliceId === clean.sliceId)
+      const isParent = clean.role === 'parent'
+      const slice = !isParent ? (coordination.slices || []).find(item => item.sliceId === clean.sliceId) : null
       const slug = clean.featureSlug || coordination.featureSlug || ''
       return defaultIntegrationForm({
         ...clean,
         integrationBranch: coordination.integrationBranch || clean.integrationBranch,
         integrationBaseBranch: coordination.integrationBaseBranch || 'origin/master',
-        sliceBranch: slice?.branch || clean.sliceBranch || buildDefaultSliceBranch(slug, clean.sliceId),
-        triageRole: slice?.triageRole || clean.triageRole,
-        blockedByText: slice ? (slice.blockedBy || []).join(', ') : clean.blockedByText,
+        sliceId: isParent ? '' : clean.sliceId,
+        sliceBranch: isParent ? '' : (slice?.branch || clean.sliceBranch || buildDefaultSliceBranch(slug, clean.sliceId)),
+        triageRole: isParent ? clean.triageRole : (slice?.triageRole || clean.triageRole),
+        blockedByText: isParent ? '' : (slice ? (slice.blockedBy || []).join(', ') : clean.blockedByText),
         mergedSlicesText: (coordination.mergedSlices || []).join(', '),
         frontierText: (coordination.frontier || []).join(', '),
         circuitBreaker: coordination.circuitBreaker || null,
@@ -2220,39 +2700,64 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       })
     }
 
+    function integrationFormFromRelation(form, relation, coordination = null, overwriteEmptyOnly = false) {
+      const clean = defaultIntegrationForm(form)
+      if (!relation || typeof relation !== 'object') return integrationFormFromCoordination(clean, coordination)
+      const isParent = relation.role === 'parent'
+      const featureSlug = overwriteEmptyOnly ? (clean.featureSlug || relation.featureSlug) : (relation.featureSlug || clean.featureSlug)
+      const integrationBranch = overwriteEmptyOnly
+        ? (clean.integrationBranch || relation.integrationBranch || (featureSlug ? `feat/${featureSlug}` : ''))
+        : (relation.integrationBranch || (featureSlug ? `feat/${featureSlug}` : clean.integrationBranch))
+      const sliceId = isParent ? '' : (overwriteEmptyOnly ? (clean.sliceId || relation.sliceId) : (relation.sliceId || clean.sliceId))
+      const sliceBranch = isParent
+        ? ''
+        : (overwriteEmptyOnly
+          ? (clean.sliceBranch || relation.sliceBranch || buildDefaultSliceBranch(featureSlug, sliceId))
+          : (relation.sliceBranch || buildDefaultSliceBranch(featureSlug, sliceId) || clean.sliceBranch))
+      const relationBlocked = Array.isArray(relation.blockedBy) ? relation.blockedBy.join(', ') : ''
+      const merged = defaultIntegrationForm({
+        ...clean,
+        role: isParent ? 'parent' : 'slice',
+        featureSlug,
+        integrationBranch,
+        integrationBaseBranch: relation.integrationBaseBranch || clean.integrationBaseBranch || 'origin/master',
+        sliceId,
+        sliceBranch,
+        triageRole: isParent ? clean.triageRole : (clean.triageRole || relation.triageRole || 'ready-for-agent'),
+        blockedByText: isParent ? '' : (clean.blockedByText.trim() || relationBlocked),
+        parentSerial: relation.parentTask?.serialNumber || clean.parentSerial,
+        parentTitle: relation.parentTask?.title || clean.parentTitle,
+        parentBusinessCode: relation.parentTask?.businessCode || clean.parentBusinessCode,
+        childSlices: Array.isArray(relation.childSlices) && relation.childSlices.length > 0 ? relation.childSlices : clean.childSlices,
+        needsRemoteLookup: Boolean(relation.needsParentLookup || relation.needsChildrenLookup),
+      })
+      return integrationFormFromCoordination(merged, coordination)
+    }
+
     function deriveTaskModeSnapshot(previous, nextMode, items = []) {
       if (previous.status !== 'confirm-prompt' || previous.submitting) return previous
       const mode = nextMode === 'integration' ? 'integration' : 'direct'
       let integration = defaultIntegrationForm(previous.integration)
       let baseBranch = previous.baseBranch
       if (mode === 'integration') {
-        integration = seedIntegrationFormFromDescription(integration, {
-          detail: previous.detail,
+        const relation = resolveIntegrationRelation({
           issue: previous.issue,
+          detail: previous.detail,
           items,
+          normalizeDescription: (raw, fmt) => normalizeRichDescription(raw, fmt).description,
         })
-      }
-      if (mode === 'integration' && !integration.featureSlug) {
-        const rawSlug = String(previous.issue?.serialNumber || previous.issue?.id || 'feature')
-          .toLowerCase()
-          .replace(/[^a-z0-9-]+/g, '-')
-          .replace(/^-+|-+$/g, '') || 'feature'
-        const sliceId = integration.sliceId
-          || sliceIdFromSliceTitle(previous.detail?.title || previous.issue?.title || previous.issue?.subject)
-          || 's1'
-        integration = {
-          ...integration,
-          featureSlug: rawSlug,
-          integrationBranch: integration.integrationBranch || `feat/${rawSlug}`,
-          sliceId,
-          sliceBranch: integration.sliceBranch || buildDefaultSliceBranch(rawSlug, sliceId),
-          triageRole: integration.triageRole || 'ready-for-agent',
-        }
-        if (!baseBranch) baseBranch = integration.integrationBranch
-      } else if (mode === 'integration' && integration.featureSlug && !integration.sliceBranch && integration.sliceId) {
-        integration = {
-          ...integration,
-          sliceBranch: buildDefaultSliceBranch(integration.featureSlug, integration.sliceId),
+        const hadSlug = Boolean(integration.featureSlug)
+        integration = integrationFormFromRelation(integration, relation, null, hadSlug)
+        if (integration.role === 'parent') {
+          if (baseBranch && baseBranch === integration.integrationBranch) baseBranch = ''
+        } else {
+          if (!integration.sliceBranch && integration.featureSlug && integration.sliceId) {
+            integration = {
+              ...integration,
+              sliceBranch: buildDefaultSliceBranch(integration.featureSlug, integration.sliceId),
+            }
+          }
+          if (!baseBranch) baseBranch = integration.integrationBranch
         }
       }
       return { ...previous, mode, baseBranch, integration, error: '' }
@@ -2265,8 +2770,8 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
         || previous.integration?.featureSlug === snapshot.integration?.featureSlug
     }
 
-    function applyIntegrationTruth(previous, snapshot) {
-      if (!taskPromptContextMatches(previous, snapshot)) return previous
+    function applyIntegrationTruth(previous, snapshot, expected = snapshot) {
+      if (!taskPromptContextMatches(previous, expected)) return previous
       return { ...previous, integration: snapshot.integration, baseBranch: snapshot.baseBranch, error: '' }
     }
 
@@ -2287,7 +2792,10 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       const integration = snapshot.mode === 'integration'
         ? buildIntegrationPayloadFromForm(snapshot.integration, fallbackBranch)
         : null
-      const worktreeBranch = integration?.sliceBranch || fallbackBranch
+      const isParentIntegration = integration?.role === 'parent' && !integration?.sliceId
+      const worktreeBranch = isParentIntegration
+        ? (integration.integrationBranch || fallbackBranch)
+        : (integration?.sliceBranch || fallbackBranch)
       return {
         accountId: account.id,
         platform: account.platform,
@@ -2314,14 +2822,17 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       const integrationPayload = mode === 'integration'
         ? buildIntegrationPayloadFromForm(cloneState.integration, fallbackBranch)
         : null
-      const worktreeBranch = integrationPayload?.sliceBranch || fallbackBranch
+      const isParentIntegration = integrationPayload?.role === 'parent' && !integrationPayload?.sliceId
+      const worktreeBranch = isParentIntegration
+        ? (integrationPayload.integrationBranch || fallbackBranch)
+        : (integrationPayload?.sliceBranch || fallbackBranch)
       const validationError = mode === 'integration'
         ? validateIntegrationFormClient(cloneState.integration, worktreeBranch)
         : ''
       if (validationError) return { error: validationError }
       const baseBranch = String(cloneState.baseBranch || '').trim()
       const effectiveBaseBranch = mode === 'integration'
-        ? (integrationPayload?.integrationBranch || baseBranch)
+        ? (isParentIntegration ? (baseBranch || integrationPayload?.integrationBaseBranch || 'origin/master') : (integrationPayload?.integrationBranch || baseBranch))
         : baseBranch
       const detail = cloneState.detail || null
       return {
@@ -2596,6 +3107,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
     function syncDerivedIntegrationBranches(previousIntegration, nextIntegration) {
       const prev = defaultIntegrationForm(previousIntegration)
       const next = defaultIntegrationForm(nextIntegration)
+      const isParent = next.role === 'parent'
       const prevAutoInt = prev.featureSlug ? `feat/${prev.featureSlug}` : ''
       const prevAutoSlice = buildDefaultSliceBranch(prev.featureSlug, prev.sliceId)
       const nextAutoInt = next.featureSlug ? `feat/${next.featureSlug}` : ''
@@ -2604,15 +3116,40 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
         && (!prev.integrationBranch || prev.integrationBranch === prevAutoInt)
         ? (nextAutoInt || next.integrationBranch)
         : next.integrationBranch
-      const sliceBranch = next.sliceBranch === prev.sliceBranch
+      const sliceBranch = isParent
+        ? ''
+        : (next.sliceBranch === prev.sliceBranch
         && (!prev.sliceBranch || prev.sliceBranch === prevAutoSlice)
         ? (nextAutoSlice || next.sliceBranch)
-        : next.sliceBranch
+        : next.sliceBranch)
       return { ...next, integrationBranch, sliceBranch }
     }
 
     function buildIntegrationPayloadFromForm(form, fallbackBranch) {
       const clean = defaultIntegrationForm(form)
+      const isParent = clean.role === 'parent'
+      if (isParent) {
+        return {
+          role: 'parent',
+          featureSlug: clean.featureSlug,
+          integrationBranch: clean.integrationBranch,
+          integrationBaseBranch: clean.integrationBaseBranch || 'origin/master',
+          sliceId: '',
+          sliceBranch: '',
+          triageRole: '',
+          blockedBy: [],
+          slices: [],
+          childSlices: Array.isArray(clean.childSlices) ? clean.childSlices : [],
+          internalMergeAuthorized: clean.internalMergeAuthorized,
+          internalMergeScope: clean.internalMergeScope || (clean.internalMergeAuthorized ? '本 Spec 内部 slice 合入' : 'none'),
+          internalMergeAuthorization: {
+            authorized: clean.internalMergeAuthorized,
+            scope: clean.internalMergeScope || (clean.internalMergeAuthorized ? '本 Spec 内部 slice 合入' : 'none'),
+            authorizedAt: clean.internalMergeAuthorized ? new Date().toISOString() : '',
+            note: 'dashboard 不执行内部 merge，仅记录人工授权供 merger 使用',
+          },
+        }
+      }
       const sliceBranch = clean.sliceBranch
         || buildDefaultSliceBranch(clean.featureSlug, clean.sliceId)
         || String(fallbackBranch || '').trim()
@@ -2623,6 +3160,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
         ? [{ sliceId: clean.sliceId, branch: sliceBranch, triageRole: clean.triageRole, blockedBy }]
         : []
       return {
+        role: 'slice',
         featureSlug: clean.featureSlug,
         integrationBranch: clean.integrationBranch,
         integrationBaseBranch: clean.integrationBaseBranch || 'origin/master',
@@ -2631,6 +3169,9 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
         triageRole: clean.triageRole,
         blockedBy,
         slices,
+        ...(clean.parentSerial ? { parentSerial: clean.parentSerial } : {}),
+        ...(clean.parentTitle ? { parentTitle: clean.parentTitle } : {}),
+        ...(clean.parentBusinessCode ? { parentBusinessCode: clean.parentBusinessCode } : {}),
         internalMergeAuthorized: clean.internalMergeAuthorized,
         internalMergeScope: clean.internalMergeScope || (clean.internalMergeAuthorized ? '本 Spec 内部 slice 合入' : 'none'),
         internalMergeAuthorization: {
@@ -2650,6 +3191,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       if (['master', 'main', 'test', 'origin/master', 'origin/main', 'origin/test'].includes(clean.integrationBranch.toLowerCase())) {
         return `Integration 分支名称无效：${clean.integrationBranch}`
       }
+      if (clean.role === 'parent') return ''
       if (!clean.sliceId) return 'integration 模式必须填写当前 Slice ID。'
       if (clean.triageRole !== 'ready-for-agent') {
         return `切片 ${clean.sliceId} 的 triage 状态为「${clean.triageRole}」，仅 ready-for-agent 切片允许开工。`
@@ -3037,14 +3579,31 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       ]
     }
 
-    function renderIntegrationControls({ t, form, disabled, onChange }) {
-      return h('div', { className: `${CN}__integrationGrid`, 'data-role': 'integration-controls' },
-        renderIntegrationTextField({ t, labelKey: 'integrationSlugLabel', value: form.featureSlug, placeholderKey: 'integrationSlugPlaceholder', dataRole: 'integration-slug-input', disabled, onChange: value => onChange({ featureSlug: value }) }),
-        renderIntegrationTextField({ t, labelKey: 'integrationBranchLabel', value: form.integrationBranch, placeholderKey: 'integrationBranchPlaceholder', dataRole: 'integration-branch-input', disabled, onChange: value => onChange({ integrationBranch: value }) }),
+    function renderIntegrationRoleHint({ t, form }) {
+      if (form.role === 'parent') {
+        return h('p', { className: `${CN}__hint`, 'data-role': 'integration-parent-role-hint' }, t('integrationParentRoleHint'))
+      }
+      const parentLabel = [form.parentBusinessCode, form.parentSerial].filter(Boolean).join(' / ')
+      if (!parentLabel) return null
+      return h('p', { className: `${CN}__hint`, 'data-role': 'integration-parent-ref-hint' }, `${t('integrationParentRefPrefix')}：${parentLabel}`)
+    }
+
+    function renderIntegrationSliceFields({ t, form, disabled, onChange }) {
+      if (form.role === 'parent') return null
+      return [
         renderIntegrationTextField({ t, labelKey: 'integrationSliceIdLabel', value: form.sliceId, placeholderKey: 'integrationSliceIdPlaceholder', dataRole: 'integration-slice-input', disabled, onChange: value => onChange({ sliceId: value }) }),
         renderIntegrationTextField({ t, labelKey: 'integrationSliceBranchLabel', value: form.sliceBranch, placeholderKey: 'integrationSliceBranchPlaceholder', dataRole: 'integration-slice-branch-input', disabled, onChange: value => onChange({ sliceBranch: value }) }),
         renderIntegrationTriageField({ t, value: form.triageRole, disabled, onChange: value => onChange({ triageRole: value }) }),
         renderIntegrationTextField({ t, labelKey: 'integrationBlockedByLabel', value: form.blockedByText, placeholderKey: 'integrationBlockedByPlaceholder', dataRole: 'integration-blockedby-input', disabled, onChange: value => onChange({ blockedByText: value }) }),
+      ]
+    }
+
+    function renderIntegrationControls({ t, form, disabled, onChange }) {
+      return h('div', { className: `${CN}__integrationGrid`, 'data-role': 'integration-controls' },
+        renderIntegrationRoleHint({ t, form }),
+        renderIntegrationTextField({ t, labelKey: 'integrationSlugLabel', value: form.featureSlug, placeholderKey: 'integrationSlugPlaceholder', dataRole: 'integration-slug-input', disabled, onChange: value => onChange({ featureSlug: value }) }),
+        renderIntegrationTextField({ t, labelKey: 'integrationBranchLabel', value: form.integrationBranch, placeholderKey: 'integrationBranchPlaceholder', dataRole: 'integration-branch-input', disabled, onChange: value => onChange({ integrationBranch: value }) }),
+        renderIntegrationSliceFields({ t, form, disabled, onChange }),
         renderIntegrationTextField({ t, labelKey: 'integrationMergedLabel', value: form.mergedSlicesText, placeholderKey: 'integrationMergedPlaceholder', dataRole: 'integration-merged-input', disabled, readOnly: true }),
         renderIntegrationTextField({ t, labelKey: 'integrationFrontierLabel', value: form.frontierText, dataRole: 'integration-frontier-input', disabled, readOnly: true }),
         renderIntegrationTextField({ t, labelKey: 'integrationCircuitBreakerLabel', value: form.circuitBreakerText, dataRole: 'integration-circuit-breaker-input', disabled, readOnly: true }),
@@ -4561,17 +5120,46 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
             const initialBaseBranch = storedBaseBranch && storedBaseBranch !== 'origin/master' && !isCommitShaRef(storedBaseBranch)
               ? storedBaseBranch
               : ''
-            const initialIntegration = seedIntegrationFormFromDescription(
-              integrationFormFromCoordination(
-                existingOrder?.integration,
-                existingInfo?.coordination,
-              ),
-              { detail, issue, items },
-            )
+            const initialRelation = initialMode === 'integration'
+              ? resolveIntegrationRelation({
+                  issue,
+                  detail,
+                  items,
+                  existingOrder,
+                  coordination: existingInfo?.coordination || null,
+                  normalizeDescription: (raw, fmt) => normalizeRichDescription(raw, fmt).description,
+                })
+              : null
+            let initialIntegration = initialMode === 'integration'
+              ? integrationFormFromRelation(existingOrder?.integration, initialRelation, existingInfo?.coordination || null, Boolean(existingOrder?.integration?.featureSlug))
+              : seedIntegrationFormFromDescription(
+                  integrationFormFromCoordination(existingOrder?.integration, existingInfo?.coordination),
+                  { detail, issue, items },
+                )
+            if (initialMode === 'integration' && initialIntegration.needsRemoteLookup) {
+              const remoteCtx = await callRpc(rpc, 'resolveIntegrationContext', {
+                accountId: account.id,
+                organizationId: orgId,
+                issue,
+                detail,
+                candidateItems: items,
+              }, controller.signal).catch(() => null)
+              if (controller.signal.aborted) return
+              if (remoteCtx?.relation) {
+                initialIntegration = integrationFormFromRelation(
+                  initialIntegration,
+                  remoteCtx.relation,
+                  remoteCtx.coordination || existingInfo?.coordination || null,
+                  Boolean(existingOrder?.integration?.featureSlug),
+                )
+              }
+            }
             const initialIntegrationPayload = initialMode === 'integration'
               ? buildIntegrationPayloadFromForm(initialIntegration, worktreeBranch)
               : null
-            const initialWorktreeBranch = initialIntegrationPayload?.sliceBranch || worktreeBranch
+            const initialWorktreeBranch = initialIntegrationPayload?.role === 'parent' && !initialIntegrationPayload?.sliceId
+              ? (initialIntegrationPayload.integrationBranch || worktreeBranch)
+              : (initialIntegrationPayload?.sliceBranch || worktreeBranch)
             const initialSpecVariants = normalizeSpecVariants(promptConfig.specVariants)
             const initialDispatchVariant = resolveDispatchVariant(initialSpecVariants)
             const buildVariantPayload = (variant) => ({
@@ -5034,13 +5622,34 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       const refreshTaskPrompt = React.useCallback((snapshot, loadServer = false) => {
         void (async () => {
           let effective = snapshot
-          if (loadServer && snapshot.mode === 'integration' && snapshot.integration?.featureSlug) {
-            const server = await callRpc(rpc, 'getIntegrationCoordination', {
-              featureSlug: snapshot.integration.featureSlug,
-            })
-            const integration = integrationFormFromCoordination(snapshot.integration, server?.coordination)
-            effective = { ...snapshot, integration, baseBranch: integration.integrationBranch || snapshot.baseBranch }
-            setCloneState(previous => applyIntegrationTruth(previous, effective))
+          if (loadServer && snapshot.mode === 'integration') {
+            let nextInt = defaultIntegrationForm(snapshot.integration)
+            let loadedCoordination = null
+            if (nextInt.needsRemoteLookup) {
+              const orgId = snapshot.issue?.organizationId || data?.selectedOrganizationId || selectedOrganizationId
+              const remoteCtx = await callRpc(rpc, 'resolveIntegrationContext', {
+                accountId: account.id,
+                organizationId: orgId,
+                issue: snapshot.issue,
+                detail: snapshot.detail,
+                candidateItems: items,
+              }).catch(() => null)
+              if (remoteCtx?.relation) {
+                loadedCoordination = remoteCtx.coordination || null
+                nextInt = integrationFormFromRelation(nextInt, remoteCtx.relation, loadedCoordination, false)
+              }
+            }
+            if (!loadedCoordination && nextInt.featureSlug) {
+              const server = await callRpc(rpc, 'getIntegrationCoordination', {
+                featureSlug: nextInt.featureSlug,
+              })
+              nextInt = integrationFormFromCoordination(nextInt, server?.coordination)
+            }
+            const nextBase = nextInt.role === 'parent'
+              ? (snapshot.baseBranch === nextInt.integrationBranch ? '' : snapshot.baseBranch)
+              : (nextInt.integrationBranch || snapshot.baseBranch)
+            effective = { ...snapshot, integration: nextInt, baseBranch: nextBase }
+            setCloneState(previous => applyIntegrationTruth(previous, effective, snapshot))
           }
           const rendered = await callRpc(
             rpc,
@@ -5058,20 +5667,20 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
             ? { ...previous, error: err?.message || t('workflowPromptSourceError') }
             : previous))
         })
-      }, [rpc, autoPrompt, account.id, account.platform, t])
+      }, [rpc, autoPrompt, account.id, account.platform, data?.selectedOrganizationId, selectedOrganizationId, items, t])
 
       const updateTaskMode = React.useCallback((nextMode) => {
         const nextSnapshot = deriveTaskModeSnapshot(cloneState, nextMode, items)
         if (nextSnapshot === cloneState || !nextSnapshot.issue || !rpc) return
         setCloneState(nextSnapshot)
         refreshTaskPrompt(nextSnapshot, nextSnapshot.mode === 'integration')
-      }, [cloneState, rpc, refreshTaskPrompt])
+      }, [cloneState, items, rpc, refreshTaskPrompt])
 
       const updateTaskIntegration = React.useCallback((nextIntegration) => {
         const previous = cloneState
         if (previous.status !== 'confirm-prompt' || previous.submitting) return
-        const clean = syncDerivedIntegrationBranches(previous.integration, nextIntegration)
-        const nextBaseBranch = previous.mode === 'integration' && clean.integrationBranch
+        const clean = syncDerivedIntegrationBranches(previous.integration, { ...nextIntegration, needsRemoteLookup: false })
+        const nextBaseBranch = previous.mode === 'integration' && clean.role !== 'parent' && clean.integrationBranch
           ? clean.integrationBranch
           : previous.baseBranch
         const nextSnapshot = {

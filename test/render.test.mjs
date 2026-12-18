@@ -5479,7 +5479,7 @@ test('C: reuse preflight runs before any coordination/order write and leaves fai
       workflowId: 'codeup-BLOCKER',
       target: { id: 'other-task', serialNumber: 'OTHER-1' },
       mode: 'integration', baseBranch: 'feat/preflight-v3',
-      integration: { featureSlug: 'preflight-v3', integrationBranch: 'feat/preflight-v3', sliceId: 's2', sliceBranch: 'feat/preflight-v3-s2' },
+      integration: { featureSlug: 'preflight-v3', integrationBranch: 'feat/preflight-v3', sliceId: 's1', sliceBranch: 'feat/preflight-v3-s1' },
     })
     const coordFile = wf.store.coordinationPath('preflight-v3')
     const coordBefore = await readFile(coordFile)
@@ -5603,4 +5603,139 @@ test('direct mode task and PR preparation failures surface error state cleanly w
   const errModal2 = h2.collect(n => n.props?.role === 'dialog')[0]
   assert.ok(errModal2, 'PR failure modal must appear cleanly')
   assert.ok(JSON.stringify(errModal2).includes('pr clone failed'))
+})
+
+test('integration parent Spec task hides slice fields, uses businessCode slug, and prepares only integration worktree; flat slice auto-resolves parent across pages', async () => {
+  const wf = await createRealWorkflowBackend()
+  try {
+    const parentIssue = makeIssue({
+      id: 'issue-parent-3888',
+      serialNumber: 'EWUX-3888',
+      title: 'YCTP-01-061 【水务】S2 权限、工程、资源库与位号管理',
+      statusStageId: '1',
+    })
+    const parentDetail = {
+      ...parentIssue,
+      description: [
+        '## 一句话说明',
+        'S2 阶段总控。',
+        '## Slice 任务（平级，独立编号）',
+        '- YCTP-01-062 工程管理与工程切换（无依赖，阻塞其他全部）',
+        '- YCTP-01-063 账号运维、踢下线与审计日志（与 062 并行）',
+        '- YCTP-01-064 访客可见范围 ACL 配置（被 062/063 阻塞）',
+      ].join('\n'),
+    }
+    const slice3Issue = makeIssue({
+      id: 'issue-slice-3891',
+      serialNumber: 'EWUX-3891',
+      title: 'YCTP-01-064 【水务】访客可见范围 ACL 配置',
+      statusStageId: '1',
+    })
+    const slice3Detail = {
+      ...slice3Issue,
+      description: [
+        '## 一句话说明',
+        '访客可见范围 ACL 配置。被 062/063 阻塞。',
+        '📋 **Ticket 详细文档**：[YCTP-021-S2-slice3-ACL.md](https://codeup.aliyun.com/x)',
+        'Spec: `.scratch/s2-admin-foundation/spec.md`；主任务 YCTP-01-061',
+      ].join('\n'),
+    }
+
+    // Part 1: Parent Spec task switched to integration
+    const parentClonePayloads = []
+    const parentRpc = {
+      async call(_channel, endpoint, payload) {
+        if (endpoint === 'load') return { ok: true, value: issueData({ items: [parentIssue], totalCount: 1, hasMore: false, truncated: false }) }
+        if (endpoint === 'detail') return { ok: true, value: parentDetail }
+        if (endpoint === 'cloneRepos') {
+          parentClonePayloads.push(payload)
+          return {
+            ok: true,
+            value: {
+              empty: false,
+              baseDir: wf.tmpDir,
+              results: [{
+                name: 'water-treatment',
+                path: 'water-treatment',
+                targetDir: path.join(wf.tmpDir, 'worktrees', 'water-treatment', 'feat-yctp-01-061'),
+                integrationTargetDir: path.join(wf.tmpDir, 'worktrees', 'water-treatment', 'feat-yctp-01-061'),
+                status: 'cloned',
+                branch: payload.worktreeBranch,
+                baseBranch: 'origin/master',
+                worktree: true,
+                error: '',
+              }],
+            },
+          }
+        }
+        const wfRes = await wf.handle(endpoint, payload)
+        if (wfRes) return wfRes
+        return { ok: false, error: { code: 'not-mocked', message: endpoint } }
+      },
+    }
+    const hp = createLivePageHarness({ rpc: parentRpc })
+    hp.rerender()
+    await hp.settle()
+    hp.collect(n => n.type === 'button' && n.props?.['data-action'] === 'start')[0].props.onClick({ stopPropagation() {} })
+    await hp.settle(30)
+    hp.collect(n => n.type === 'select' && String(n.props?.className).includes('__workflowModeSelect'))[0]
+      .props.onChange({ target: { value: 'integration' } })
+    await hp.settle(40)
+
+    assert.equal(hp.collect(n => n.props?.['data-role'] === 'integration-slug-input')[0].props.value, 'yctp-01-061')
+    assert.equal(hp.collect(n => n.props?.['data-role'] === 'integration-branch-input')[0].props.value, 'feat/yctp-01-061')
+    assert.equal(hp.collect(n => n.props?.['data-role'] === 'integration-parent-role-hint').length, 1)
+    assert.equal(hp.collect(n => n.props?.['data-role'] === 'integration-slice-input').length, 0)
+    assert.equal(hp.collect(n => n.props?.['data-role'] === 'integration-slice-branch-input').length, 0)
+    assert.equal(hp.collect(n => n.props?.['data-role'] === 'integration-blockedby-input').length, 0)
+    const parentPrompt = hp.collect(n => n.type === 'textarea')[0]?.props.value || ''
+    assert.match(parentPrompt, /主任务（Spec 总控编排）/)
+    assert.match(parentPrompt, /\.scratch\//)
+    assert.match(parentPrompt, /prompt_render\(mode="integration"\)/)
+
+    hp.collect(n => n.type === 'button' && n.props?.['data-action'] === 'confirm-send-prompt')[0].props.onClick()
+    await hp.settle(50)
+    assert.equal(parentClonePayloads.length, 1)
+    assert.equal(parentClonePayloads[0].integration.role, 'parent')
+    assert.equal(parentClonePayloads[0].integration.sliceId, '')
+    assert.equal(parentClonePayloads[0].worktreeBranch, 'feat/yctp-01-061')
+
+    // Part 2: Slice 3 (EWUX-3891) when parent (EWUX-3888) is NOT on the loaded page -> remote resolveIntegrationContext fills parent + s3 + blockedBy
+    const { resolveIntegrationRelation } = await import('../dist/integration-relation.js')
+    const sliceRpc = {
+      async call(_channel, endpoint, payload) {
+        if (endpoint === 'load') return { ok: true, value: issueData({ items: [slice3Issue], totalCount: 1, hasMore: false, truncated: false }) }
+        if (endpoint === 'detail') return { ok: true, value: slice3Detail }
+        if (endpoint === 'resolveIntegrationContext') {
+          const rel = resolveIntegrationRelation({ issue: payload.issue, detail: payload.detail, items: [parentDetail, slice3Detail] })
+          return { ok: true, value: { relation: rel, coordination: null, parentOrder: null } }
+        }
+        const wfRes = await wf.handle(endpoint, payload)
+        if (wfRes) return wfRes
+        throw new Error(`Unexpected RPC: ${endpoint}`)
+      },
+    }
+    const hs = createLivePageHarness({ rpc: sliceRpc })
+    hs.rerender()
+    await hs.settle()
+    hs.collect(n => n.type === 'button' && n.props?.['data-action'] === 'start')[0].props.onClick({ stopPropagation() {} })
+    await hs.settle(30)
+    hs.collect(n => n.type === 'select' && String(n.props?.className).includes('__workflowModeSelect'))[0]
+      .props.onChange({ target: { value: 'integration' } })
+    await hs.settle(50)
+
+    assert.equal(hs.collect(n => n.props?.['data-role'] === 'integration-slug-input')[0].props.value, 'yctp-01-061')
+    assert.equal(hs.collect(n => n.props?.['data-role'] === 'integration-branch-input')[0].props.value, 'feat/yctp-01-061')
+    assert.equal(hs.collect(n => n.props?.['data-role'] === 'integration-slice-input')[0].props.value, 's3')
+    assert.equal(hs.collect(n => n.props?.['data-role'] === 'integration-slice-branch-input')[0].props.value, 'feat/yctp-01-061-slice-03')
+    assert.equal(hs.collect(n => n.props?.['data-role'] === 'integration-blockedby-input')[0].props.value, 's1, s2')
+    assert.match(hs.collect(n => n.props?.['data-role'] === 'integration-parent-ref-hint')[0]?.children?.join('') || '', /YCTP-01-061.*EWUX-3888/)
+    const slicePrompt = hs.collect(n => n.type === 'textarea')[0]?.props.value || ''
+    assert.match(slicePrompt, /integration 分支：feat\/yctp-01-061/)
+    assert.match(slicePrompt, /归属主任务：YCTP-01-061 \/ EWUX-3888/)
+    assert.match(slicePrompt, /当前 slice：s3/)
+    assert.match(slicePrompt, /Blocked by：s1, s2/)
+  } finally {
+    await wf.cleanup()
+  }
 })

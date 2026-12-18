@@ -108,10 +108,12 @@ async function resolveReadOnlyIntegrationPreview({
   const integrationCtx = integrationInput ? { ...integrationInput } : null
   const featureSlug = String(integrationCtx?.featureSlug || '').trim()
   if (!featureSlug) return { integrationCtx, effectiveBaseBranch: baseBranch }
+  const isParent = String(integrationCtx?.role || '').trim().toLowerCase() === 'parent'
+    && !String(integrationCtx?.sliceId || '').trim()
 
   const onDisk = await workflowStore.loadIntegrationCoordination(featureSlug)
   const coordination = onDisk || (
-    Array.isArray(integrationCtx?.slices) && integrationCtx.slices.length > 0
+    isParent || (Array.isArray(integrationCtx?.slices) && integrationCtx.slices.length > 0)
       ? buildIntegrationRecord({ featureSlug, input: integrationCtx, existing: null })
       : null
   )
@@ -119,20 +121,23 @@ async function resolveReadOnlyIntegrationPreview({
   const validated = validateGate && coordination
     ? validateIntegrationDispatch({
         coordination,
+        role: isParent ? 'parent' : 'slice',
         sliceId: integrationCtx?.sliceId,
         sliceBranch: integrationCtx?.sliceBranch || worktreeBranch,
         triageRole: integrationCtx?.triageRole,
-        baseBranch: baseBranch || coordination.integrationBranch,
+        baseBranch: isParent ? (integrationCtx?.integrationBaseBranch || 'origin/master') : (baseBranch || coordination.integrationBranch),
       })
     : null
   const nextContext = buildPreviewIntegrationContext({
     onDisk, coordination, integrationCtx, validated, coordinationFile,
   })
-  const effectiveBaseBranch = validated?.baseBranch
-    || baseBranch
-    || (onDisk || coordination)?.integrationBranch
-    || integrationCtx?.integrationBranch
-    || ''
+  const effectiveBaseBranch = isParent
+    ? (baseBranch || integrationCtx?.integrationBaseBranch || (onDisk || coordination)?.integrationBaseBranch || 'origin/master')
+    : (validated?.baseBranch
+      || baseBranch
+      || (onDisk || coordination)?.integrationBranch
+      || integrationCtx?.integrationBranch
+      || '')
   return { integrationCtx: nextContext, effectiveBaseBranch }
 }
 
@@ -207,6 +212,7 @@ async function handleRenderPrompt({ payload, workflowStore, inferPlatform, promp
   const rendered = await renderWorkflowPrompt({
     kind: args.kind, platform: args.platform, issue: args.issue, pr: args.pr,
     detail: args.detail, autoPrompt: args.autoPrompt, mode: args.mode,
+    variant: optionalString(payload.variant, 'variant', 20) || existingOrder?.variant || '',
     baseBranch: effectiveBaseBranch, explicitBaseBranch: args.baseBranch,
     worktreeBranch: args.worktreeBranch, workflowId: args.workflowId,
     orderFile, status, workspacePath, integration: integrationCtx, expException,

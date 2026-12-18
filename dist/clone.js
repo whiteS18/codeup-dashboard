@@ -694,18 +694,21 @@ export function createCloneService({
       defaultBranch, integration, verifyReuse, signal,
     } = params
     const { intBranch, sliceBranch, intBaseBranch } = integrationBranches(integration, params.taskBranch)
+    const isParentRole = String(integration?.role || '').trim().toLowerCase() === 'parent'
+      && !String(integration?.sliceId || '').trim()
+      && !String(integration?.sliceBranch || '').trim()
     const failure = error => integrationPrepFailure({
       displayName, dirName, mainDir, cloneUrl, sliceBranch, intBranch, error,
     })
     if (!intBranch || FORBIDDEN_SLICE_BRANCHES.has(intBranch.toLowerCase())) {
       return failure(`integration 分支名称无效：${integration?.integrationBranch || '空'}`)
     }
-    if (!sliceBranch || FORBIDDEN_SLICE_BRANCHES.has(sliceBranch.toLowerCase()) || sameBranchName(sliceBranch, intBranch)) {
+    if (!isParentRole && (!sliceBranch || FORBIDDEN_SLICE_BRANCHES.has(sliceBranch.toLowerCase()) || sameBranchName(sliceBranch, intBranch))) {
       return failure(`slice 分支名称无效或与 integration/发布分支冲突：${sliceBranch || '空'}`)
     }
     const intWorktreeDir = taskWorktreeDir(dirName, intBranch)
-    const sliceWorktreeDir = taskWorktreeDir(dirName, sliceBranch)
-    if (!intWorktreeDir || !sliceWorktreeDir) {
+    const sliceWorktreeDir = isParentRole ? '' : taskWorktreeDir(dirName, sliceBranch)
+    if (!intWorktreeDir || (!isParentRole && !sliceWorktreeDir)) {
       return failure('无法为 integration/slice 分支生成安全的本地 worktree 路径。')
     }
     const shared = { mainDir, remoteUrl, candidateUrls: params.candidateUrls, username: params.username, token: params.token, platform: params.platform, signal }
@@ -718,6 +721,22 @@ export function createCloneService({
       return {
         ...failure(`准备 integration worktree（${intBranch}）失败：${intPrepared.error}`),
         targetDir: intWorktreeDir, integrationBranch: intBranch,
+      }
+    }
+    if (isParentRole) {
+      return {
+        name: displayName, path: dirName, targetDir: intPrepared.targetDir,
+        repositoryDir: mainDir, cloneUrl, status, mode: 'integration',
+        integrationRole: 'parent',
+        branch: intBranch, baseBranch: intPrepared.startPoint?.branch || intBaseBranch || defaultBranch || 'origin/master',
+        baseRef: intPrepared.startPoint?.ref || intBaseBranch,
+        integrationBranch: intBranch, integrationTargetDir: intPrepared.targetDir,
+        integrationWorktreeCreated: Boolean(intPrepared.created),
+        integrationWorktreeReused: Boolean(intPrepared.reused),
+        branchCheckedOut: true, worktree: true,
+        worktreeCreated: Boolean(intPrepared.created),
+        worktreeReused: Boolean(intPrepared.reused),
+        expException: false, error: '',
       }
     }
     return finalizeIntegrationSlice({

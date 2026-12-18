@@ -1597,3 +1597,59 @@ test('integration main worktree runs the same reuse guard as slice worktree with
     await rm(tempRoot, { recursive: true, force: true, maxRetries: 6, retryDelay: 40 })
   }
 })
+
+test('cloneRepositories in integration parent role prepares ONLY the integration worktree with no slice branch', async () => {
+  const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'dsh-clone-int-parent-'))
+  const baseDir = path.join(tempRoot, 'project')
+  const intDir = path.join(baseDir, 'worktrees', 'repo-one', 'feat-yctp-01-061')
+  const calls = []
+  try {
+    const execFile = async (cmd, args) => {
+      calls.push([cmd, ...args])
+      if (args.includes('clone')) {
+        const target = args[args.length - 1]
+        await mkdir(path.join(target, '.git'), { recursive: true })
+        return { stdout: '', stderr: '' }
+      }
+      if (args.includes('show-ref') && args[args.length - 1] === 'refs/remotes/origin/master') {
+        return { stdout: '', stderr: '' }
+      }
+      if (args.includes('show-ref')) throw new Error('missing ref')
+      if (args.includes('worktree') && args.includes('add')) {
+        const wtDir = args[args.indexOf('--') + 1]
+        await mkdir(wtDir, { recursive: true })
+        return { stdout: '', stderr: '' }
+      }
+      return { stdout: '', stderr: '' }
+    }
+    const service = createCloneService({ baseDir, execFile })
+    const res = await service.cloneRepositories({
+      repositories: [{ name: 'repo-one', path: 'repo-one', httpUrl: 'https://codeup.aliyun.com/org/repo-one.git', defaultBranch: 'master' }],
+      username: 'tester',
+      token: 'tok',
+      platform: 'codeup',
+      mode: 'integration',
+      worktreeBranch: 'feat/yctp-01-061',
+      integration: {
+        role: 'parent',
+        featureSlug: 'yctp-01-061',
+        integrationBranch: 'feat/yctp-01-061',
+        integrationBaseBranch: 'origin/master',
+        sliceId: '',
+        sliceBranch: '',
+      },
+    })
+    assert.equal(res.results.length, 1)
+    assert.equal(res.results[0].status, 'cloned')
+    assert.equal(res.results[0].integrationRole, 'parent')
+    assert.equal(res.results[0].branch, 'feat/yctp-01-061')
+    assert.equal(res.results[0].targetDir, intDir)
+    assert.equal(res.results[0].integrationTargetDir, intDir)
+    const worktreeAdds = calls.filter(args => args.includes('worktree') && args.includes('add'))
+    assert.equal(worktreeAdds.length, 1)
+    assert.ok(worktreeAdds[0].includes('feat/yctp-01-061'))
+    assert.ok(!worktreeAdds.some(args => args.some(arg => String(arg).includes('slice-'))))
+  } finally {
+    await rm(tempRoot, { recursive: true, force: true, maxRetries: 6, retryDelay: 40 })
+  }
+})

@@ -1,6 +1,9 @@
 import { normalizeBaseBranch } from './clone.js'
+import { normalizeRichDescription } from './rich-text.js'
+import { resolveIntegrationRelation } from './integration-relation.js'
 import {
   buildIntegrationRecord,
+  isAllowedSharedIntegrationReuse,
   validateIntegrationDispatch,
   verifyOrderReuseConsistency,
 } from './workflow-store.js'
@@ -159,6 +162,7 @@ export function createReuseVerifier({
   workflowStore, workflowId = '', taskId = '', serialNumber = '', mode = '', baseBranch = '', integration = null,
 }) {
   return async ({ branch: reusedBranch, targetDir }) => {
+    const isParentRole = mode === 'integration' && integration?.role === 'parent' && !integration?.sliceId
     const isIntegrationMain = Boolean(
       mode === 'integration' && integration
       && String(reusedBranch || '').trim().toLowerCase()
@@ -170,16 +174,24 @@ export function createReuseVerifier({
       targetDir,
       integrationBranch: isIntegrationMain ? reusedBranch : '',
     })
+    const checkInput = {
+      workflowId, targetId: taskId, serialNumber,
+      mode: mode || '',
+      baseBranch: mode === 'integration'
+        ? (isParentRole ? (integration?.integrationBaseBranch || 'origin/master') : integration?.integrationBranch)
+        : baseBranch,
+      worktreeBranch: (isIntegrationMain && !isParentRole) ? '' : reusedBranch,
+      workspacePath: (isIntegrationMain && !isParentRole) ? '' : targetDir,
+      integration,
+    }
     for (const existingOrder of matched) {
+      if (isAllowedSharedIntegrationReuse(existingOrder, { ...checkInput, mode: checkInput.mode || existingOrder.mode })) {
+        continue
+      }
       verifyOrderReuseConsistency({
-        existingOrder, workflowId, targetId: taskId, serialNumber,
+        ...checkInput,
+        existingOrder,
         mode: mode || existingOrder.mode,
-        baseBranch: mode === 'integration' ? integration?.integrationBranch : baseBranch,
-        // integration 主 worktree 的 branch/dir 与派工单里的 slice worktree 不同，
-        // 一致性由 integration 参数核对；跳过 workspace 字段避免误报。
-        worktreeBranch: isIntegrationMain ? '' : reusedBranch,
-        workspacePath: isIntegrationMain ? '' : targetDir,
-        integration,
       })
     }
     return { ok: true }
@@ -207,39 +219,149 @@ export async function resolveCloneIntegrationGate({ workflowStore, integrationIn
   if (!featureSlug) {
     throw rpcError('integration-gate-blocked', 'integration 模式必须提供 featureSlug 与协调记录。')
   }
+  const isParent = String(integrationInput?.role || '').trim().toLowerCase() === 'parent'
+    && !String(integrationInput?.sliceId || '').trim()
   let coordination = await workflowStore.loadIntegrationCoordination(featureSlug)
   let needsInitialSave = false
-  if (!coordination && Array.isArray(integrationInput?.slices) && integrationInput.slices.length > 0) {
+  if (!coordination && (isParent || (Array.isArray(integrationInput?.slices) && integrationInput.slices.length > 0))) {
     coordination = buildIntegrationRecord({ featureSlug, input: integrationInput, existing: null })
     needsInitialSave = true
   }
   const validated = validateIntegrationDispatch({
     coordination,
+    role: isParent ? 'parent' : 'slice',
     sliceId: integrationInput?.sliceId,
     sliceBranch: integrationInput?.sliceBranch || worktreeBranch,
     triageRole: integrationInput?.triageRole,
-    baseBranch: baseBranch || coordination?.integrationBranch || '',
+    baseBranch: isParent ? (integrationInput?.integrationBaseBranch || 'origin/master') : (baseBranch || coordination?.integrationBranch || ''),
   })
   if (needsInitialSave) {
     const saved = await workflowStore.saveIntegrationCoordination({
       featureSlug,
       integrationBranch: integrationInput.integrationBranch || `feat/${featureSlug}`,
       integrationBaseBranch: integrationInput.integrationBaseBranch || 'origin/master',
-      slices: integrationInput.slices,
+      slices: Array.isArray(integrationInput.slices) ? integrationInput.slices : [],
       internalMergeAuthorization: integrationInput.internalMergeAuthorization,
     })
     coordination = saved.coordination
   }
   return {
     ...integrationInput,
+    role: isParent ? 'parent' : 'slice',
     featureSlug,
     integrationBranch: validated.integrationBranch,
     integrationBaseBranch: coordination.integrationBaseBranch || 'origin/master',
-    sliceId: validated.slice.sliceId,
-    sliceBranch: validated.sliceBranch,
+    sliceId: isParent ? '' : validated.slice.sliceId,
+    sliceBranch: isParent ? '' : validated.sliceBranch,
     frontier: validated.frontier,
     coordinationFile: workflowStore.coordinationPath(featureSlug),
   }
+}
+
+function dedupeCandidateItems(list) {
+  const out = []
+  const seen = new Set()
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue
+    const key = String(item.id || item.serialNumber || '').trim().toLowerCase()
+    if (key && seen.has(key)) continue
+    if (key) seen.add(key)
+    out.push(item)
+  }
+  return out
+}
+
+async function fetchMissingRelatedItems({ api, token, platform, organizationId, issue, detail, relation, signal }) {
+  const fetched = []
+  const spaceId = String(detail?.space?.id || issue?.space?.id || detail?.project?.id || issue?.project?.id || '').trim()
+  if (platform === 'codeup') {
+    if (relation.needsParentLookup) {
+      for (const ref of (relation.parentRefs || []).slice(0, 3)) {
+        if (/^[A-Za-z]+-\d+$/.test(ref) && typeof api?.detail === 'function') {
+          const found = await api.detail({ token, organizationId, issueId: ref, signal }).catch(() => null)
+          if (found) fetched.push(found)
+        } else if (spaceId && typeof api?.searchWorkitems === 'function') {
+          const rows = await api.searchWorkitems({ token, organizationId, spaceId, subject: ref, perPage: 20, signal }).catch(() => [])
+          fetched.push(...rows)
+        }
+      }
+    }
+    if ((relation.needsParentLookup || relation.needsChildrenLookup) && spaceId && relation.businessPrefix && typeof api?.searchWorkitems === 'function') {
+      const rows = await api.searchWorkitems({ token, organizationId, spaceId, subject: relation.businessPrefix, perPage: 50, signal }).catch(() => [])
+      fetched.push(...rows)
+    }
+    // Ensure matched parent has full description if search summary omitted it
+    for (let i = 0; i < fetched.length; i += 1) {
+      const row = fetched[i]
+      if (row?.id && !row.description && typeof api?.detail === 'function') {
+        const isParentRef = (relation.parentRefs || []).some(ref =>
+          String(row.title || row.subject || '').toUpperCase().includes(ref.toUpperCase())
+          || String(row.serialNumber || '').toUpperCase() === ref.toUpperCase(),
+        )
+        if (isParentRef) {
+          const full = await api.detail({ token, organizationId, issueId: row.id, signal }).catch(() => null)
+          if (full) fetched[i] = full
+        }
+      }
+    }
+  }
+  return fetched
+}
+
+export async function handleResolveIntegrationContext({
+  payload, api, token, platform, organizationId, workflowStore, signal,
+}) {
+  const issue = payload?.issue && typeof payload.issue === 'object' ? payload.issue : null
+  const detail = payload?.detail && typeof payload.detail === 'object' ? payload.detail : null
+  const candidateItems = Array.isArray(payload?.candidateItems) ? payload.candidateItems : []
+  const normalizeDescription = (raw, fmt) => normalizeRichDescription(raw, fmt).description
+  const existingOrder = issue?.id
+    ? await workflowStore.findWorkflowOrderForTask({ taskId: issue.id }).catch(() => null)
+    : null
+  let relation = resolveIntegrationRelation({
+    issue, detail, items: candidateItems, existingOrder, normalizeDescription,
+  })
+  let allCandidates = [...candidateItems]
+  if (relation.needsParentLookup || relation.needsChildrenLookup) {
+    const extra = await fetchMissingRelatedItems({
+      api, token, platform, organizationId, issue, detail, relation, signal,
+    })
+    if (extra.length > 0) {
+      allCandidates = dedupeCandidateItems([...candidateItems, ...extra])
+      relation = resolveIntegrationRelation({
+        issue, detail, items: allCandidates, existingOrder, normalizeDescription,
+      })
+    }
+  }
+  const existingParentOrder = relation.role === 'slice' && relation.parentTask?.id
+    ? await workflowStore.findWorkflowOrderForTask({ taskId: relation.parentTask.id }).catch(() => null)
+    : null
+  const probeSlug = existingOrder?.integration?.featureSlug
+    || existingParentOrder?.integration?.featureSlug
+    || relation.featureSlug
+    || ''
+  const coordination = probeSlug
+    ? await workflowStore.loadIntegrationCoordination(probeSlug).catch(() => null)
+    : null
+  relation = resolveIntegrationRelation({
+    issue, detail, items: allCandidates, existingOrder, existingParentOrder, coordination, normalizeDescription,
+  })
+  const finalCoord = relation.featureSlug && relation.featureSlug !== probeSlug
+    ? await workflowStore.loadIntegrationCoordination(relation.featureSlug).catch(() => null)
+    : coordination
+  return ok({
+    relation: {
+      ...relation,
+      parentTask: relation.parentTask ? {
+        id: relation.parentTask.id,
+        serialNumber: relation.parentTask.serialNumber,
+        title: relation.parentTask.title,
+        businessCode: relation.parentTask.businessCode,
+      } : null,
+    },
+    coordination: finalCoord,
+    parentOrder: existingParentOrder,
+  })
 }
 
 export async function recordTaskCloneOutcome({ workflowStore, workflowId, mode, baseBranch, worktreeBranch, cloneResult }) {

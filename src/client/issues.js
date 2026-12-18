@@ -1022,17 +1022,46 @@
             const initialBaseBranch = storedBaseBranch && storedBaseBranch !== 'origin/master' && !isCommitShaRef(storedBaseBranch)
               ? storedBaseBranch
               : ''
-            const initialIntegration = seedIntegrationFormFromDescription(
-              integrationFormFromCoordination(
-                existingOrder?.integration,
-                existingInfo?.coordination,
-              ),
-              { detail, issue, items },
-            )
+            const initialRelation = initialMode === 'integration'
+              ? resolveIntegrationRelation({
+                  issue,
+                  detail,
+                  items,
+                  existingOrder,
+                  coordination: existingInfo?.coordination || null,
+                  normalizeDescription: (raw, fmt) => normalizeRichDescription(raw, fmt).description,
+                })
+              : null
+            let initialIntegration = initialMode === 'integration'
+              ? integrationFormFromRelation(existingOrder?.integration, initialRelation, existingInfo?.coordination || null, Boolean(existingOrder?.integration?.featureSlug))
+              : seedIntegrationFormFromDescription(
+                  integrationFormFromCoordination(existingOrder?.integration, existingInfo?.coordination),
+                  { detail, issue, items },
+                )
+            if (initialMode === 'integration' && initialIntegration.needsRemoteLookup) {
+              const remoteCtx = await callRpc(rpc, 'resolveIntegrationContext', {
+                accountId: account.id,
+                organizationId: orgId,
+                issue,
+                detail,
+                candidateItems: items,
+              }, controller.signal).catch(() => null)
+              if (controller.signal.aborted) return
+              if (remoteCtx?.relation) {
+                initialIntegration = integrationFormFromRelation(
+                  initialIntegration,
+                  remoteCtx.relation,
+                  remoteCtx.coordination || existingInfo?.coordination || null,
+                  Boolean(existingOrder?.integration?.featureSlug),
+                )
+              }
+            }
             const initialIntegrationPayload = initialMode === 'integration'
               ? buildIntegrationPayloadFromForm(initialIntegration, worktreeBranch)
               : null
-            const initialWorktreeBranch = initialIntegrationPayload?.sliceBranch || worktreeBranch
+            const initialWorktreeBranch = initialIntegrationPayload?.role === 'parent' && !initialIntegrationPayload?.sliceId
+              ? (initialIntegrationPayload.integrationBranch || worktreeBranch)
+              : (initialIntegrationPayload?.sliceBranch || worktreeBranch)
             const initialSpecVariants = normalizeSpecVariants(promptConfig.specVariants)
             const initialDispatchVariant = resolveDispatchVariant(initialSpecVariants)
             const buildVariantPayload = (variant) => ({
@@ -1495,13 +1524,34 @@
       const refreshTaskPrompt = React.useCallback((snapshot, loadServer = false) => {
         void (async () => {
           let effective = snapshot
-          if (loadServer && snapshot.mode === 'integration' && snapshot.integration?.featureSlug) {
-            const server = await callRpc(rpc, 'getIntegrationCoordination', {
-              featureSlug: snapshot.integration.featureSlug,
-            })
-            const integration = integrationFormFromCoordination(snapshot.integration, server?.coordination)
-            effective = { ...snapshot, integration, baseBranch: integration.integrationBranch || snapshot.baseBranch }
-            setCloneState(previous => applyIntegrationTruth(previous, effective))
+          if (loadServer && snapshot.mode === 'integration') {
+            let nextInt = defaultIntegrationForm(snapshot.integration)
+            let loadedCoordination = null
+            if (nextInt.needsRemoteLookup) {
+              const orgId = snapshot.issue?.organizationId || data?.selectedOrganizationId || selectedOrganizationId
+              const remoteCtx = await callRpc(rpc, 'resolveIntegrationContext', {
+                accountId: account.id,
+                organizationId: orgId,
+                issue: snapshot.issue,
+                detail: snapshot.detail,
+                candidateItems: items,
+              }).catch(() => null)
+              if (remoteCtx?.relation) {
+                loadedCoordination = remoteCtx.coordination || null
+                nextInt = integrationFormFromRelation(nextInt, remoteCtx.relation, loadedCoordination, false)
+              }
+            }
+            if (!loadedCoordination && nextInt.featureSlug) {
+              const server = await callRpc(rpc, 'getIntegrationCoordination', {
+                featureSlug: nextInt.featureSlug,
+              })
+              nextInt = integrationFormFromCoordination(nextInt, server?.coordination)
+            }
+            const nextBase = nextInt.role === 'parent'
+              ? (snapshot.baseBranch === nextInt.integrationBranch ? '' : snapshot.baseBranch)
+              : (nextInt.integrationBranch || snapshot.baseBranch)
+            effective = { ...snapshot, integration: nextInt, baseBranch: nextBase }
+            setCloneState(previous => applyIntegrationTruth(previous, effective, snapshot))
           }
           const rendered = await callRpc(
             rpc,
@@ -1519,20 +1569,20 @@
             ? { ...previous, error: err?.message || t('workflowPromptSourceError') }
             : previous))
         })
-      }, [rpc, autoPrompt, account.id, account.platform, t])
+      }, [rpc, autoPrompt, account.id, account.platform, data?.selectedOrganizationId, selectedOrganizationId, items, t])
 
       const updateTaskMode = React.useCallback((nextMode) => {
         const nextSnapshot = deriveTaskModeSnapshot(cloneState, nextMode, items)
         if (nextSnapshot === cloneState || !nextSnapshot.issue || !rpc) return
         setCloneState(nextSnapshot)
         refreshTaskPrompt(nextSnapshot, nextSnapshot.mode === 'integration')
-      }, [cloneState, rpc, refreshTaskPrompt])
+      }, [cloneState, items, rpc, refreshTaskPrompt])
 
       const updateTaskIntegration = React.useCallback((nextIntegration) => {
         const previous = cloneState
         if (previous.status !== 'confirm-prompt' || previous.submitting) return
-        const clean = syncDerivedIntegrationBranches(previous.integration, nextIntegration)
-        const nextBaseBranch = previous.mode === 'integration' && clean.integrationBranch
+        const clean = syncDerivedIntegrationBranches(previous.integration, { ...nextIntegration, needsRemoteLookup: false })
+        const nextBaseBranch = previous.mode === 'integration' && clean.role !== 'parent' && clean.integrationBranch
           ? clean.integrationBranch
           : previous.baseBranch
         const nextSnapshot = {

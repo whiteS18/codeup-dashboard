@@ -656,23 +656,53 @@ test('B: order save scans integration branch/directory and blocks cross-task and
     const originalBytes = await readFile(first.filePath)
     const filesBefore = (await readdir(workflowDir)).sort()
 
-    // 跨任务：同名 integration 分支 + 不同 slice。
+    // 同 featureSlug 下不同平级 slice 共享同一 integration 分支必须放行（多 Slice 并行/串行推进）。
+    const sibling = await store.saveWorkflowOrder({
+      workflowId: 'codeup-TASK-S2',
+      target: { id: 'task-s2', serialNumber: 'A-2' },
+      mode: 'integration',
+      baseBranch: 'feat/order-v3',
+      workspace: { branch: 'feat/order-v3-s2', path: path.join(tempRoot, 'worktrees', 's2') },
+      integration: {
+        role: 'slice', featureSlug: 'order-v3', integrationBranch: 'feat/order-v3',
+        integrationBaseBranch: 'origin/master', sliceId: 's2', sliceBranch: 'feat/order-v3-s2',
+      },
+    })
+    assert.equal(sibling.workflowId, 'codeup-TASK-S2')
+    const filesAfterSibling = (await readdir(workflowDir)).sort()
+
+    // 跨任务碰撞：不同 featureSlug 抢占同一 integration 分支必须阻断。
     await assert.rejects(
       () => store.saveWorkflowOrder({
         workflowId: 'codeup-TASK-B',
         target: { id: 'task-b', serialNumber: 'B-1' },
         mode: 'integration',
         baseBranch: 'feat/order-v3',
-        workspace: { branch: 'feat/order-v3-s2', path: path.join(tempRoot, 'worktrees', 's2') },
+        workspace: { branch: 'feat/order-v3-s9', path: path.join(tempRoot, 'worktrees', 's9') },
         integration: {
-          featureSlug: 'order-v3', integrationBranch: 'feat/order-v3',
-          integrationBaseBranch: 'origin/master', sliceId: 's2', sliceBranch: 'feat/order-v3-s2',
+          featureSlug: 'another-feature', integrationBranch: 'feat/order-v3',
+          integrationBaseBranch: 'origin/master', sliceId: 's9', sliceBranch: 'feat/order-v3-s9',
+        },
+      }),
+      error => error.code === 'workflow-reuse-mismatch',
+    )
+    // 同 featureSlug 跨任务抢占同一 sliceId / sliceBranch 必须阻断。
+    await assert.rejects(
+      () => store.saveWorkflowOrder({
+        workflowId: 'codeup-TASK-DUP-S1',
+        target: { id: 'task-dup', serialNumber: 'B-2' },
+        mode: 'integration',
+        baseBranch: 'feat/order-v3',
+        workspace: { branch: 'feat/order-v3-s1', path: path.join(tempRoot, 'worktrees', 's1-dup') },
+        integration: {
+          role: 'slice', featureSlug: 'order-v3', integrationBranch: 'feat/order-v3',
+          integrationBaseBranch: 'origin/master', sliceId: 's1', sliceBranch: 'feat/order-v3-s1',
         },
       }),
       error => error.code === 'workflow-reuse-mismatch',
     )
     assert.deepEqual(await readFile(first.filePath), originalBytes)
-    assert.deepEqual((await readdir(workflowDir)).sort(), filesBefore)
+    assert.deepEqual((await readdir(workflowDir)).sort(), filesAfterSibling)
 
     // 同任务：改 integration 参数必须阻断。
     await assert.rejects(
@@ -702,7 +732,7 @@ test('B: order save scans integration branch/directory and blocks cross-task and
       error => error.code === 'workflow-reuse-mismatch',
     )
     assert.deepEqual(await readFile(first.filePath), originalBytes)
-    assert.deepEqual((await readdir(workflowDir)).sort(), filesBefore)
+    assert.deepEqual((await readdir(workflowDir)).sort(), filesAfterSibling)
   } finally {
     await rm(tempRoot, { recursive: true, force: true })
   }
@@ -783,6 +813,117 @@ test('out-of-band invalid statuses degrade gracefully on read, stay listed, and 
     await assert.rejects(
       () => store.saveWorkflowOrder({ workflowId: 'healthy-order', status: '已完成' }),
       error => error.code === 'invalid-status-transition',
+    )
+  } finally {
+    await rm(tempRoot, { recursive: true, force: true })
+  }
+})
+
+test('integration-relation resolves parent orchestrator vs flat slice tasks using businessCode slug and cross-maps Blocked by', async () => {
+  const { resolveIntegrationRelation } = await import('../dist/integration-relation.js')
+  const parent = {
+    id: 'c268fdc48cc100fecb4aaf7759',
+    serialNumber: 'EWUX-3888',
+    title: 'YCTP-01-061 【水务】S2 权限、工程、资源库与位号管理',
+    statusStageId: '2',
+    description: [
+      '## 一句话说明',
+      'S2 阶段总控。',
+      '## Slice 任务（平级，独立编号）',
+      '- YCTP-01-062 工程管理与工程切换（无依赖，阻塞其他全部）',
+      '- YCTP-01-063 账号运维、踢下线与审计日志（与 062 并行）',
+      '- YCTP-01-064 访客可见范围 ACL 配置（被 062/063 阻塞）',
+    ].join('\n'),
+  }
+  const slice1 = {
+    id: '394f0f365a4d2395d2c4927324',
+    serialNumber: 'EWUX-3889',
+    title: 'YCTP-01-062 【水务】工程管理与工程切换',
+    statusStageId: '1',
+    description: '📋 **Ticket 详细文档**：[YCTP-019-S2-slice1-工程管理.md](https://x)\n\n主任务 YCTP-01-061',
+  }
+  const slice3 = {
+    id: '1e419943764ce791ddee0469b6',
+    serialNumber: 'EWUX-3891',
+    title: 'YCTP-01-064 【水务】访客可见范围 ACL 配置',
+    statusStageId: '1',
+    description: '被 062/063 阻塞。\n📋 **Ticket 详细文档**：[YCTP-021-S2-slice3-ACL.md](https://x)\n\n主任务 YCTP-01-061',
+  }
+  const soloParent = {
+    id: 'solo-spec',
+    serialNumber: 'EWUX-4000',
+    title: 'HSVIP-02-010 会员导出重构总控',
+    statusStageId: '1',
+    description: '尚未创建云效 Slice 子任务的主任务。',
+  }
+
+  // Parent task never binds s1
+  const parentRel = resolveIntegrationRelation({ issue: parent, detail: parent, items: [parent, slice1, slice3] })
+  assert.equal(parentRel.role, 'parent')
+  assert.equal(parentRel.featureSlug, 'yctp-01-061')
+  assert.equal(parentRel.integrationBranch, 'feat/yctp-01-061')
+  assert.equal(parentRel.sliceId, '')
+  assert.equal(parentRel.sliceBranch, '')
+  assert.deepEqual(parentRel.childSlices.map(s => s.sliceId), ['s1', 's2', 's3'])
+  assert.deepEqual(parentRel.childSlices[2].blockedBy, ['s1', 's2'])
+
+  // Slice 3 resolves parent featureSlug, integrationBranch, s3, slice-03, and s1/s2 blockers
+  const sliceRel = resolveIntegrationRelation({ issue: slice3, detail: slice3, items: [parent, slice1, slice3] })
+  assert.equal(sliceRel.role, 'slice')
+  assert.equal(sliceRel.featureSlug, 'yctp-01-061')
+  assert.equal(sliceRel.integrationBranch, 'feat/yctp-01-061')
+  assert.equal(sliceRel.sliceId, 's3')
+  assert.equal(sliceRel.sliceBranch, 'feat/yctp-01-061-slice-03')
+  assert.deepEqual(sliceRel.blockedBy, ['s1', 's2'])
+  assert.equal(sliceRel.parentTask.serialNumber, 'EWUX-3888')
+
+  // Parent without any cloud slice children yet stays role=parent (never s1)
+  const soloRel = resolveIntegrationRelation({ issue: soloParent, detail: soloParent, items: [soloParent] })
+  assert.equal(soloRel.role, 'parent')
+  assert.equal(soloRel.featureSlug, 'hsvip-02-010')
+  assert.equal(soloRel.sliceId, '')
+
+  // Parent + child slice sharing same featureSlug & integrationBranch both save cleanly
+  const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'dsh-int-parent-slice-'))
+  try {
+    const store = createWorkflowStore({ workflowDir: path.join(tempRoot, '.agent-workflows') })
+    const coord = await store.saveIntegrationCoordination({
+      featureSlug: 'yctp-01-061',
+      integrationBranch: 'feat/yctp-01-061',
+      slices: [],
+    })
+    const parentGate = validateIntegrationDispatch({ coordination: coord.coordination, role: 'parent' })
+    assert.equal(parentGate.ok, true)
+    assert.equal(parentGate.role, 'parent')
+    assert.equal(parentGate.baseBranch, 'origin/master')
+
+    await store.saveWorkflowOrder({
+      workflowId: 'codeup-EWUX-3888',
+      target: { id: parent.id, serialNumber: parent.serialNumber },
+      mode: 'integration',
+      baseBranch: 'origin/master',
+      workspace: { branch: 'feat/yctp-01-061', path: path.join(tempRoot, 'wt-int') },
+      integration: { role: 'parent', featureSlug: 'yctp-01-061', integrationBranch: 'feat/yctp-01-061', sliceId: '', sliceBranch: '' },
+    })
+    await store.saveWorkflowOrder({
+      workflowId: 'codeup-EWUX-3889',
+      target: { id: slice1.id, serialNumber: slice1.serialNumber },
+      mode: 'integration',
+      baseBranch: 'feat/yctp-01-061',
+      workspace: { branch: 'feat/yctp-01-061-slice-01', path: path.join(tempRoot, 'wt-s1'), integrationTargetDir: path.join(tempRoot, 'wt-int') },
+      integration: { role: 'slice', featureSlug: 'yctp-01-061', integrationBranch: 'feat/yctp-01-061', sliceId: 's1', sliceBranch: 'feat/yctp-01-061-slice-01' },
+    })
+    // Second different parent claiming same featureSlug is still rejected
+    await assert.rejects(
+      () => store.saveWorkflowOrder({
+        workflowId: 'codeup-EWUX-9999',
+        target: { id: 'other-parent', serialNumber: 'EWUX-9999' },
+        mode: 'integration',
+        baseBranch: 'origin/master',
+        workspace: { branch: 'feat/yctp-01-061', path: path.join(tempRoot, 'wt-int') },
+        integration: { role: 'parent', featureSlug: 'yctp-01-061', integrationBranch: 'feat/yctp-01-061', sliceId: '', sliceBranch: '' },
+      }),
+      error => error.code === 'workflow-reuse-mismatch',
     )
   } finally {
     await rm(tempRoot, { recursive: true, force: true })

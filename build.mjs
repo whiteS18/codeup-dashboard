@@ -43,10 +43,13 @@ for (const file of FILES) {
 // rich-text module (stripped of `export `). Keep both marker kinds unique and
 // the fragments free of import/export and side effects.
 const RICH_TEXT_MARKER = '/* __RICH_TEXT_MODULE__ */'
+const INTEGRATION_RELATION_MARKER = '/* __INTEGRATION_RELATION_MODULE__ */'
 const INCLUDE_RE = /\/\* include: (\.\/client\/[\w-]+\.js) \*\//g
 const clientSource = await readFile(join(root, 'src/client.js'), 'utf8')
 const richTextSource = await readFile(join(root, 'src/rich-text.js'), 'utf8')
+const integrationRelationSource = await readFile(join(root, 'src/integration-relation.js'), 'utf8')
 assert.equal(clientSource.split(RICH_TEXT_MARKER).length - 1, 1)
+assert.equal(clientSource.split(INTEGRATION_RELATION_MARKER).length - 1, 1)
 let clientBundle = clientSource
 for (const [, rel] of clientSource.matchAll(INCLUDE_RE)) {
   const fragment = await readFile(join(root, 'src', rel), 'utf8')
@@ -57,7 +60,13 @@ clientBundle = clientBundle.replace(
   RICH_TEXT_MARKER,
   () => richTextSource.replace(/^export /gm, '').trimEnd(),
 )
+clientBundle = clientBundle.replace(
+  INTEGRATION_RELATION_MARKER,
+  () => integrationRelationSource.replace(/^export /gm, '').trimEnd(),
+)
 assert.ok(!clientBundle.includes(RICH_TEXT_MARKER))
+assert.ok(!clientBundle.includes(INTEGRATION_RELATION_MARKER))
 assert.ok(clientBundle.includes('function normalizeRichDescription'))
+assert.ok(clientBundle.includes('function resolveIntegrationRelation'))
 await writeFile(join(root, 'dist/client.js'), `${clientBundle}\n`)
 console.log(`Built ${manifest.name}@${manifest.version}`)

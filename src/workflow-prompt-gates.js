@@ -38,6 +38,7 @@ export function injectBaseBranchIntoTaskPrompt(text, baseBranch) {
 }
 
 function buildIntegrationBoundaryLines(integration) {
+  const isParent = String(integration.role || '').trim().toLowerCase() === 'parent' && !String(integration.sliceId || '').trim()
   const blockedText = Array.isArray(integration.blockedBy) && integration.blockedBy.length > 0
     ? integration.blockedBy.join(', ')
     : '无'
@@ -47,8 +48,24 @@ function buildIntegrationBoundaryLines(integration) {
   const authText = integration.internalMergeAuthorized
     ? `已授权（${integration.internalMergeScope || '内部 integration merge'}；dashboard 不执行 merge，仅记录授权）`
     : '未授权（未获人工明确授权并写入派工单前，严禁执行任何 slice ↔ integration merge）'
+  if (isParent) {
+    const childSlices = Array.isArray(integration.childSlices) ? integration.childSlices : []
+    const childrenSummary = childSlices.length > 0
+      ? childSlices.map(s => `${s.sliceId}(${s.businessCode || s.serialNumber || s.title || '未命名'}${s.serialNumber ? `/${s.serialNumber}` : ''}${s.statusName ? `:${s.statusName}` : ''})`).join('、')
+      : '暂未检出云效平级 Slice 子任务'
+    return [
+      '- 角色形态：主任务（Spec 总控编排）——严禁绑定 sliceId 或直接在 integration worktree 编写各切片业务代码；具体切片必须派发子代理在独立 slice worktree 完成。',
+      `- integration 分支：${integration.integrationBranch || '未指定'}    协调记录：${integration.coordinationFile || '待写入'}`,
+      `- 关联切片：${childrenSummary}    frontier：${frontierText}`,
+      `- 内部 merge 授权：${authText}`,
+      '- 本地切片核查与补单：进场后同步核查云效平级 Slice 子任务与仓库 Spec / .scratch/ 本地切片文档；若云效尚无子单但 .scratch/ 已有本地切片文档，直接基于本地切片文档生成建单方案经人工确认后平级创建云效 Slice 任务（无本地文档时走 /to-tickets 拆单并经人工确认建单），再开启子代理执行。',
+      '- 子代理同源调度与状态流转：按 frontier 为每个就绪切片调用 git-workflow-mcp 的 workspace_prepare 与 prompt_render(mode="integration")（按该切片云效实时阶段区分：待处理 statusStageId=1 用 task-start，处理中 statusStageId=2 用 task-continue；自动反查主任务填充 Feature Slug 与 integration 分支），子代理开工时将该切片云效状态流转为「处理中/开发中」；单切片独立只读评审 pass 且已获内部 merge 授权时，主 Agent 在 integration worktree 串行合入并继续推进下一批 frontier 切片（中途不打断人工）；全部合入并通过整条 integration 分支终审后统一停下，待人工确认后执行外部合并推送并将主任务与各切片流转为「已自测」。',
+    ]
+  }
+  const parentLabel = [integration.parentBusinessCode, integration.parentSerial].filter(Boolean).join(' / ')
   return [
     `- integration 分支：${integration.integrationBranch || '未指定'}    协调记录：${integration.coordinationFile || '待写入'}`,
+    ...(parentLabel ? [`- 归属主任务：${parentLabel}${integration.parentTitle ? `（${integration.parentTitle}）` : ''}`] : []),
     `- 当前 slice：${integration.sliceId || '未指定'}（triage：${integration.triageRole || 'ready-for-agent'}）    Blocked by：${blockedText}    frontier：${frontierText}`,
     `- 内部 merge 授权：${authText}`,
     '- 越级禁令：仅允许处理当前 frontier 内 ready-for-agent 的 slice；slice branch 严禁直接合入 test / master。',

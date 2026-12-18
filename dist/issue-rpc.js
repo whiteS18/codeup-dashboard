@@ -5,6 +5,7 @@ import { createWorkflowStore } from './workflow-store.js'
 import { createWorkflowRpcHandlers, LOCAL_WORKFLOW_ENDPOINTS } from './workflow-rpc.js'
 import {
   createReuseVerifier,
+  handleResolveIntegrationContext,
   recordPrCloneOutcome,
   recordTaskCloneOutcome,
   resolveCloneIntegrationGate,
@@ -356,6 +357,20 @@ export function registerIssueRpc(
           signal,
         }))
       }
+      if (endpoint === 'resolveIntegrationContext') {
+        const organizationId = account.platform === 'codeup'
+          ? requiredString(payload.organizationId, 'organizationId')
+          : optionalString(payload.organizationId, 'organizationId')
+        return await handleResolveIntegrationContext({
+          payload,
+          api,
+          token,
+          platform: account.platform,
+          organizationId,
+          workflowStore,
+          signal,
+        })
+      }
       if (endpoint === 'cloneRepos') {
         const organizationId = account.platform === 'codeup'
           ? requiredString(payload.organizationId, 'organizationId')
@@ -377,8 +392,9 @@ export function registerIssueRpc(
             })
           : integrationInput
 
+        const isIntegrationParent = mode === 'integration' && validatedIntegration?.role === 'parent' && !validatedIntegration?.sliceId
         const effectiveReuseBase = mode === 'integration'
-          ? validatedIntegration?.integrationBranch
+          ? (isIntegrationParent ? (validatedIntegration?.integrationBaseBranch || 'origin/master') : validatedIntegration?.integrationBranch)
           : (baseBranch || (mode === 'direct' ? 'origin/master' : ''))
         const verifyReuse = createReuseVerifier({
           workflowStore,
@@ -413,7 +429,7 @@ export function registerIssueRpc(
           ...(mode ? { mode } : {}),
           ...(validatedIntegration ? { integration: validatedIntegration } : {}),
           verifyReuse,
-          worktreeBranch: validatedIntegration?.sliceBranch || worktreeBranch,
+          worktreeBranch: isIntegrationParent ? validatedIntegration.integrationBranch : (validatedIntegration?.sliceBranch || worktreeBranch),
           signal,
         })
 

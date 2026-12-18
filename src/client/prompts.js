@@ -368,14 +368,31 @@
       ]
     }
 
-    function renderIntegrationControls({ t, form, disabled, onChange }) {
-      return h('div', { className: `${CN}__integrationGrid`, 'data-role': 'integration-controls' },
-        renderIntegrationTextField({ t, labelKey: 'integrationSlugLabel', value: form.featureSlug, placeholderKey: 'integrationSlugPlaceholder', dataRole: 'integration-slug-input', disabled, onChange: value => onChange({ featureSlug: value }) }),
-        renderIntegrationTextField({ t, labelKey: 'integrationBranchLabel', value: form.integrationBranch, placeholderKey: 'integrationBranchPlaceholder', dataRole: 'integration-branch-input', disabled, onChange: value => onChange({ integrationBranch: value }) }),
+    function renderIntegrationRoleHint({ t, form }) {
+      if (form.role === 'parent') {
+        return h('p', { className: `${CN}__hint`, 'data-role': 'integration-parent-role-hint' }, t('integrationParentRoleHint'))
+      }
+      const parentLabel = [form.parentBusinessCode, form.parentSerial].filter(Boolean).join(' / ')
+      if (!parentLabel) return null
+      return h('p', { className: `${CN}__hint`, 'data-role': 'integration-parent-ref-hint' }, `${t('integrationParentRefPrefix')}：${parentLabel}`)
+    }
+
+    function renderIntegrationSliceFields({ t, form, disabled, onChange }) {
+      if (form.role === 'parent') return null
+      return [
         renderIntegrationTextField({ t, labelKey: 'integrationSliceIdLabel', value: form.sliceId, placeholderKey: 'integrationSliceIdPlaceholder', dataRole: 'integration-slice-input', disabled, onChange: value => onChange({ sliceId: value }) }),
         renderIntegrationTextField({ t, labelKey: 'integrationSliceBranchLabel', value: form.sliceBranch, placeholderKey: 'integrationSliceBranchPlaceholder', dataRole: 'integration-slice-branch-input', disabled, onChange: value => onChange({ sliceBranch: value }) }),
         renderIntegrationTriageField({ t, value: form.triageRole, disabled, onChange: value => onChange({ triageRole: value }) }),
         renderIntegrationTextField({ t, labelKey: 'integrationBlockedByLabel', value: form.blockedByText, placeholderKey: 'integrationBlockedByPlaceholder', dataRole: 'integration-blockedby-input', disabled, onChange: value => onChange({ blockedByText: value }) }),
+      ]
+    }
+
+    function renderIntegrationControls({ t, form, disabled, onChange }) {
+      return h('div', { className: `${CN}__integrationGrid`, 'data-role': 'integration-controls' },
+        renderIntegrationRoleHint({ t, form }),
+        renderIntegrationTextField({ t, labelKey: 'integrationSlugLabel', value: form.featureSlug, placeholderKey: 'integrationSlugPlaceholder', dataRole: 'integration-slug-input', disabled, onChange: value => onChange({ featureSlug: value }) }),
+        renderIntegrationTextField({ t, labelKey: 'integrationBranchLabel', value: form.integrationBranch, placeholderKey: 'integrationBranchPlaceholder', dataRole: 'integration-branch-input', disabled, onChange: value => onChange({ integrationBranch: value }) }),
+        renderIntegrationSliceFields({ t, form, disabled, onChange }),
         renderIntegrationTextField({ t, labelKey: 'integrationMergedLabel', value: form.mergedSlicesText, placeholderKey: 'integrationMergedPlaceholder', dataRole: 'integration-merged-input', disabled, readOnly: true }),
         renderIntegrationTextField({ t, labelKey: 'integrationFrontierLabel', value: form.frontierText, dataRole: 'integration-frontier-input', disabled, readOnly: true }),
         renderIntegrationTextField({ t, labelKey: 'integrationCircuitBreakerLabel', value: form.circuitBreakerText, dataRole: 'integration-circuit-breaker-input', disabled, readOnly: true }),

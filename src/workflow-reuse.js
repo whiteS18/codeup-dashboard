@@ -12,6 +12,35 @@ function normalizeBranchKey(branch) {
   return normalizeBaseBranch(String(branch || '').trim()).toLowerCase()
 }
 
+export function isAllowedSharedIntegrationReuse(existingOrder, input = {}) {
+  if (!existingOrder || typeof existingOrder !== 'object') return false
+  if (input.workflowId && existingOrder.workflowId === input.workflowId) return false
+  const existingMode = existingOrder.mode || ''
+  const inputMode = input.mode || ''
+  if (existingMode !== 'integration' || inputMode !== 'integration') return false
+  const prevInt = existingOrder.integration || null
+  const nextInt = input.integration || null
+  if (!prevInt?.featureSlug || !nextInt?.featureSlug) return false
+  if (String(prevInt.featureSlug).trim() !== String(nextInt.featureSlug).trim()) return false
+  const prevBranch = normalizeBranchKey(prevInt.integrationBranch)
+  const nextBranch = normalizeBranchKey(nextInt.integrationBranch)
+  if (!prevBranch || !nextBranch || prevBranch !== nextBranch) return false
+  const prevSliceId = String(prevInt.sliceId || '').trim()
+  const nextSliceId = String(nextInt.sliceId || '').trim()
+  const prevIsParent = prevInt.role === 'parent' || !prevSliceId
+  const nextIsParent = nextInt.role === 'parent' || !nextSliceId
+  if (prevIsParent && nextIsParent) return false
+  if (prevIsParent !== nextIsParent) return true
+  if (prevSliceId === nextSliceId) return false
+  const prevSliceBranch = normalizeBranchKey(prevInt.sliceBranch || existingOrder.workspace?.branch)
+  const nextSliceBranch = normalizeBranchKey(nextInt.sliceBranch || input.worktreeBranch)
+  if (prevSliceBranch && nextSliceBranch && prevSliceBranch === nextSliceBranch) return false
+  if (existingOrder.workspace?.path && input.workspacePath && sameLocalPath(existingOrder.workspace.path, input.workspacePath)) {
+    return false
+  }
+  return true
+}
+
 function sameLocalPath(left, right) {
   if (!left || !right) return false
   const a = path.resolve(left)

@@ -15,7 +15,7 @@ export {
   assertValidStatusTransition,
   normalizeWorkflowStatus,
 } from './workflow-status.js'
-export { verifyOrderReuseConsistency } from './workflow-reuse.js'
+export { isAllowedSharedIntegrationReuse, verifyOrderReuseConsistency } from './workflow-reuse.js'
 export {
   SINGLE_WRITER_OWNERSHIP,
   WORKFLOW_MODES,
