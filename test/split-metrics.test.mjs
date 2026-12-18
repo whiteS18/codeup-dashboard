@@ -170,8 +170,22 @@ const clientFunctions = [
   'showConfirmedPrWorkspaceFailure',
   'showConfirmedPrSubmissionFailure',
   'beginConfirmedPrSubmission',
+  'requireWorkspaceId',
   'runConfirmedPrWorktreeSession',
   'runConfirmedPrSubmission',
+  'raceWithOptionalTimeout',
+  'tryConnectWorkspaceSession',
+  'focusWorkspaceSessionBestEffort',
+  'openWorkspaceForHandoff',
+  'applyModelBestEffort',
+  'runSkillKickoffStep',
+  'runConnectWorkspaceHandoff',
+  'runFallbackWorkspaceHandoff',
+  'supportsConnectWorkspaceHandoff',
+  'createHandoffCallbacks',
+  'finalizeWorkspaceHandoff',
+  'finalizeTaskWorkspaceAndPrompt',
+  'finalizePrWorkspaceAndPrompt',
 ]
 
 const cloneFunctions = [

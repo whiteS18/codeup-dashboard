@@ -85,7 +85,7 @@
       const promptDraft = typeof cloneState.promptDraft === 'string' ? cloneState.promptDraft : ''
 
       const footer = isConfirmPrompt
-        ? buildConfirmPromptFooter({ t, promptDraft, onClose, onSkipSend, onConfirmSend, submitting: isSubmitting })
+        ? buildConfirmPromptFooter({ t, promptDraft, onClose, onSkipSend, onConfirmSend, submitting: isSubmitting, submittingText: t('prStartLoading') })
         : isPreparingPrompt
           ? [
               h('button', {
@@ -533,6 +533,14 @@
       }
     }
 
+    function requireWorkspaceId(sendPrompt, primaryWorkspace) {
+      const workspaceId = primaryWorkspace?.workspaceId || ''
+      if (sendPrompt && !workspaceId) {
+        throw new Error('未能创建或获取工作区（缺少 workspaceId）')
+      }
+      return workspaceId
+    }
+
     async function runConfirmedPrWorktreeSession(params) {
       const { rpc, t, workspaces, finalizePrWorkspaceAndPrompt, controller, cloneControllerRef, setCloneState, submission, sendPrompt, promptText, resolvedWorkflowId, savedOrder, prPreStatus, result, results, readyRepos } = params
       setCloneState({
@@ -553,6 +561,7 @@
       try {
         const opened = await openConfirmedPrWorkspaces({ workspaces, controller, readyRepos, baseDir: result?.baseDir || '' })
         if (opened.aborted) return
+        const workspaceId = requireWorkspaceId(sendPrompt, opened.primaryWorkspace)
         await saveActivePrDispatchOrder({ rpc, controller, submission, resolvedWorkflowId, savedOrder, prPreStatus, readyRepos, sendPrompt, promptText })
         await finalizePrWorkspaceAndPrompt({
           controller,
@@ -560,7 +569,7 @@
           detail: submission.detail || null,
           baseDir: result?.baseDir || '',
           results,
-          workspaceId: opened.primaryWorkspace?.workspaceId || '',
+          workspaceId,
           sendPrompt: Boolean(sendPrompt && promptText),
           promptText,
           modelSelection: submission.modelSelection,
@@ -588,7 +597,7 @@
       await runConfirmedPrWorktreeSession({ rpc, t, workspaces, finalizePrWorkspaceAndPrompt, controller, cloneControllerRef, setCloneState, submission, sendPrompt, promptText, resolvedWorkflowId, savedOrder, prPreStatus, result, results, readyRepos })
     }
 
-    function PullRequestWorkbench({ t, rpc, workspaces, uiWorkspace, sessionRemote, autoPrompt, account, accountTools }) {
+    function PullRequestWorkbench({ t, rpc, workspaces, uiWorkspace, modelsRemote, sessionRemote, autoPrompt, account, accountTools }) {
       const [organizationId, setOrganizationId] = React.useState('')
       const [repositoryId, setRepositoryId] = React.useState('all')
       const [prState, setPrState] = React.useState('all')
@@ -611,7 +620,10 @@
         error: '',
       })
       const [sessionModel, setSessionModel] = React.useState(null)
-      const modelCatalogState = useSessionModelCatalog(sessionRemote, cloneState.status === 'confirm-prompt')
+      const modelCatalogState = useSessionModelCatalog(
+        { modelsRemote, sessionRemote },
+        cloneState.status === 'confirm-prompt',
+      )
       const sentinelRef = React.useRef(null)
       const loadMoreControllerRef = React.useRef(null)
       const cloneControllerRef = React.useRef(null)
@@ -806,161 +818,27 @@
       const finalizePrWorkspaceAndPrompt = React.useCallback(async ({
         controller, pr, detail = null, baseDir, results, workspaceId, sendPrompt, promptText, modelSelection = null,
       }) => {
+        const ref = detail || pr || {}
         const sessionTitle = dispatchSessionTitle({
-          serialNumber: detail?.serialNumber || pr?.serialNumber || '',
-          title: detail?.title || pr?.title || '',
+          serialNumber: ref.serialNumber || pr?.serialNumber || '',
+          title: ref.title || pr?.title || '',
           id: pr?.id || '',
         })
-        const hasConnectAndOpen = Boolean(
-          sendPrompt
-          && workspaceId
-          && canLaunchSkillSession
-          && uiWorkspace
-          && typeof uiWorkspace.connectWorkspace === 'function'
-          && typeof uiWorkspace.openSession === 'function',
-        )
+        const env = { sessionRemote, uiWorkspace, canLaunchSkillSession, t }
+        const target = { workspaceId, sendPrompt, promptText, modelSelection, sessionTitle }
+        const baseModal = { pr, baseDir, results }
+        const idleModal = { status: 'idle', pr: null, baseDir: '', results: [], error: '' }
         setCloneState({
-          status: hasConnectAndOpen ? 'starting-agent' : 'opening-workspace',
-          pr,
-          baseDir,
-          results,
-          workspaceId,
-          promptDraft: promptText,
-          error: '',
+          ...baseModal,
+          status: supportsConnectWorkspaceHandoff(env, target) ? 'starting-agent' : 'opening-workspace',
+          workspaceId, promptDraft: promptText, error: '',
         })
-        try {
-          if (hasConnectAndOpen) {
-            const sessionId = await uiWorkspace.connectWorkspace(workspaceId)
-            if (!sessionId) throw new Error('uiWorkspace.connectWorkspace returned no sessionId')
-            if (controller.signal.aborted) return
-            try {
-              await launchTaskSkillSession(sessionRemote, uiWorkspace, {
-                workspaceId,
-                sessionId,
-                prompt: promptText,
-                modelSelection,
-                title: sessionTitle,
-              })
-            } catch (skillError) {
-              if (controller.signal.aborted) return
-              if (cloneControllerRef.current === controller) cloneControllerRef.current = null
-              const skillMsg = skillError instanceof Error ? skillError.message : String(skillError || '')
-              setCloneState({
-                status: 'done',
-                pr,
-                baseDir,
-                results,
-                error: `${t('skillKickoffError')} ${skillMsg}`.trim(),
-              })
-              return
-            }
-            if (controller.signal.aborted) return
-            handingOffRef.current = true
-            try {
-              await uiWorkspace.openSession(sessionId)
-            } finally {
-              handingOffRef.current = false
-            }
-            if (controller.signal.aborted) return
-            if (cloneControllerRef.current === controller) cloneControllerRef.current = null
-            setCloneState({
-              status: 'idle',
-              pr: null,
-              baseDir: '',
-              results: [],
-              error: '',
-            })
-            return
-          }
-
-          let openedSessionId = ''
-          if (workspaceId) {
-            // Opening a workspace closes this panel and unmounts this component;
-            // keep the handoff controller alive so the follow-up prompt still sends.
-            handingOffRef.current = true
-            try {
-              await uiWorkspace.openWorkspace(workspaceId, (sid) => {
-                if (typeof sid === 'string' && sid) openedSessionId = sid
-              })
-            } finally {
-              handingOffRef.current = false
-            }
-          }
-          if (controller.signal.aborted) return
-          if (!sendPrompt && modelSelection && openedSessionId && canSelectSessionModel(sessionRemote)) {
-            // The user only opens the workspace, but the picked model should still
-            // apply to the session it lands on. Best-effort: the workspace is open.
-            try {
-              remoteValue(await sessionRemote.selectModel({
-                sessionId: openedSessionId,
-                provider: modelSelection.provider,
-                model: modelSelection.model,
-                ...(modelSelection.reasoningEffort ? { reasoningEffort: modelSelection.reasoningEffort } : {}),
-              }))
-            } catch (_error) { /* Best-effort model selection after the workspace opened. */ }
-          }
-          if (sendPrompt && workspaceId) {
-            if (!canLaunchSkillSession) {
-              if (cloneControllerRef.current === controller) cloneControllerRef.current = null
-              setCloneState({
-                status: 'done',
-                pr,
-                baseDir,
-                results,
-                error: t('sessionUnavailable'),
-              })
-              return
-            }
-            setCloneState({
-              status: 'starting-agent',
-              pr,
-              baseDir,
-              results,
-              error: '',
-            })
-            try {
-              await launchTaskSkillSession(sessionRemote, uiWorkspace, {
-                workspaceId,
-                sessionId: openedSessionId,
-                prompt: promptText,
-                modelSelection,
-                title: sessionTitle,
-              })
-            } catch (skillError) {
-              if (controller.signal.aborted) return
-              if (cloneControllerRef.current === controller) cloneControllerRef.current = null
-              const skillMsg = skillError instanceof Error ? skillError.message : String(skillError || '')
-              setCloneState({
-                status: 'done',
-                pr,
-                baseDir,
-                results,
-                error: `${t('skillKickoffError')} ${skillMsg}`.trim(),
-              })
-              return
-            }
-          }
-          if (controller.signal.aborted) return
-          if (cloneControllerRef.current === controller) cloneControllerRef.current = null
-          setCloneState({
-            status: 'idle',
-            pr: null,
-            baseDir: '',
-            results: [],
-            error: '',
-          })
-        } catch (workspaceError) {
-          if (controller.signal.aborted) return
-          if (cloneControllerRef.current === controller) cloneControllerRef.current = null
-          const detailMsg = workspaceError instanceof Error ? workspaceError.message : String(workspaceError || '')
-          setCloneState({
-            status: 'done',
-            pr,
-            baseDir,
-            results,
-            error: `${t('cloneWorkspaceError')} ${detailMsg}`.trim(),
-          })
-        }
+        await finalizeWorkspaceHandoff({
+          env, target,
+          callbacks: createHandoffCallbacks({
+            t, controller, cloneControllerRef, handingOffRef, setCloneState, baseModal, idleModal,
+          }),
+        })
       }, [canLaunchSkillSession, sessionRemote, uiWorkspace, t])
 
       const startHandlePr = React.useCallback((pr) => {
@@ -1095,6 +973,7 @@
           error: '',
           submitting: false,
         })
+        let workflowId = ''
         void (async () => {
           const detail = await callRpc(rpc, 'prDetail', {
             accountId: account.id,
@@ -1105,7 +984,6 @@
           const prBranch = detail?.sourceBranch || pr.sourceBranch || ''
           const targetBranch = detail?.targetBranch || pr.targetBranch || ''
           let promptText = ''
-          let workflowId = ''
           let promptSourcePath = ''
           if (promptConfig.enabled) {
             const rendered = await callRpc(rpc, 'renderPrompt', {

@@ -312,7 +312,7 @@
       ))
     }
 
-    function GitWorkbenchPage({ t, form, credentials, rpc, workspaces, uiWorkspace, sessionRemote }) {
+    function GitWorkbenchPage({ t, form, credentials, rpc, workspaces, uiWorkspace, modelsRemote, sessionRemote }) {
       const subscribe = React.useCallback(listener => form.subscribe(listener), [form])
       const getSnapshot = React.useCallback(() => form.getSnapshot(), [form])
       const snapshot = React.useSyncExternalStore(subscribe, getSnapshot)
@@ -635,8 +635,8 @@
           snapshot.status === 'ready' && selected && (viewMode === 'repos'
             ? h(RepoWorkbench, { key: `repos:${selected.id}`, t, rpc, workspaces, uiWorkspace, account: selected, accountTools })
             : viewMode === 'prs'
-              ? h(PullRequestWorkbench, { key: `prs:${selected.id}`, t, rpc, workspaces, uiWorkspace, sessionRemote, autoPrompt, account: selected, accountTools, onSaveAutoPrompt: saveAutoPromptConfig })
-              : h(IssueWorkbench, { key: selected.id, t, rpc, workspaces, uiWorkspace, sessionRemote, autoPrompt, account: selected, accountTools, onSaveAutoPrompt: saveAutoPromptConfig })),
+              ? h(PullRequestWorkbench, { key: `prs:${selected.id}`, t, rpc, workspaces, uiWorkspace, modelsRemote, sessionRemote, autoPrompt, account: selected, accountTools, onSaveAutoPrompt: saveAutoPromptConfig })
+              : h(IssueWorkbench, { key: selected.id, t, rpc, workspaces, uiWorkspace, modelsRemote, sessionRemote, autoPrompt, account: selected, accountTools, onSaveAutoPrompt: saveAutoPromptConfig })),
         ),
         h(DialogModal, {
           open: isAccountModalOpen,

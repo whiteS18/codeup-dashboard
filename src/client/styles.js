@@ -156,7 +156,8 @@
 .${CN}__modalHeader{display:flex;flex:none;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;border-bottom:0.5px solid var(--dsw-alias-border-l2,var(--dsw-alias-border-l3))}
 .${CN}__modalTitle{margin:0;font-size:16px;line-height:24px;font-weight:600}
 .${CN}__modalBody{flex:1;min-height:0;padding:18px 20px;overflow-y:auto}
-.${CN}__modalFooter{display:flex;flex:none;justify-content:flex-end;gap:8px;padding:14px 20px;border-top:0.5px solid var(--dsw-alias-border-l2,var(--dsw-alias-border-l3))}
+.${CN}__modalFooter{display:flex;flex:none;align-items:center;justify-content:flex-end;gap:8px;padding:14px 20px;border-top:0.5px solid var(--dsw-alias-border-l2,var(--dsw-alias-border-l3))}
+.${CN}__footerStatus{margin-right:auto}
 .${CN}__modalForm{min-width:0}
 .${CN}__fields{display:grid;gap:16px;min-width:0;margin:0;padding:0;border:0}
 .${CN}__field{display:grid;gap:6px;min-width:0}

@@ -3440,6 +3440,229 @@ test('confirm-prompt preview can pick a session model applied before the prompt 
   }
 })
 
+test('confirm-prompt preview loads remote.models.catalog() when session.modelCatalog is absent (DSH 0.3.x)', async () => {
+  const wf = await createRealWorkflowBackend()
+  try {
+    let definition
+    const context = {
+      window: {
+        __ModuleLoader__: { load(value) { definition = value } },
+        innerHeight: 800,
+        addEventListener() {},
+        removeEventListener() {},
+      },
+      console, AbortController, Intl, Date, URL, setTimeout, clearTimeout,
+    }
+    vm.runInNewContext(source, context)
+
+    let stateIdx = 0
+    let refIdx = 0
+    let effectIdx = 0
+    const stateSlots = []
+    const refSlots = []
+    const effectSlots = []
+    let pendingEffects = []
+    let latestTree = null
+    let scheduled = false
+    function scheduleRerender() {
+      if (scheduled) return
+      scheduled = true
+      queueMicrotask(() => { scheduled = false; rerender() })
+    }
+    const React = {
+      createElement(type, props, ...children) { return { type, props: props || {}, children } },
+      useState(initial) {
+        const idx = stateIdx++
+        if (!(idx in stateSlots)) stateSlots[idx] = typeof initial === 'function' ? initial() : initial
+        const setState = (updater) => {
+          stateSlots[idx] = typeof updater === 'function' ? updater(stateSlots[idx]) : updater
+          scheduleRerender()
+        }
+        return [stateSlots[idx], setState]
+      },
+      useRef(initial) {
+        const idx = refIdx++
+        if (!(idx in refSlots)) refSlots[idx] = { current: initial }
+        return refSlots[idx]
+      },
+      useCallback(fn) { return fn },
+      useEffect(effect, deps) {
+        const idx = effectIdx++
+        const prev = effectSlots[idx]
+        const changed = !prev || !deps || deps.some((d, i) => !Object.is(d, prev.deps[i]))
+        if (changed) pendingEffects.push({ idx, effect, deps })
+      },
+      useSyncExternalStore(_sub, getSnapshot) { return getSnapshot() },
+      useId() { return 'test-id' },
+    }
+    const plugin = definition.factory((name) => {
+      if (name === 'react') return React
+      if (name === '@deepseek-ai/dsh-client-ui-primitives') return {}
+      throw new Error(`Unexpected require: ${name}`)
+    })
+    const startIssue = {
+      id: 'T-M3',
+      serialNumber: 'HSVIP-03',
+      title: '测试 DSH 0.3 models.catalog',
+      status: '待处理',
+      statusStageId: '1',
+      workitemType: { name: '需求' },
+      categoryId: 'Req',
+      assignedTo: [{ name: '测试' }],
+      gmtCreate: '2026-04-01T09:00:00Z',
+    }
+    const registrations = []
+    const sessionEvents = []
+    const catalogCalls = []
+    const rpc = {
+      async call(_channel, endpoint, payload) {
+        if (endpoint === 'load') {
+          return { ok: true, value: issueData({ items: [startIssue], totalCount: 1, hasMore: false, truncated: false }) }
+        }
+        if (endpoint === 'detail') return { ok: true, value: { ...startIssue, description: '详情-T-M3' } }
+        if (endpoint === 'cloneRepos') {
+          return {
+            ok: true,
+            value: {
+              empty: false,
+              baseDir: '/Users/tester/project',
+              results: [{ name: 'repo-a', path: 'repo-a', targetDir: '/Users/tester/project/repo-a', status: 'exists', error: '' }],
+            },
+          }
+        }
+        const wfRes = await wf.handle(endpoint, payload)
+        if (wfRes) return wfRes
+        throw new Error(`Unexpected RPC: ${endpoint}`)
+      },
+    }
+    const modelsRemote = {
+      async catalog() {
+        catalogCalls.push(1)
+        return {
+          ok: true,
+          value: {
+            default: { provider: 'deepseek', model: 'deepseek-chat' },
+            routableProviders: ['deepseek'],
+            groups: [
+              {
+                id: 'deepseek',
+                name: 'DeepSeek',
+                models: [
+                  { id: 'deepseek-chat', name: 'DeepSeek Chat' },
+                  { id: 'deepseek-reasoner', name: 'DeepSeek Reasoner', reasoning: { efforts: [{ id: 'high', name: 'High' }] } },
+                ],
+              },
+            ],
+            failures: [],
+          },
+        }
+      },
+    }
+    const sessionRemote = {
+      async create(req) { sessionEvents.push(['create', req]); return { ok: true, value: { sessionId: 'sess-03' } } },
+      async prompt(req) { sessionEvents.push(['prompt', req]); return { ok: true, value: { accepted: true } } },
+      async selectModel(req) {
+        sessionEvents.push(['selectModel', req])
+        return { ok: true, value: { selected: { provider: req.provider, model: req.model } } }
+      },
+    }
+    const snap = {
+      status: 'ready',
+      writable: true,
+      value: {
+        accounts: [{ id: 'acc-1', platform: 'codeup', username: 'tester' }],
+        selectedAccountId: 'acc-1',
+        autoPrompt: { enabled: true, confirmBeforeSend: true, taskStart: 'DRAFT {{serial}}' },
+      },
+    }
+    plugin.apply({
+      effect(setup) { return setup() },
+      locale: { register() { return () => {} }, bind() { return key => zhDict[key] ?? key } },
+      configForms: { get: () => ({ getSnapshot: () => snap, subscribe: () => () => {} }) },
+      remote: { credentials: {}, models: modelsRemote, session: sessionRemote },
+      connection: { rpc },
+      workspaces: { async create(input) { return { workspaceId: 'ws-03', path: input.path } } },
+      uiWorkspace: { async openWorkspace() {}, async openSession() {} },
+      layout: { panelInfo: { getSnapshot: () => ({ activePanelId: null }) }, selectPanel() {} },
+      slots: {
+        inject(_owner, setup) { return setup() },
+        register(options, component) { registrations.push({ options, component }); return () => {} },
+      },
+    })
+
+    const main = registrations.find(item => item.options.name === 'main')
+    function findNode(node, name) {
+      if (!node || typeof node !== 'object') return null
+      if (Array.isArray(node)) { for (const c of node) { const f = findNode(c, name); if (f) return f } return null }
+      if (typeof node.type === 'function' && node.type.name === name) return node
+      if (typeof node.type === 'function') return findNode(node.type({ ...node.props, children: node.children }), name)
+      return findNode(node.children, name)
+    }
+    const mainTree = React.createElement(main.component, {
+      ...(typeof main.options.inject === 'function' ? main.options.inject() : {}),
+      t: key => zhDict[key] ?? key,
+    })
+    const workbenchNode = findNode(mainTree, 'IssueWorkbench')
+    const IssueWorkbench = workbenchNode.type
+    const workbenchProps = workbenchNode.props
+
+    const RENDERABLE = new Set(['IssueListItem', 'TaskCloneModal', 'DialogModal', 'NativeSelect'])
+    function collect(node, pred, list = []) {
+      if (!node || typeof node !== 'object') return list
+      if (Array.isArray(node)) { node.forEach(c => collect(c, pred, list)); return list }
+      if (typeof node.type === 'function') {
+        if (RENDERABLE.has(node.type.name)) {
+          collect(node.type({ ...node.props, children: node.children }), pred, list)
+        }
+        return list
+      }
+      if (pred(node)) list.push(node)
+      if (node.props?.footer) collect(node.props.footer, pred, list)
+      if (node.props?.anchor) collect(node.props.anchor, pred, list)
+      if (Array.isArray(node.children)) node.children.forEach(c => collect(c, pred, list))
+      return list
+    }
+    function rerender() {
+      stateIdx = 0; refIdx = 0; effectIdx = 0; pendingEffects = []
+      latestTree = IssueWorkbench(workbenchProps)
+      const effectsToRun = pendingEffects
+      pendingEffects = []
+      for (const item of effectsToRun) {
+        effectSlots[item.idx]?.cleanup?.()
+        effectSlots[item.idx] = { deps: item.deps, cleanup: undefined }
+        const cleanup = item.effect()
+        effectSlots[item.idx].cleanup = typeof cleanup === 'function' ? cleanup : undefined
+      }
+    }
+    rerender()
+    await new Promise(resolve => setTimeout(resolve, 25))
+    const actionBtns = collect(latestTree, n => n.type === 'button' && String(n.props?.className).includes('__taskActionBtn'))
+    assert.ok(actionBtns.length >= 1, 'expected a start/continue button')
+    actionBtns[0].props.onClick({ stopPropagation() {} })
+    await new Promise(resolve => setTimeout(resolve, 30))
+
+    const modelSelect = collect(latestTree, n => n.type === 'select' && String(n.props?.className).includes('__modelSelect'))[0]
+    assert.ok(modelSelect, 'remote.models.catalog() should render session-model-select without session.modelCatalog')
+    assert.equal(catalogCalls.length, 1)
+    modelSelect.props.onChange({ target: { value: '["deepseek","deepseek-reasoner"]' } })
+    await new Promise(resolve => setTimeout(resolve, 10))
+
+    const sendBtn = collect(latestTree, n => n.type === 'button' && n.props?.['data-action'] === 'confirm-send-prompt')[0]
+    sendBtn.props.onClick()
+    await new Promise(resolve => setTimeout(resolve, 30))
+
+    const selectEvent = sessionEvents.find(event => event[0] === 'selectModel')
+    assert.ok(selectEvent, 'selectModel must be called with chosen model from remote.models.catalog()')
+    assert.deepEqual(JSON.parse(JSON.stringify(selectEvent[1])), {
+      sessionId: 'sess-03',
+      provider: 'deepseek',
+      model: 'deepseek-reasoner',
+    })
+  } finally {
+    await wf.cleanup()
+  }
+})
+
 test('default task and PR prompt templates load from live truth-source and enforce v3 constraints without static fallback', async () => {
   const wf = await createRealWorkflowBackend()
   try {
@@ -3518,6 +3741,8 @@ test('confirm-prompt modal hosts optional baseBranch with confirm-first cloning,
     autoPrompt = { enabled: true, confirmBeforeSend: true },
     cloneResponder = null,
     withModelApi = true,
+    connectWorkspaceError = '',
+    workspacesCreate = null,
   } = {}) {
     const wf = await createRealWorkflowBackend()
     workflowBackends.push(wf)
@@ -3635,10 +3860,17 @@ test('confirm-prompt modal hosts optional baseBranch with confirm-first cloning,
       },
     }
     const workspaces = {
-      async create(input) { return { workspaceId: `ws-${openedWorkspaces.length + 1}`, path: input.path } },
+      async create(input) {
+        if (typeof workspacesCreate === 'function') return workspacesCreate(input)
+        return { workspaceId: `ws-${openedWorkspaces.length + 1}`, path: input.path }
+      },
     }
     const uiWorkspace = {
       async openWorkspace(workspaceId) { openedWorkspaces.push(workspaceId) },
+      ...(connectWorkspaceError ? {
+        async connectWorkspace() { throw new Error(connectWorkspaceError) },
+        async openSession() {},
+      } : {}),
     }
     const sessionRemote = {
       async create(req) { sessionEvents.push(['create', req]); return { ok: true, value: { sessionId: 'sess-int' } } },
@@ -4105,6 +4337,52 @@ test('confirm-prompt modal hosts optional baseBranch with confirm-first cloning,
     })
     assert.deepEqual(disabledAuto.openedWorkspaces, ['ws-1'])
     assert.equal(disabledAuto.sessionEvents.filter(e => e[0] === 'prompt').length, 0)
+  }
+
+  // 7. A just-created Workspace may not yet appear in uiWorkspace's client list.
+  //    Confirm & Send must still create the Session and close instead of stalling in the modal.
+  {
+    const h = await createWorkbenchHarness({
+      connectWorkspaceError: 'uiWorkspace.connectWorkspace: unknown workspace ws-1',
+    })
+    h.rerender()
+    await h.settle()
+    h.collect(n => n.type === 'button' && String(n.props?.className).includes('__taskActionBtn'))[0].props.onClick({ stopPropagation() {} })
+    await h.settle()
+    h.collect(n => n.type === 'button' && n.props?.['data-action'] === 'confirm-send-prompt')[0].props.onClick()
+    await h.settle(35)
+
+    assert.equal(h.sessionEvents.filter(e => e[0] === 'create').length, 1,
+      'connectWorkspace list lag must not prevent direct Session creation')
+    assert.equal(h.sessionEvents.filter(e => e[0] === 'prompt').length, 1)
+    assert.equal(h.getCloneState().status, 'idle', 'successful send must close the confirm-prompt modal')
+  }
+
+  // 8. Missing workspaceId from workspaces.create must fail visibly instead of
+  //    closing silently without creating a session; RPC envelope responses unwrap cleanly.
+  {
+    const missing = await createWorkbenchHarness({ workspacesCreate: async () => ({}) })
+    missing.rerender()
+    await missing.settle()
+    missing.collect(n => n.type === 'button' && String(n.props?.className).includes('__taskActionBtn'))[0].props.onClick({ stopPropagation() {} })
+    await missing.settle()
+    missing.collect(n => n.type === 'button' && n.props?.['data-action'] === 'confirm-send-prompt')[0].props.onClick()
+    await missing.settle(35)
+    assert.equal(missing.getCloneState().status, 'done')
+    assert.match(missing.getCloneState().error, /workspaceId/)
+    assert.equal(missing.sessionEvents.filter(e => e[0] === 'create').length, 0)
+
+    const enveloped = await createWorkbenchHarness({
+      workspacesCreate: async input => ({ ok: true, value: { workspaceId: 'ws-env', path: input.path } }),
+    })
+    enveloped.rerender()
+    await enveloped.settle()
+    enveloped.collect(n => n.type === 'button' && String(n.props?.className).includes('__taskActionBtn'))[0].props.onClick({ stopPropagation() {} })
+    await enveloped.settle()
+    enveloped.collect(n => n.type === 'button' && n.props?.['data-action'] === 'confirm-send-prompt')[0].props.onClick()
+    await enveloped.settle(35)
+    assert.equal(enveloped.getCloneState().status, 'idle')
+    assert.equal(enveloped.sessionEvents.filter(e => e[0] === 'prompt').length, 1)
   }
   } finally {
     await Promise.all(workflowBackends.map(backend => backend.cleanup()))
@@ -5248,4 +5526,81 @@ test('C: reuse preflight runs before any coordination/order write and leaves fai
   } finally {
     await wf.cleanup()
   }
+})
+
+test('direct mode task and PR preparation failures surface error state cleanly without ReferenceError on workflowId', async () => {
+  const blockedUpdates = []
+  const baseIssue = {
+    id: 'TASK-ERR-1',
+    serialNumber: 'HSVIP-99',
+    title: 'Direct mode error test',
+    status: '待处理',
+    statusStageId: '1',
+    categoryId: 'Req',
+    workitemType: { name: '需求' },
+  }
+  const basePr = {
+    id: 'PR-ERR-1',
+    serialNumber: '!99',
+    title: 'PR direct error test',
+    state: 'open',
+    repositoryId: 'repo-err',
+    repositoryName: 'org/repo-err',
+    sourceBranch: 'feat/err',
+    targetBranch: 'master',
+  }
+
+  // 1. Task direct mode fails during renderPrompt (before workflowId exists) -> no ReferenceError
+  const taskRpc = {
+    async call(_ch, endpoint) {
+      if (endpoint === 'load') return { ok: true, value: { items: [baseIssue], organizations: [{ id: 'org-1', name: 'Org' }], projects: [], selectedOrganizationId: 'org-1', hasMore: false, nextCursor: '', truncated: false, totalCount: 1 } }
+      if (endpoint === 'detail') return { ok: true, value: baseIssue }
+      if (endpoint === 'renderPrompt') throw new Error('truth source missing')
+      throw new Error(`Unexpected RPC: ${endpoint}`)
+    },
+  }
+  const h1 = createLivePageHarness({
+    rpc: taskRpc,
+    autoPrompt: { enabled: true, confirmBeforeSend: false },
+  })
+  h1.rerender()
+  await h1.settle()
+  h1.collect(n => n.type === 'button' && n.props?.['data-action'] === 'start')[0].props.onClick({ stopPropagation() {} })
+  await h1.settle(50)
+  const errModal1 = h1.collect(n => n.props?.role === 'dialog')[0]
+  assert.ok(errModal1, 'task failure modal must appear cleanly instead of crashing on ReferenceError')
+  assert.ok(JSON.stringify(errModal1).includes('truth source missing'))
+
+  // 2. PR direct mode fails during cloneRepo (after saveWorkflowOrder sets workflowId) -> blocks existing workflowId and shows error
+  const prRpc = {
+    async call(_ch, endpoint, payload) {
+      if (endpoint === 'load') return { ok: true, value: { items: [], organizations: [{ id: 'org-1', name: 'Org' }], projects: [], selectedOrganizationId: 'org-1', hasMore: false, nextCursor: '', truncated: false, totalCount: 0 } }
+      if (endpoint === 'listPrs') return { ok: true, value: { items: [basePr], organizations: [{ id: 'org-1', name: 'Org' }], repositories: [{ id: 'repo-err', name: 'org/repo-err' }], selectedOrganizationId: 'org-1', hasMore: false, nextCursor: '', totalCount: 1 } }
+      if (endpoint === 'prDetail') return { ok: true, value: basePr }
+      if (endpoint === 'renderPrompt') return { ok: true, value: { rendered: 'PR PROMPT', workflowId: 'wf-pr-err', sourcePath: '/tmp/p.mjs', status: '待派发' } }
+      if (endpoint === 'saveWorkflowOrder') {
+        if (payload?.order?.status === '已阻塞') blockedUpdates.push(payload.order.workflowId)
+        return { ok: true, value: { order: payload.order } }
+      }
+      if (endpoint === 'getWorkflowOrder') return { ok: true, value: { order: { workflowId: payload.workflowId, status: '待派发' } } }
+      if (endpoint === 'cloneRepo') throw new Error('pr clone failed')
+      throw new Error(`Unexpected RPC: ${endpoint}`)
+    },
+  }
+  const h2 = createLivePageHarness({
+    rpc: prRpc,
+    autoPrompt: { enabled: true, confirmBeforeSend: false },
+  })
+  h2.rerender()
+  await h2.settle()
+  const viewSelect = h2.collect(n => n.type === 'select' && String(n.props?.className).includes('__viewModeSelect'))[0]
+  assert.ok(viewSelect, 'expected view mode select')
+  viewSelect.props.onChange({ target: { value: 'prs' } })
+  await h2.settle(45)
+  h2.collect(n => n.type === 'button' && n.props?.['data-action'] === 'handle')[0].props.onClick({ stopPropagation() {} })
+  await h2.settle(50)
+  assert.deepEqual(blockedUpdates, ['wf-pr-err'])
+  const errModal2 = h2.collect(n => n.props?.role === 'dialog')[0]
+  assert.ok(errModal2, 'PR failure modal must appear cleanly')
+  assert.ok(JSON.stringify(errModal2).includes('pr clone failed'))
 })

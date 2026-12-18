@@ -113,6 +113,20 @@
       return String(fallbackTargetDir || '').trim()
     }
 
+    function raceWithOptionalTimeout(promise, timeoutMs, message) {
+      const work = Promise.resolve().then(() => promise)
+      if (!(timeoutMs > 0) || typeof setTimeout !== 'function') return work
+      let timer = null
+      return Promise.race([
+        work,
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error(message)), timeoutMs)
+        }),
+      ]).finally(() => {
+        if (timer !== null && typeof clearTimeout === 'function') clearTimeout(timer)
+      })
+    }
+
     /**
      * Open the single shared Workspace at the agents-home root and return it.
      * One workspace per root: the Host resolves the same path idempotently, so
@@ -122,7 +136,12 @@
       const path = resolveSessionWorkspaceRoot(baseDir, fallbackTargetDir)
       if (!path) return null
       if (signal?.aborted) return null
-      const created = await workspaces.create({ path })
+      const raw = await raceWithOptionalTimeout(
+        workspaces.create({ path }),
+        20000,
+        '创建或打开工作区超时，请重试。',
+      )
+      const created = remoteValue(raw)
       return created?.workspaceId ? created : null
     }
 

@@ -511,6 +511,9 @@
       try {
         const primaryWorkspace = await openTaskWorkspaces(context, runtime, readyRepos, result?.baseDir || '')
         if (primaryWorkspace === undefined) return
+        if (context.sendPrompt && !primaryWorkspace?.workspaceId) {
+          throw new Error('未能创建或获取工作区（缺少 workspaceId）')
+        }
         await markTaskActive(context, runtime, { ...persisted, readyRepos })
         await runtime.finalize({
           controller: runtime.controller,

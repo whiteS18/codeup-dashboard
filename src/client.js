@@ -46,6 +46,9 @@ window.__ModuleLoader__.load({
         const t = ctx.locale.bind(NS)
         const form = ctx.configForms.get(ENTRY_ID)
         const credentials = ctx.remote.credentials
+        const modelsRemote = ctx.remote?.models
+          ?? (typeof ctx.get === 'function' ? ctx.get('remote.models') : null)
+          ?? null
         const sessionRemote = ctx.remote?.session
           ?? (typeof ctx.get === 'function' ? ctx.get('remote.session') : null)
           ?? null
@@ -62,6 +65,7 @@ window.__ModuleLoader__.load({
               rpc,
               workspaces,
               uiWorkspace,
+              modelsRemote,
               sessionRemote,
               onClose: () => { ctx.layout.selectPanel(null) },
             }),

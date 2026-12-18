@@ -1152,6 +1152,20 @@ window.__ModuleLoader__.load({
       return String(fallbackTargetDir || '').trim()
     }
 
+    function raceWithOptionalTimeout(promise, timeoutMs, message) {
+      const work = Promise.resolve().then(() => promise)
+      if (!(timeoutMs > 0) || typeof setTimeout !== 'function') return work
+      let timer = null
+      return Promise.race([
+        work,
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error(message)), timeoutMs)
+        }),
+      ]).finally(() => {
+        if (timer !== null && typeof clearTimeout === 'function') clearTimeout(timer)
+      })
+    }
+
     /**
      * Open the single shared Workspace at the agents-home root and return it.
      * One workspace per root: the Host resolves the same path idempotently, so
@@ -1161,7 +1175,12 @@ window.__ModuleLoader__.load({
       const path = resolveSessionWorkspaceRoot(baseDir, fallbackTargetDir)
       if (!path) return null
       if (signal?.aborted) return null
-      const created = await workspaces.create({ path })
+      const raw = await raceWithOptionalTimeout(
+        workspaces.create({ path }),
+        20000,
+        '创建或打开工作区超时，请重试。',
+      )
+      const created = remoteValue(raw)
       return created?.workspaceId ? created : null
     }
 
@@ -2499,6 +2518,9 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       try {
         const primaryWorkspace = await openTaskWorkspaces(context, runtime, readyRepos, result?.baseDir || '')
         if (primaryWorkspace === undefined) return
+        if (context.sendPrompt && !primaryWorkspace?.workspaceId) {
+          throw new Error('未能创建或获取工作区（缺少 workspaceId）')
+        }
         await markTaskActive(context, runtime, { ...persisted, readyRepos })
         await runtime.finalize({
           controller: runtime.controller,
@@ -2785,22 +2807,42 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       return effort ? { provider, model, reasoningEffort: effort } : { provider, model }
     }
 
+    function resolveCatalogSource(source) {
+      if (!source || typeof source !== 'object') return { modelsRemote: null, sessionRemote: null }
+      if ('modelsRemote' in source || 'sessionRemote' in source) {
+        return {
+          modelsRemote: source.modelsRemote || null,
+          sessionRemote: source.sessionRemote || null,
+        }
+      }
+      return {
+        modelsRemote: typeof source.catalog === 'function' ? source : null,
+        sessionRemote: typeof source.modelCatalog === 'function' ? source : null,
+      }
+    }
+
     /** Fetch the Host model catalog while the preview dialog is open. */
-    function useSessionModelCatalog(sessionRemote, active) {
+    function useSessionModelCatalog(catalogSource, active) {
+      const { modelsRemote, sessionRemote } = resolveCatalogSource(catalogSource)
       const [state, setState] = React.useState({ status: 'idle', catalog: null })
       React.useEffect(() => {
         if (!active) {
           setState({ status: 'idle', catalog: null })
           return undefined
         }
-        if (!sessionRemote || typeof sessionRemote.modelCatalog !== 'function') {
+        const readCatalog = typeof modelsRemote?.catalog === 'function'
+          ? () => modelsRemote.catalog()
+          : (typeof sessionRemote?.modelCatalog === 'function'
+            ? () => sessionRemote.modelCatalog()
+            : null)
+        if (!readCatalog) {
           setState({ status: 'unsupported', catalog: null })
           return undefined
         }
         let cancelled = false
         setState({ status: 'loading', catalog: null })
         Promise.resolve()
-          .then(() => sessionRemote.modelCatalog())
+          .then(() => readCatalog())
           .then((result) => {
             if (cancelled) return
             setState({ status: 'ready', catalog: normalizeModelCatalog(remoteValue(result)) })
@@ -2809,7 +2851,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
             if (!cancelled) setState({ status: 'error', catalog: null })
           })
         return () => { cancelled = true }
-      }, [sessionRemote, active])
+      }, [modelsRemote, sessionRemote, active])
       return state
     }
 
@@ -3188,8 +3230,15 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
     }
 
     /** Shared footer buttons for the confirm-prompt state of both clone modals. */
-    function buildConfirmPromptFooter({ t, promptDraft, onClose, onSkipSend, onConfirmSend, submitting = false, sendDisabled = false }) {
+    function buildConfirmPromptFooter({
+      t, promptDraft, onClose, onSkipSend, onConfirmSend, submitting = false, sendDisabled = false, submittingText = '',
+    }) {
       return [
+        submitting && submittingText && h('span', {
+          key: 'submitting-status',
+          className: `${CN}__hint ${CN}__footerStatus`,
+          role: 'status',
+        }, submittingText),
         h('button', {
           key: 'cancel',
           type: 'button',
@@ -3212,7 +3261,160 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
           disabled: Boolean(submitting) || Boolean(sendDisabled) || !promptDraft.trim(),
           onClick: onConfirmSend,
         }, t('promptPreviewSend')),
-      ]
+      ].filter(Boolean)
+    }
+
+    async function tryConnectWorkspaceSession(uiWorkspace, workspaceId, timeoutMs = 15000) {
+      try {
+        const sessionId = await raceWithOptionalTimeout(
+          uiWorkspace.connectWorkspace(workspaceId),
+          timeoutMs,
+          'uiWorkspace.connectWorkspace timeout',
+        )
+        return typeof sessionId === 'string' && sessionId ? sessionId : ''
+      } catch (_error) {
+        return ''
+      }
+    }
+
+    async function focusWorkspaceSessionBestEffort(uiWorkspace, sessionId, handingOffRef) {
+      if (!uiWorkspace || typeof uiWorkspace.openSession !== 'function' || !sessionId) return
+      handingOffRef.current = true
+      try {
+        await uiWorkspace.openSession(sessionId)
+      } catch (_error) {
+        /* Best-effort UI focus after session prompt already sent. */
+      } finally {
+        handingOffRef.current = false
+      }
+    }
+
+    async function openWorkspaceForHandoff(uiWorkspace, workspaceId, handingOffRef) {
+      if (!workspaceId || !uiWorkspace || typeof uiWorkspace.openWorkspace !== 'function') return ''
+      let openedSessionId = ''
+      handingOffRef.current = true
+      try {
+        await uiWorkspace.openWorkspace(workspaceId, (sid) => {
+          if (typeof sid === 'string' && sid) openedSessionId = sid
+        })
+      } finally {
+        handingOffRef.current = false
+      }
+      return openedSessionId
+    }
+
+    async function applyModelBestEffort({ sessionRemote, sessionId, modelSelection }) {
+      if (!modelSelection || !sessionId || !canSelectSessionModel(sessionRemote)) return
+      try {
+        remoteValue(await sessionRemote.selectModel({
+          sessionId,
+          provider: modelSelection.provider,
+          model: modelSelection.model,
+          ...(modelSelection.reasoningEffort ? { reasoningEffort: modelSelection.reasoningEffort } : {}),
+        }))
+      } catch (_error) { /* Best-effort model selection after the workspace opened. */ }
+    }
+
+    async function runSkillKickoffStep({ env, target, callbacks, initialSessionId = '' }) {
+      const { sessionRemote, uiWorkspace } = env
+      const { controller, handingOffRef, onSkillError } = callbacks
+      if (handingOffRef) handingOffRef.current = true
+      try {
+        return await launchTaskSkillSession(sessionRemote, uiWorkspace, {
+          workspaceId: target.workspaceId,
+          sessionId: initialSessionId,
+          prompt: target.promptText,
+          modelSelection: target.modelSelection,
+          title: target.sessionTitle,
+        })
+      } catch (skillError) {
+        if (!controller.signal.aborted) onSkillError(skillError)
+        return null
+      } finally {
+        if (handingOffRef) handingOffRef.current = false
+      }
+    }
+
+    async function runConnectWorkspaceHandoff({ env, target, callbacks }) {
+      const { uiWorkspace } = env
+      const { controller, handingOffRef, onComplete } = callbacks
+      const connectedId = await tryConnectWorkspaceSession(uiWorkspace, target.workspaceId)
+      if (controller.signal.aborted) return
+      const sessionId = await runSkillKickoffStep({ env, target, callbacks, initialSessionId: connectedId })
+      if (!sessionId || controller.signal.aborted) return
+      if (connectedId) await focusWorkspaceSessionBestEffort(uiWorkspace, sessionId, handingOffRef)
+      if (!controller.signal.aborted) onComplete()
+    }
+
+    async function runFallbackWorkspaceHandoff({ env, target, callbacks }) {
+      const { sessionRemote, uiWorkspace, canLaunchSkillSession, t } = env
+      const { controller, handingOffRef, onStartingAgent, onWorkspaceError, onComplete } = callbacks
+      const openedSessionId = await openWorkspaceForHandoff(uiWorkspace, target.workspaceId, handingOffRef)
+      if (controller.signal.aborted) return
+      if (!target.sendPrompt) {
+        await applyModelBestEffort({ sessionRemote, sessionId: openedSessionId, modelSelection: target.modelSelection })
+      } else if (target.workspaceId) {
+        if (!canLaunchSkillSession) {
+          onWorkspaceError(t('sessionUnavailable'), true)
+          return
+        }
+        onStartingAgent?.()
+        const sessionId = await runSkillKickoffStep({ env, target, callbacks, initialSessionId: openedSessionId })
+        if (!sessionId) return
+      }
+      if (!controller.signal.aborted) onComplete()
+    }
+
+    function supportsConnectWorkspaceHandoff(env, target) {
+      const { uiWorkspace, canLaunchSkillSession } = env
+      return Boolean(
+        target.sendPrompt && target.workspaceId && canLaunchSkillSession
+        && typeof uiWorkspace?.connectWorkspace === 'function'
+        && typeof uiWorkspace?.openSession === 'function',
+      )
+    }
+
+    function createHandoffCallbacks({
+      t, controller, cloneControllerRef, handingOffRef, setCloneState, baseModal, idleModal, onAfterComplete = null,
+    }) {
+      const clearCtrl = () => {
+        if (cloneControllerRef.current === controller) cloneControllerRef.current = null
+      }
+      const failWith = (prefix, err) => {
+        clearCtrl()
+        const msg = err instanceof Error ? err.message : String(err || '')
+        setCloneState({ ...baseModal, status: 'done', error: prefix ? `${prefix} ${msg}`.trim() : msg })
+      }
+      return {
+        controller,
+        handingOffRef,
+        onStartingAgent: () => setCloneState({ ...baseModal, status: 'starting-agent', error: '' }),
+        onSkillError: err => failWith(t('skillKickoffError'), err),
+        onWorkspaceError: (msg, raw = false) => failWith(raw ? '' : t('cloneWorkspaceError'), msg),
+        onComplete: () => {
+          clearCtrl()
+          onAfterComplete?.()
+          setCloneState(idleModal)
+        },
+      }
+    }
+
+    async function finalizeWorkspaceHandoff({ env, target, callbacks }) {
+      const { controller, onWorkspaceError } = callbacks
+      try {
+        if (target.sendPrompt && !target.workspaceId) {
+          throw new Error('未能创建或获取工作区（缺少 workspaceId）')
+        }
+        if (supportsConnectWorkspaceHandoff(env, target)) {
+          await runConnectWorkspaceHandoff({ env, target, callbacks })
+          return
+        }
+        await runFallbackWorkspaceHandoff({ env, target, callbacks })
+      } catch (workspaceError) {
+        if (controller.signal.aborted) return
+        const msg = workspaceError instanceof Error ? workspaceError.message : String(workspaceError || '')
+        onWorkspaceError(msg, false)
+      }
     }
 
     // 派工会话的可见标题：任务/PR 的「编号 标题」。提示词首行是 v3 运行边界
@@ -3859,6 +4061,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
             t, promptDraft, onClose, onSkipSend, onConfirmSend,
             submitting: isSubmitting,
             sendDisabled: cloneState.dispatchVariant !== 'dsh',
+            submittingText: requestedBaseBranch ? t('cloneLoadingWithBase') : t('cloneLoading'),
           })
         : isPreparingPrompt
           ? [
@@ -4000,7 +4203,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       return `${t('loadedCount')} ${loadedCount}+ ${unit}`
     }
 
-    function IssueWorkbench({ t, rpc, workspaces, uiWorkspace, sessionRemote, autoPrompt, account, accountTools, onSaveAutoPrompt }) {
+    function IssueWorkbench({ t, rpc, workspaces, uiWorkspace, modelsRemote, sessionRemote, autoPrompt, account, accountTools, onSaveAutoPrompt }) {
       const [organizationId, setOrganizationId] = React.useState('')
       const [projectId, setProjectId] = React.useState('all')
       const [reload, setReload] = React.useState(0)
@@ -4036,7 +4239,10 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
         submitting: false,
       })
       const [sessionModel, setSessionModel] = React.useState(null)
-      const modelCatalogState = useSessionModelCatalog(sessionRemote, cloneState.status === 'confirm-prompt')
+      const modelCatalogState = useSessionModelCatalog(
+        { modelsRemote, sessionRemote },
+        cloneState.status === 'confirm-prompt',
+      )
       const [reviewState, setReviewState] = React.useState({
         open: false,
         loading: false,
@@ -4274,180 +4480,25 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       const finalizeTaskWorkspaceAndPrompt = React.useCallback(async ({
         controller, issue, actionKind, baseBranch: requestedBaseBranch = '', baseDir, results, workspaceId, sendPrompt, promptText, modelSelection = null, sessionTitle = '',
       }) => {
-        const hasConnectAndOpen = Boolean(
-          sendPrompt
-          && workspaceId
-          && canLaunchSkillSession
-          && uiWorkspace
-          && typeof uiWorkspace.connectWorkspace === 'function'
-          && typeof uiWorkspace.openSession === 'function',
-        )
-        setCloneState({
-          status: hasConnectAndOpen ? 'starting-agent' : 'opening-workspace',
-          issue,
-          actionKind,
-          baseBranch: requestedBaseBranch,
-          baseDir,
-          results,
-          workspaceId,
-          promptDraft: promptText,
-          error: '',
-        })
-        try {
-          if (hasConnectAndOpen) {
-            const sessionId = await uiWorkspace.connectWorkspace(workspaceId)
-            if (!sessionId) throw new Error('uiWorkspace.connectWorkspace returned no sessionId')
-            if (controller.signal.aborted) return
-            try {
-              await launchTaskSkillSession(sessionRemote, uiWorkspace, {
-                workspaceId,
-                sessionId,
-                prompt: promptText,
-                modelSelection,
-                title: sessionTitle,
-              })
-            } catch (skillError) {
-              if (controller.signal.aborted) return
-              if (cloneControllerRef.current === controller) cloneControllerRef.current = null
-              const skillMsg = skillError instanceof Error ? skillError.message : String(skillError || '')
-              setCloneState({
-                status: 'done',
-                issue,
-                actionKind,
-                baseBranch: requestedBaseBranch,
-                baseDir,
-                results,
-                error: `${t('skillKickoffError')} ${skillMsg}`.trim(),
-              })
-              return
-            }
-            if (controller.signal.aborted) return
-            handingOffRef.current = true
-            try {
-              await uiWorkspace.openSession(sessionId)
-            } finally {
-              handingOffRef.current = false
-            }
-            if (controller.signal.aborted) return
-            if (cloneControllerRef.current === controller) cloneControllerRef.current = null
-            setSessionModel(null)
-            setCloneState({
-              status: 'idle',
-              issue: null,
-              actionKind: 'start',
-              baseBranch: '',
-              baseDir: '',
-              results: [],
-              workspaceId: '',
-              promptDraft: '',
-              error: '',
-              submitting: false,
-            })
-            return
-          }
-
-          let openedSessionId = ''
-          if (workspaceId) {
-            // Opening a workspace closes this panel and unmounts this component;
-            // keep the handoff controller alive so the follow-up prompt still sends.
-            handingOffRef.current = true
-            try {
-              await uiWorkspace.openWorkspace(workspaceId, (sid) => {
-                if (typeof sid === 'string' && sid) openedSessionId = sid
-              })
-            } finally {
-              handingOffRef.current = false
-            }
-          }
-          if (controller.signal.aborted) return
-          if (!sendPrompt && modelSelection && openedSessionId && canSelectSessionModel(sessionRemote)) {
-            // The user only opens the workspace, but the picked model should still
-            // apply to the session it lands on. Best-effort: the workspace is open.
-            try {
-              remoteValue(await sessionRemote.selectModel({
-                sessionId: openedSessionId,
-                provider: modelSelection.provider,
-                model: modelSelection.model,
-                ...(modelSelection.reasoningEffort ? { reasoningEffort: modelSelection.reasoningEffort } : {}),
-              }))
-            } catch (_error) { /* Best-effort model selection after the workspace opened. */ }
-          }
-          if (sendPrompt && workspaceId) {
-            if (!canLaunchSkillSession) {
-              if (cloneControllerRef.current === controller) cloneControllerRef.current = null
-              setCloneState({
-                status: 'done',
-                issue,
-                actionKind,
-                baseBranch: requestedBaseBranch,
-                baseDir,
-                results,
-                error: t('sessionUnavailable'),
-              })
-              return
-            }
-            setCloneState({
-              status: 'starting-agent',
-              issue,
-              actionKind,
-              baseBranch: requestedBaseBranch,
-              baseDir,
-              results,
-              error: '',
-            })
-            try {
-              await launchTaskSkillSession(sessionRemote, uiWorkspace, {
-                workspaceId,
-                sessionId: openedSessionId,
-                prompt: promptText,
-                modelSelection,
-                title: sessionTitle,
-              })
-            } catch (skillError) {
-              if (controller.signal.aborted) return
-              if (cloneControllerRef.current === controller) cloneControllerRef.current = null
-              const skillMsg = skillError instanceof Error ? skillError.message : String(skillError || '')
-              setCloneState({
-                status: 'done',
-                issue,
-                actionKind,
-                baseBranch: requestedBaseBranch,
-                baseDir,
-                results,
-                error: `${t('skillKickoffError')} ${skillMsg}`.trim(),
-              })
-              return
-            }
-          }
-          if (controller.signal.aborted) return
-          if (cloneControllerRef.current === controller) cloneControllerRef.current = null
-          setSessionModel(null)
-          setCloneState({
-            status: 'idle',
-            issue: null,
-            actionKind: 'start',
-            baseBranch: '',
-            baseDir: '',
-            results: [],
-            workspaceId: '',
-            promptDraft: '',
-            error: '',
-            submitting: false,
-          })
-        } catch (workspaceError) {
-          if (controller.signal.aborted) return
-          if (cloneControllerRef.current === controller) cloneControllerRef.current = null
-          const detailMsg = workspaceError instanceof Error ? workspaceError.message : String(workspaceError || '')
-          setCloneState({
-            status: 'done',
-            issue,
-            actionKind,
-            baseBranch: requestedBaseBranch,
-            baseDir,
-            results,
-            error: `${t('cloneWorkspaceError')} ${detailMsg}`.trim(),
-          })
+        const env = { sessionRemote, uiWorkspace, canLaunchSkillSession, t }
+        const target = { workspaceId, sendPrompt, promptText, modelSelection, sessionTitle }
+        const baseModal = { issue, actionKind, baseBranch: requestedBaseBranch, baseDir, results }
+        const idleModal = {
+          status: 'idle', issue: null, actionKind: 'start', baseBranch: '', baseDir: '',
+          results: [], workspaceId: '', promptDraft: '', error: '', submitting: false,
         }
+        setCloneState({
+          ...baseModal,
+          status: supportsConnectWorkspaceHandoff(env, target) ? 'starting-agent' : 'opening-workspace',
+          workspaceId, promptDraft: promptText, error: '',
+        })
+        await finalizeWorkspaceHandoff({
+          env, target,
+          callbacks: createHandoffCallbacks({
+            t, controller, cloneControllerRef, handingOffRef, setCloneState, baseModal, idleModal,
+            onAfterComplete: () => setSessionModel(null),
+          }),
+        })
       }, [canLaunchSkillSession, sessionRemote, uiWorkspace, t])
 
       const startCloneRepos = React.useCallback((issue, actionKind = 'start') => {
@@ -4617,10 +4668,10 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
           error: '',
           submitting: false,
         })
+        let workflowId = ''
         void (async () => {
           let detail = null
           let promptText = ''
-          let workflowId = ''
           let promptSourcePath = ''
           let currentOrderStatus = '待派发'
           if (promptConfig.enabled) {
@@ -6098,7 +6149,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       const promptDraft = typeof cloneState.promptDraft === 'string' ? cloneState.promptDraft : ''
 
       const footer = isConfirmPrompt
-        ? buildConfirmPromptFooter({ t, promptDraft, onClose, onSkipSend, onConfirmSend, submitting: isSubmitting })
+        ? buildConfirmPromptFooter({ t, promptDraft, onClose, onSkipSend, onConfirmSend, submitting: isSubmitting, submittingText: t('prStartLoading') })
         : isPreparingPrompt
           ? [
               h('button', {
@@ -6546,6 +6597,14 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       }
     }
 
+    function requireWorkspaceId(sendPrompt, primaryWorkspace) {
+      const workspaceId = primaryWorkspace?.workspaceId || ''
+      if (sendPrompt && !workspaceId) {
+        throw new Error('未能创建或获取工作区（缺少 workspaceId）')
+      }
+      return workspaceId
+    }
+
     async function runConfirmedPrWorktreeSession(params) {
       const { rpc, t, workspaces, finalizePrWorkspaceAndPrompt, controller, cloneControllerRef, setCloneState, submission, sendPrompt, promptText, resolvedWorkflowId, savedOrder, prPreStatus, result, results, readyRepos } = params
       setCloneState({
@@ -6566,6 +6625,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       try {
         const opened = await openConfirmedPrWorkspaces({ workspaces, controller, readyRepos, baseDir: result?.baseDir || '' })
         if (opened.aborted) return
+        const workspaceId = requireWorkspaceId(sendPrompt, opened.primaryWorkspace)
         await saveActivePrDispatchOrder({ rpc, controller, submission, resolvedWorkflowId, savedOrder, prPreStatus, readyRepos, sendPrompt, promptText })
         await finalizePrWorkspaceAndPrompt({
           controller,
@@ -6573,7 +6633,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
           detail: submission.detail || null,
           baseDir: result?.baseDir || '',
           results,
-          workspaceId: opened.primaryWorkspace?.workspaceId || '',
+          workspaceId,
           sendPrompt: Boolean(sendPrompt && promptText),
           promptText,
           modelSelection: submission.modelSelection,
@@ -6601,7 +6661,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       await runConfirmedPrWorktreeSession({ rpc, t, workspaces, finalizePrWorkspaceAndPrompt, controller, cloneControllerRef, setCloneState, submission, sendPrompt, promptText, resolvedWorkflowId, savedOrder, prPreStatus, result, results, readyRepos })
     }
 
-    function PullRequestWorkbench({ t, rpc, workspaces, uiWorkspace, sessionRemote, autoPrompt, account, accountTools }) {
+    function PullRequestWorkbench({ t, rpc, workspaces, uiWorkspace, modelsRemote, sessionRemote, autoPrompt, account, accountTools }) {
       const [organizationId, setOrganizationId] = React.useState('')
       const [repositoryId, setRepositoryId] = React.useState('all')
       const [prState, setPrState] = React.useState('all')
@@ -6624,7 +6684,10 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
         error: '',
       })
       const [sessionModel, setSessionModel] = React.useState(null)
-      const modelCatalogState = useSessionModelCatalog(sessionRemote, cloneState.status === 'confirm-prompt')
+      const modelCatalogState = useSessionModelCatalog(
+        { modelsRemote, sessionRemote },
+        cloneState.status === 'confirm-prompt',
+      )
       const sentinelRef = React.useRef(null)
       const loadMoreControllerRef = React.useRef(null)
       const cloneControllerRef = React.useRef(null)
@@ -6819,161 +6882,27 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       const finalizePrWorkspaceAndPrompt = React.useCallback(async ({
         controller, pr, detail = null, baseDir, results, workspaceId, sendPrompt, promptText, modelSelection = null,
       }) => {
+        const ref = detail || pr || {}
         const sessionTitle = dispatchSessionTitle({
-          serialNumber: detail?.serialNumber || pr?.serialNumber || '',
-          title: detail?.title || pr?.title || '',
+          serialNumber: ref.serialNumber || pr?.serialNumber || '',
+          title: ref.title || pr?.title || '',
           id: pr?.id || '',
         })
-        const hasConnectAndOpen = Boolean(
-          sendPrompt
-          && workspaceId
-          && canLaunchSkillSession
-          && uiWorkspace
-          && typeof uiWorkspace.connectWorkspace === 'function'
-          && typeof uiWorkspace.openSession === 'function',
-        )
+        const env = { sessionRemote, uiWorkspace, canLaunchSkillSession, t }
+        const target = { workspaceId, sendPrompt, promptText, modelSelection, sessionTitle }
+        const baseModal = { pr, baseDir, results }
+        const idleModal = { status: 'idle', pr: null, baseDir: '', results: [], error: '' }
         setCloneState({
-          status: hasConnectAndOpen ? 'starting-agent' : 'opening-workspace',
-          pr,
-          baseDir,
-          results,
-          workspaceId,
-          promptDraft: promptText,
-          error: '',
+          ...baseModal,
+          status: supportsConnectWorkspaceHandoff(env, target) ? 'starting-agent' : 'opening-workspace',
+          workspaceId, promptDraft: promptText, error: '',
         })
-        try {
-          if (hasConnectAndOpen) {
-            const sessionId = await uiWorkspace.connectWorkspace(workspaceId)
-            if (!sessionId) throw new Error('uiWorkspace.connectWorkspace returned no sessionId')
-            if (controller.signal.aborted) return
-            try {
-              await launchTaskSkillSession(sessionRemote, uiWorkspace, {
-                workspaceId,
-                sessionId,
-                prompt: promptText,
-                modelSelection,
-                title: sessionTitle,
-              })
-            } catch (skillError) {
-              if (controller.signal.aborted) return
-              if (cloneControllerRef.current === controller) cloneControllerRef.current = null
-              const skillMsg = skillError instanceof Error ? skillError.message : String(skillError || '')
-              setCloneState({
-                status: 'done',
-                pr,
-                baseDir,
-                results,
-                error: `${t('skillKickoffError')} ${skillMsg}`.trim(),
-              })
-              return
-            }
-            if (controller.signal.aborted) return
-            handingOffRef.current = true
-            try {
-              await uiWorkspace.openSession(sessionId)
-            } finally {
-              handingOffRef.current = false
-            }
-            if (controller.signal.aborted) return
-            if (cloneControllerRef.current === controller) cloneControllerRef.current = null
-            setCloneState({
-              status: 'idle',
-              pr: null,
-              baseDir: '',
-              results: [],
-              error: '',
-            })
-            return
-          }
-
-          let openedSessionId = ''
-          if (workspaceId) {
-            // Opening a workspace closes this panel and unmounts this component;
-            // keep the handoff controller alive so the follow-up prompt still sends.
-            handingOffRef.current = true
-            try {
-              await uiWorkspace.openWorkspace(workspaceId, (sid) => {
-                if (typeof sid === 'string' && sid) openedSessionId = sid
-              })
-            } finally {
-              handingOffRef.current = false
-            }
-          }
-          if (controller.signal.aborted) return
-          if (!sendPrompt && modelSelection && openedSessionId && canSelectSessionModel(sessionRemote)) {
-            // The user only opens the workspace, but the picked model should still
-            // apply to the session it lands on. Best-effort: the workspace is open.
-            try {
-              remoteValue(await sessionRemote.selectModel({
-                sessionId: openedSessionId,
-                provider: modelSelection.provider,
-                model: modelSelection.model,
-                ...(modelSelection.reasoningEffort ? { reasoningEffort: modelSelection.reasoningEffort } : {}),
-              }))
-            } catch (_error) { /* Best-effort model selection after the workspace opened. */ }
-          }
-          if (sendPrompt && workspaceId) {
-            if (!canLaunchSkillSession) {
-              if (cloneControllerRef.current === controller) cloneControllerRef.current = null
-              setCloneState({
-                status: 'done',
-                pr,
-                baseDir,
-                results,
-                error: t('sessionUnavailable'),
-              })
-              return
-            }
-            setCloneState({
-              status: 'starting-agent',
-              pr,
-              baseDir,
-              results,
-              error: '',
-            })
-            try {
-              await launchTaskSkillSession(sessionRemote, uiWorkspace, {
-                workspaceId,
-                sessionId: openedSessionId,
-                prompt: promptText,
-                modelSelection,
-                title: sessionTitle,
-              })
-            } catch (skillError) {
-              if (controller.signal.aborted) return
-              if (cloneControllerRef.current === controller) cloneControllerRef.current = null
-              const skillMsg = skillError instanceof Error ? skillError.message : String(skillError || '')
-              setCloneState({
-                status: 'done',
-                pr,
-                baseDir,
-                results,
-                error: `${t('skillKickoffError')} ${skillMsg}`.trim(),
-              })
-              return
-            }
-          }
-          if (controller.signal.aborted) return
-          if (cloneControllerRef.current === controller) cloneControllerRef.current = null
-          setCloneState({
-            status: 'idle',
-            pr: null,
-            baseDir: '',
-            results: [],
-            error: '',
-          })
-        } catch (workspaceError) {
-          if (controller.signal.aborted) return
-          if (cloneControllerRef.current === controller) cloneControllerRef.current = null
-          const detailMsg = workspaceError instanceof Error ? workspaceError.message : String(workspaceError || '')
-          setCloneState({
-            status: 'done',
-            pr,
-            baseDir,
-            results,
-            error: `${t('cloneWorkspaceError')} ${detailMsg}`.trim(),
-          })
-        }
+        await finalizeWorkspaceHandoff({
+          env, target,
+          callbacks: createHandoffCallbacks({
+            t, controller, cloneControllerRef, handingOffRef, setCloneState, baseModal, idleModal,
+          }),
+        })
       }, [canLaunchSkillSession, sessionRemote, uiWorkspace, t])
 
       const startHandlePr = React.useCallback((pr) => {
@@ -7108,6 +7037,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
           error: '',
           submitting: false,
         })
+        let workflowId = ''
         void (async () => {
           const detail = await callRpc(rpc, 'prDetail', {
             accountId: account.id,
@@ -7118,7 +7048,6 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
           const prBranch = detail?.sourceBranch || pr.sourceBranch || ''
           const targetBranch = detail?.targetBranch || pr.targetBranch || ''
           let promptText = ''
-          let workflowId = ''
           let promptSourcePath = ''
           if (promptConfig.enabled) {
             const rendered = await callRpc(rpc, 'renderPrompt', {
@@ -7951,7 +7880,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
       ))
     }
 
-    function GitWorkbenchPage({ t, form, credentials, rpc, workspaces, uiWorkspace, sessionRemote }) {
+    function GitWorkbenchPage({ t, form, credentials, rpc, workspaces, uiWorkspace, modelsRemote, sessionRemote }) {
       const subscribe = React.useCallback(listener => form.subscribe(listener), [form])
       const getSnapshot = React.useCallback(() => form.getSnapshot(), [form])
       const snapshot = React.useSyncExternalStore(subscribe, getSnapshot)
@@ -8274,8 +8203,8 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
           snapshot.status === 'ready' && selected && (viewMode === 'repos'
             ? h(RepoWorkbench, { key: `repos:${selected.id}`, t, rpc, workspaces, uiWorkspace, account: selected, accountTools })
             : viewMode === 'prs'
-              ? h(PullRequestWorkbench, { key: `prs:${selected.id}`, t, rpc, workspaces, uiWorkspace, sessionRemote, autoPrompt, account: selected, accountTools, onSaveAutoPrompt: saveAutoPromptConfig })
-              : h(IssueWorkbench, { key: selected.id, t, rpc, workspaces, uiWorkspace, sessionRemote, autoPrompt, account: selected, accountTools, onSaveAutoPrompt: saveAutoPromptConfig })),
+              ? h(PullRequestWorkbench, { key: `prs:${selected.id}`, t, rpc, workspaces, uiWorkspace, modelsRemote, sessionRemote, autoPrompt, account: selected, accountTools, onSaveAutoPrompt: saveAutoPromptConfig })
+              : h(IssueWorkbench, { key: selected.id, t, rpc, workspaces, uiWorkspace, modelsRemote, sessionRemote, autoPrompt, account: selected, accountTools, onSaveAutoPrompt: saveAutoPromptConfig })),
         ),
         h(DialogModal, {
           open: isAccountModalOpen,
@@ -8481,7 +8410,8 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
 .${CN}__modalHeader{display:flex;flex:none;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;border-bottom:0.5px solid var(--dsw-alias-border-l2,var(--dsw-alias-border-l3))}
 .${CN}__modalTitle{margin:0;font-size:16px;line-height:24px;font-weight:600}
 .${CN}__modalBody{flex:1;min-height:0;padding:18px 20px;overflow-y:auto}
-.${CN}__modalFooter{display:flex;flex:none;justify-content:flex-end;gap:8px;padding:14px 20px;border-top:0.5px solid var(--dsw-alias-border-l2,var(--dsw-alias-border-l3))}
+.${CN}__modalFooter{display:flex;flex:none;align-items:center;justify-content:flex-end;gap:8px;padding:14px 20px;border-top:0.5px solid var(--dsw-alias-border-l2,var(--dsw-alias-border-l3))}
+.${CN}__footerStatus{margin-right:auto}
 .${CN}__modalForm{min-width:0}
 .${CN}__fields{display:grid;gap:16px;min-width:0;margin:0;padding:0;border:0}
 .${CN}__field{display:grid;gap:6px;min-width:0}
@@ -8560,6 +8490,9 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
         const t = ctx.locale.bind(NS)
         const form = ctx.configForms.get(ENTRY_ID)
         const credentials = ctx.remote.credentials
+        const modelsRemote = ctx.remote?.models
+          ?? (typeof ctx.get === 'function' ? ctx.get('remote.models') : null)
+          ?? null
         const sessionRemote = ctx.remote?.session
           ?? (typeof ctx.get === 'function' ? ctx.get('remote.session') : null)
           ?? null
@@ -8576,6 +8509,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
               rpc,
               workspaces,
               uiWorkspace,
+              modelsRemote,
               sessionRemote,
               onClose: () => { ctx.layout.selectPanel(null) },
             }),
