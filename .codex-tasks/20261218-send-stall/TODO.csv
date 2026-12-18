@@ -1,0 +1,5 @@
+id,task,status,acceptance_criteria,validation_command,completed_at,retry_count,notes
+1,核对熔断与授权语义,DONE,"界面字段与服务端状态来源一致","node ./test/render.test.mjs",2026-12-18T18:03:00+08:00,0,已核对 prompts.js/workflow-orders.js/workflow-integration-record.js/workflow-prompt-gates.js
+2,建立发送停滞复现,DONE,"真实确认发送链路稳定复现无会话且不停滞收尾","node ./test/render.test.mjs",2026-12-18T18:03:00+08:00,0,test/render.test.mjs 用例 7/8 复现 connectWorkspace 延迟与 workspaceId 缺失场景
+3,修复发送并补回归,DONE,"成功路径创建会话并关闭弹窗，失败路径可见错误且可重试","node ./test/render.test.mjs",2026-12-18T18:03:00+08:00,0,在 prompts.js/format.js/issues.js/pullrequests.js/workflow-orders.js/styles.js 修复并抽离共享逻辑
+4,执行完整验证与评审,DONE,"npm run check 通过","npm run check",2026-12-18T18:03:00+08:00,0,全部构建、语法检查、度量门禁与 7 个测试文件及 verify.mjs 通过；待 DSH 实机界面复验
