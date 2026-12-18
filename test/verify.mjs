@@ -50,7 +50,7 @@ const plugin = definition.factory((name) => {
 })
 assert.equal(
   JSON.stringify(plugin.inject),
-  JSON.stringify(['slots', 'layout', 'locale', 'configForms', 'remote', 'remote.credentials', 'remote.session', 'connection', 'workspaces', 'uiWorkspace']),
+  JSON.stringify(['slots', 'layout', 'locale', 'configForms', 'remote', 'remote.credentials', 'remote.models', 'remote.session', 'connection', 'workspaces', 'uiWorkspace']),
 )
 const registrations = []
 const injected = []
@@ -82,7 +82,29 @@ const ctx = {
     },
   },
 }
-plugin.apply(ctx)
+function guardCordisInject(rawCtx, declaredInject) {
+  const allowed = new Set(Array.isArray(declaredInject) ? declaredInject : Object.keys(declaredInject || {}))
+  const builtins = new Set(['effect', 'get', 'inject', 'on', 'provide', 'set'])
+  const guardRemote = target => new Proxy(target || {}, {
+    get(obj, prop, receiver) {
+      if (typeof prop === 'string' && !allowed.has(`remote.${prop}`)) {
+        throw new Error(`cannot get property "remote.${prop}" without inject`)
+      }
+      return Reflect.get(obj, prop, receiver)
+    },
+  })
+  return new Proxy(rawCtx, {
+    get(obj, prop, receiver) {
+      if (typeof prop === 'string' && !builtins.has(prop) && !allowed.has(prop)) {
+        throw new Error(`cannot get property "${prop}" without inject`)
+      }
+      const value = Reflect.get(obj, prop, receiver)
+      return prop === 'remote' ? guardRemote(value) : value
+    },
+  })
+}
+
+plugin.apply(guardCordisInject(ctx, plugin.inject))
 assert.equal(JSON.stringify(injected.sort()), JSON.stringify(['main', 'sidebar.panellist']))
 assert.equal(registrations.length, 2)
 const main = registrations.find(item => item.options.name === 'main')

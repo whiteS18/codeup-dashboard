@@ -8483,7 +8483,7 @@ function normalizeRichDescription(rawDescription, rawFormatType = null) {
     return {
       inject: [
         'slots', 'layout', 'locale', 'configForms', 'remote', 'remote.credentials',
-        'remote.session', 'connection', 'workspaces', 'uiWorkspace',
+        'remote.models', 'remote.session', 'connection', 'workspaces', 'uiWorkspace',
       ],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'git-workbench: dictionaries')
