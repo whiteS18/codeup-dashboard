@@ -4,6 +4,7 @@ import { resolveIntegrationRelation } from './integration-relation.js'
 import {
   buildIntegrationRecord,
   isAllowedSharedIntegrationReuse,
+  scopeOrderToRepository,
   validateIntegrationDispatch,
   verifyOrderReuseConsistency,
 } from './workflow-store.js'
@@ -161,7 +162,7 @@ export async function handleVerifyReviewReport({ payload, workflowStore, cloneSe
 export function createReuseVerifier({
   workflowStore, workflowId = '', taskId = '', serialNumber = '', mode = '', baseBranch = '', integration = null,
 }) {
-  return async ({ branch: reusedBranch, targetDir }) => {
+  return async ({ branch: reusedBranch, targetDir, repositoryDir = '', repositoryPath = '' }) => {
     const isParentRole = mode === 'integration' && integration?.role === 'parent' && !integration?.sliceId
     const isIntegrationMain = Boolean(
       mode === 'integration' && integration
@@ -184,7 +185,8 @@ export function createReuseVerifier({
       workspacePath: (isIntegrationMain && !isParentRole) ? '' : targetDir,
       integration,
     }
-    for (const existingOrder of matched) {
+    for (const matchedOrder of matched) {
+      const existingOrder = scopeOrderToRepository(matchedOrder, { repositoryDir, repositoryPath })
       if (isAllowedSharedIntegrationReuse(existingOrder, { ...checkInput, mode: checkInput.mode || existingOrder.mode })) {
         continue
       }
@@ -385,6 +387,7 @@ export async function recordTaskCloneOutcome({ workflowStore, workflowId, mode, 
       } : {}),
       repositories: cloneResult.results.map(item => ({
         name: item.name, path: item.path, targetDir: item.targetDir,
+        repositoryDir: item.repositoryDir || '',
         branch: item.branch || '', baseBranch: item.baseBranch || '',
         status: item.status, worktree: Boolean(item.worktree),
         expException: Boolean(item.expException), error: item.error || '',

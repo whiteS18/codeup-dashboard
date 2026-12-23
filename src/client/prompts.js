@@ -100,40 +100,54 @@
       const failures = (Array.isArray(source.failures) ? source.failures : [])
         .map(failure => failure?.id)
         .filter(id => typeof id === 'string' && id)
-      let defaultLabel = ''
+      // The picker has no "default model" option. Resolve an untouched picker
+      // to a real routable model so models with reasoning efforts expose the
+      // effort selector instead of falling into a dead default state.
+      let defaultSelection = null
       const fallback = source.default && typeof source.default === 'object' ? source.default : null
       if (fallback && typeof fallback.provider === 'string' && typeof fallback.model === 'string') {
-        const group = groups.find(item => item?.id === fallback.provider)
-        const models = group && Array.isArray(group.models) ? group.models : []
-        const model = models.find(item => item?.id === fallback.model)
-        defaultLabel = model?.name || fallback.model
+        const match = options.find(item => item.provider === fallback.provider && item.model === fallback.model)
+        if (match) defaultSelection = { provider: match.provider, model: match.model }
       }
-      return { options, failures, defaultLabel }
+      if (!defaultSelection && options.length > 0) {
+        defaultSelection = { provider: options[0].provider, model: options[0].model }
+      }
+      return { options, failures, defaultSelection }
+    }
+
+    function fallbackModelSelection(catalog) {
+      const fallback = catalog && catalog.defaultSelection
+      return fallback && typeof fallback.provider === 'string' && typeof fallback.model === 'string'
+        ? { provider: fallback.provider, model: fallback.model }
+        : null
     }
 
     /**
      * Validate a pending selection against the loaded catalog. A selection whose
-     * provider failed to load cannot be validated and is kept as-is; a selection
-     * whose provider loaded but no longer lists the model falls back to the
-     * session default instead of failing the whole send on the Host.
+     * provider failed to load cannot be validated and is kept as-is. An untouched
+     * picker, or one whose model is no longer listed, resolves to the catalog's
+     * concrete default model so the reasoning-effort picker stays available.
      */
     function resolveEffectiveModelSelection(catalog, selection) {
-      if (!selection || typeof selection !== 'object') return null
-      const provider = typeof selection.provider === 'string' ? selection.provider : ''
-      const model = typeof selection.model === 'string' ? selection.model : ''
-      if (!provider || !model) return null
+      const chosen = selection && typeof selection === 'object' ? selection : null
+      const provider = chosen && typeof chosen.provider === 'string' ? chosen.provider : ''
+      const model = chosen && typeof chosen.model === 'string' ? chosen.model : ''
+      if (!provider || !model) {
+        return catalog ? fallbackModelSelection(catalog) : null
+      }
       if (!catalog) {
-        return selection.reasoningEffort
-          ? { provider, model, reasoningEffort: selection.reasoningEffort }
+        return chosen.reasoningEffort
+          ? { provider, model, reasoningEffort: chosen.reasoningEffort }
           : { provider, model }
       }
       const match = catalog.options.find(option => option.provider === provider && option.model === model)
       if (!match) {
-        return catalog.failures.includes(provider) ? { provider, model } : null
+        if (catalog.failures.includes(provider)) return { provider, model }
+        return fallbackModelSelection(catalog)
       }
-      const effort = typeof selection.reasoningEffort === 'string' && selection.reasoningEffort
-        && match.efforts.some(item => item.id === selection.reasoningEffort)
-        ? selection.reasoningEffort
+      const effort = typeof chosen.reasoningEffort === 'string' && chosen.reasoningEffort
+        && match.efforts.some(item => item.id === chosen.reasoningEffort)
+        ? chosen.reasoningEffort
         : ''
       return effort ? { provider, model, reasoningEffort: effort } : { provider, model }
     }
@@ -198,16 +212,13 @@
         return h('p', { className: `${CN}__hint`, 'data-role': 'model-picker-unavailable' }, t('promptPreviewModelUnavailable'))
       }
       const loading = status === 'loading'
-      const catalog = catalogState?.catalog || { options: [], failures: [], defaultLabel: '' }
+      const catalog = catalogState?.catalog || { options: [], failures: [], defaultSelection: null }
       if (!loading && catalog.options.length === 0) return null
       const effective = loading ? selection : resolveEffectiveModelSelection(catalog, selection)
-      const currentValue = effective ? encodeModelOptionValue(effective.provider, effective.model) : '@default'
-      const defaultLabel = catalog.defaultLabel
-        ? `${t('promptPreviewModelDefault')}（${catalog.defaultLabel}）`
-        : t('promptPreviewModelDefault')
+      const currentValue = loading ? '@default' : (effective ? encodeModelOptionValue(effective.provider, effective.model) : '')
       const options = loading
         ? [{ value: '@default', label: t('promptPreviewModelLoading') }]
-        : [{ value: '@default', label: defaultLabel }, ...catalog.options.map(option => ({ value: option.value, label: option.label }))]
+        : catalog.options.map(option => ({ value: option.value, label: option.label }))
       const matched = !loading && effective
         ? catalog.options.find(option => option.provider === effective.provider && option.model === effective.model)
         : null

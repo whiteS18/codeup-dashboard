@@ -1,5 +1,6 @@
 import { createCloneService, normalizeBaseBranch } from './clone.js'
 import { CodeupError, createCodeupApi } from './codeup.js'
+import { createCodeupOAuth } from './codeup-oauth.js'
 import { GitHubError, createGitHubApi } from './github.js'
 import { createWorkflowStore } from './workflow-store.js'
 import { createWorkflowRpcHandlers, LOCAL_WORKFLOW_ENDPOINTS } from './workflow-rpc.js'
@@ -16,6 +17,9 @@ export const RPC_CHANNEL = '/dsh-dev-dashboard'
 
 const MAX_BODY_BYTES = 1024 * 1024
 const ENDPOINT_SEGMENT = /^[A-Za-z0-9_$.-]+$/
+const OAUTH_ENDPOINTS = new Set([
+  'codeupOAuthLogin', 'codeupOAuthStatus', 'codeupOAuthCancel', 'codeupOAuthLogout',
+])
 
 function unwrapVolatile(value, fallback) {
   if (value && typeof value === 'object' && typeof value.get === 'function') {
@@ -299,6 +303,26 @@ export function registerIssueRpc(
     workflowDir: workflowOptions?.workflowDir || '',
   })
   const promptTemplatesPath = workflowOptions?.promptTemplatesPath || ''
+  const codeupOAuth = workflowOptions?.codeupOAuth || createCodeupOAuth({
+    getCredentials: () => ctx.get('credentials'),
+  })
+  if (typeof ctx.effect === 'function' && !workflowOptions?.codeupOAuth) {
+    ctx.effect(() => () => codeupOAuth.dispose(), 'git-workbench: codeup oauth lifetime')
+  }
+
+  async function handleOAuthEndpoint(endpoint, payload) {
+    const accountId = requiredString(payload.accountId, 'accountId', 100)
+    const accounts = unwrapVolatile(config?.accounts, [])
+    const account = Array.isArray(accounts) ? accounts.find(item => item?.id === accountId) : null
+    if (endpoint === 'codeupOAuthLogin' && account && account.platform !== 'codeup') {
+      throw rpcError('oauth-unsupported-platform', '只有云效账户支持网页登录。')
+    }
+    if (endpoint === 'codeupOAuthLogin') return ok(await codeupOAuth.startLogin(accountId))
+    if (endpoint === 'codeupOAuthCancel') await codeupOAuth.cancel(accountId)
+    if (endpoint === 'codeupOAuthLogout') await codeupOAuth.logout(accountId)
+    return ok(await codeupOAuth.status(accountId))
+  }
+
   const handleLocalWorkflowEndpoint = createWorkflowRpcHandlers({
     workflowStore,
     cloneService,
@@ -307,24 +331,45 @@ export function registerIssueRpc(
     baseDir,
   })
 
-  const dispatch = async (endpoint, rawPayload, signal) => {
+  const dispatch = async (endpoint, rawPayload, signal, peer, retried = false) => {
     let token = ''
+    let tokenSource = ''
+    let account = null
     try {
       const payload = requireObject(rawPayload)
       if (LOCAL_WORKFLOW_ENDPOINTS.has(endpoint)) {
         return await handleLocalWorkflowEndpoint(endpoint, payload, signal)
       }
+      if (OAUTH_ENDPOINTS.has(endpoint)) {
+        return await handleOAuthEndpoint(endpoint, payload)
+      }
       const accountId = requiredString(payload.accountId, 'accountId', 100)
-      const { account, api } = resolveAccountAndApi(config, accountId, platformApis)
+      const resolved = resolveAccountAndApi(config, accountId, platformApis)
+      account = resolved.account
+      const api = resolved.api
       signal?.throwIfAborted()
       const credentials = ctx.get('credentials')
       if (credentials === undefined) {
         throw rpcError('credentials-unavailable', '本机凭据服务不可用，请检查 DSH 配置。')
       }
-      const credential = await credentials.resolve(tokenRef(account.id))
-      signal?.throwIfAborted()
-      token = typeof credential?.value === 'string' ? credential.value : ''
-      if (!token) throw rpcError('missing-token', '这个账户没有可用令牌，请编辑账户更新令牌。')
+      let oauthError = null
+      if (account.platform === 'codeup') {
+        try {
+          const oauthToken = await codeupOAuth.getAccessToken(account.id)
+          if (oauthToken) { token = oauthToken; tokenSource = 'oauth' }
+        } catch (error) {
+          oauthError = error
+        }
+        signal?.throwIfAborted()
+      }
+      if (!token) {
+        const credential = await credentials.resolve(tokenRef(account.id))
+        signal?.throwIfAborted()
+        const pat = typeof credential?.value === 'string' ? credential.value : ''
+        if (pat) { token = pat; tokenSource = 'pat' }
+        else if (oauthError) throw oauthError
+        else throw rpcError('missing-token', '这个账户没有可用令牌，请编辑账户更新令牌或通过云效账号登录。')
+      }
 
       if (endpoint === 'load') {
         return ok(await api.load({
@@ -357,6 +402,60 @@ export function registerIssueRpc(
           signal,
         }))
       }
+      if (endpoint === 'listBranches') {
+        if (typeof api.listBranches !== 'function') {
+          throw rpcError('bad-request', '当前平台暂不支持查询分支。')
+        }
+        return ok(await api.listBranches({
+          token,
+          organizationId: requiredString(payload.organizationId, 'organizationId'),
+          repositoryId: requiredString(payload.repositoryId, 'repositoryId', 300),
+          search: optionalString(payload.search, 'search', 200),
+          page: optionalInteger(payload.page, 'page', 1, 1, 10000),
+          pageSize: optionalInteger(payload.pageSize, 'pageSize', 100, 1, 200),
+          signal,
+        }))
+      }
+      if (endpoint === 'listLinkedBranches') {
+        if (typeof api.listLinkedBranches !== 'function') {
+          throw rpcError('bad-request', '当前平台暂不支持关联分支。')
+        }
+        return ok(await api.listLinkedBranches({
+          token,
+          organizationId: requiredString(payload.organizationId, 'organizationId'),
+          issueId: requiredString(payload.issueId, 'issueId'),
+          signal,
+        }))
+      }
+      if (endpoint === 'linkBranch') {
+        if (typeof api.linkBranch !== 'function') {
+          throw rpcError('bad-request', '当前平台暂不支持关联分支。')
+        }
+        const branchName = requiredString(payload.branchName, 'branchName', 400)
+        return ok(await api.linkBranch({
+          token,
+          organizationId: requiredString(payload.organizationId, 'organizationId'),
+          issueId: requiredString(payload.issueId, 'issueId'),
+          repositoryId: requiredString(payload.repositoryId, 'repositoryId', 300),
+          branchName,
+          title: optionalString(payload.title, 'title', 400) || branchName,
+          url: optionalString(payload.url, 'url', 1024),
+          signal,
+        }))
+      }
+      if (endpoint === 'unlinkBranch') {
+        if (typeof api.unlinkBranch !== 'function') {
+          throw rpcError('bad-request', '当前平台暂不支持关联分支。')
+        }
+        return ok(await api.unlinkBranch({
+          token,
+          organizationId: requiredString(payload.organizationId, 'organizationId'),
+          issueId: requiredString(payload.issueId, 'issueId'),
+          relationRecordId: requiredString(payload.relationRecordId, 'relationRecordId', 300),
+          signal,
+        }))
+      }
+
       if (endpoint === 'resolveIntegrationContext') {
         const organizationId = account.platform === 'codeup'
           ? requiredString(payload.organizationId, 'organizationId')
@@ -532,6 +631,13 @@ export function registerIssueRpc(
       }
       throw rpcError('bad-request', '不支持的工作台请求。')
     } catch (error) {
+      if (!retried && tokenSource === 'oauth' && error instanceof CodeupError
+        && error.details?.status === 401) {
+        try {
+          await codeupOAuth.getAccessToken(account.id, { forceRefresh: true, failedToken: token })
+        } catch {}
+        return await dispatch(endpoint, rawPayload, signal, peer, true)
+      }
       const result = failure(error)
       if (token && result.error.message.includes(token)) {
         result.error.message = result.error.message.replaceAll(token, '[redacted]')

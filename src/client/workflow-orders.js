@@ -143,7 +143,15 @@
 
     function integrationFormFromCoordination(form, coordination) {
       const clean = defaultIntegrationForm(form)
-      if (!coordination) return clean
+      if (!coordination) {
+        return defaultIntegrationForm({
+          ...clean,
+          mergedSlicesText: '',
+          frontierText: '',
+          circuitBreaker: null,
+          circuitBreakerText: '',
+        })
+      }
       const isParent = clean.role === 'parent'
       const slice = !isParent ? (coordination.slices || []).find(item => item.sliceId === clean.sliceId) : null
       const slug = clean.featureSlug || coordination.featureSlug || ''

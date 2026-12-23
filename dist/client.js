@@ -67,6 +67,61 @@ window.__ModuleLoader__.load({
       tokenSaveError: '访问令牌保存失败，请检查凭据存储是否可用。',
       accountSaveError: '账户信息保存失败，请重试。',
       selectionSaveError: '当前账户选择保存失败，请重试。',
+      codeupOAuthTitle: '云效网页登录',
+      codeupOAuthDescription: '在浏览器中打开云效授权页，确认后自动完成登录，无需手动填写访问令牌。',
+      codeupOAuthLogin: '使用云效账号登录',
+      codeupOAuthReauthorize: '重新授权云效账号',
+      codeupOAuthStarting: '正在准备云效授权…',
+      codeupOAuthPending: '请在浏览器中完成云效授权；若浏览器没有自动打开，请点击下面的授权链接。',
+      codeupOAuthOpenPage: '打开云效授权页',
+      codeupOAuthCancel: '取消授权',
+      codeupOAuthConnected: '已通过云效账号登录',
+      codeupOAuthLogout: '退出云效登录',
+      codeupOAuthLoggingOut: '正在退出云效登录…',
+      codeupOAuthNotConnected: '当前尚未通过网页登录云效账号。',
+      codeupOAuthFailed: '云效授权失败，请重试。',
+      codeupOAuthTimeout: '等待云效授权超时，请重新发起登录。',
+      codeupOAuthStatusError: '读取云效授权状态失败，请重试。',
+      codeupOAuthDefaultUser: '云效账号',
+      codeupOAuthManualDivider: '或手动填写个人访问令牌',
+      codeupOAuthLogoutError: '退出云效登录失败，请重试。',
+      branchLinkTitle: '关联分支',
+      branchLinkAction: '关联分支',
+      branchLinkHint: '把当前工作项关联到代码库分支；关联后克隆任务仓库时会带上该分支。',
+      branchLinkLoadError: '读取已关联分支失败。',
+      branchLinkReposError: '读取代码库失败。',
+      branchLinkBranchesError: '读取分支失败。',
+      branchLinkChooseRequired: '请先选择代码库和分支。',
+      branchLinkDuplicate: '该分支已经关联到当前工作项。',
+      branchLinkSuccess: '分支已关联到当前工作项。',
+      branchLinkFailure: '关联分支失败，请重试。',
+      branchLinkUnlinked: '已取消分支关联。',
+      branchLinkUnlinkFailure: '取消关联失败，请重试。',
+      branchLinkBranchDefault: '（默认分支）',
+      branchLinkModalTitle: '关联分支',
+      branchLinkLinkedTitle: '已关联分支',
+      branchLinkLinkedLoading: '正在读取已关联分支…',
+      branchLinkLinkedEmpty: '这个工作项还没有关联分支。',
+      branchLinkUnlinkBusy: '正在取消关联…',
+      branchLinkUnlink: '取消关联',
+      branchLinkAddTitle: '添加关联分支',
+      branchLinkRepoLabel: '代码库',
+      branchLinkRepoSearchPlaceholder: '输入代码库名称，回车搜索',
+      branchLinkSearch: '搜索',
+      branchLinkRepoLoading: '正在读取代码库…',
+      branchLinkRepoPlaceholder: '请选择代码库',
+      branchLinkFilterPlaceholder: '筛选…',
+      branchLinkFilterEmpty: '没有匹配项',
+      branchLinkRepoEmpty: '没有匹配的代码库。',
+      branchLinkRepoMore: '仅列出前 100 个代码库，可搜索缩小范围。',
+      branchLinkBranchLabel: '分支',
+      branchLinkBranchSearchPlaceholder: '输入分支名称，回车搜索',
+      branchLinkBranchPlaceholder: '请先选择代码库',
+      branchLinkBranchLoading: '正在读取分支…',
+      branchLinkBranchEmpty: '没有匹配的分支。',
+      branchLinkBranchMore: '仅列出前 100 个分支，可搜索缩小范围。',
+      branchLinkSubmitting: '正在关联分支…',
+      branchLinkSubmit: '关联到当前工作项',
       issues: 'Codeup 工作项',
       githubIssues: 'GitHub Issues',
       organization: '组织',
@@ -376,6 +431,61 @@ window.__ModuleLoader__.load({
       tokenSaveError: 'The access token could not be saved. Check that credential storage is available.',
       accountSaveError: 'The account details could not be saved. Try again.',
       selectionSaveError: 'The current account selection could not be saved. Try again.',
+      codeupOAuthTitle: 'Yunxiao web sign-in',
+      codeupOAuthDescription: 'Open the Yunxiao authorization page in your browser. After you approve, sign-in completes automatically and you do not need to paste an access token.',
+      codeupOAuthLogin: 'Sign in with Yunxiao',
+      codeupOAuthReauthorize: 'Reauthorize Yunxiao account',
+      codeupOAuthStarting: 'Preparing Yunxiao authorization…',
+      codeupOAuthPending: 'Complete the Yunxiao authorization in your browser. If it did not open automatically, use the authorization link below.',
+      codeupOAuthOpenPage: 'Open Yunxiao authorization page',
+      codeupOAuthCancel: 'Cancel authorization',
+      codeupOAuthConnected: 'Signed in with a Yunxiao account',
+      codeupOAuthLogout: 'Sign out of Yunxiao',
+      codeupOAuthLoggingOut: 'Signing out of Yunxiao…',
+      codeupOAuthNotConnected: 'This account is not signed in through the Yunxiao web flow yet.',
+      codeupOAuthFailed: 'Yunxiao authorization failed. Please try again.',
+      codeupOAuthTimeout: 'Timed out waiting for Yunxiao authorization. Please start again.',
+      codeupOAuthStatusError: 'Could not read the Yunxiao authorization status. Please try again.',
+      codeupOAuthDefaultUser: 'Yunxiao account',
+      codeupOAuthManualDivider: 'Or enter a personal access token manually',
+      codeupOAuthLogoutError: 'Could not sign out of Yunxiao. Please try again.',
+      branchLinkTitle: 'Linked branches',
+      branchLinkAction: 'Link branch',
+      branchLinkHint: 'Associate this work item with a repository branch. A linked branch is used when the task repository is cloned.',
+      branchLinkLoadError: 'Could not load linked branches.',
+      branchLinkReposError: 'Could not load repositories.',
+      branchLinkBranchesError: 'Could not load branches.',
+      branchLinkChooseRequired: 'Choose a repository and a branch first.',
+      branchLinkDuplicate: 'This branch is already linked to this work item.',
+      branchLinkSuccess: 'Branch linked to this work item.',
+      branchLinkFailure: 'Could not link the branch. Please try again.',
+      branchLinkUnlinked: 'Branch link removed.',
+      branchLinkUnlinkFailure: 'Could not remove the branch link. Please try again.',
+      branchLinkBranchDefault: ' (default branch)',
+      branchLinkModalTitle: 'Link branch',
+      branchLinkLinkedTitle: 'Linked branches',
+      branchLinkLinkedLoading: 'Loading linked branches…',
+      branchLinkLinkedEmpty: 'No branch is linked to this work item yet.',
+      branchLinkUnlinkBusy: 'Removing link…',
+      branchLinkUnlink: 'Unlink',
+      branchLinkAddTitle: 'Add a branch link',
+      branchLinkRepoLabel: 'Repository',
+      branchLinkRepoSearchPlaceholder: 'Type a repository name and press Enter',
+      branchLinkSearch: 'Search',
+      branchLinkRepoLoading: 'Loading repositories…',
+      branchLinkRepoPlaceholder: 'Choose a repository',
+      branchLinkFilterPlaceholder: 'Filter…',
+      branchLinkFilterEmpty: 'No matches',
+      branchLinkRepoEmpty: 'No matching repositories.',
+      branchLinkRepoMore: 'Only the first 100 repositories are listed. Search to narrow the list.',
+      branchLinkBranchLabel: 'Branch',
+      branchLinkBranchSearchPlaceholder: 'Type a branch name and press Enter',
+      branchLinkBranchPlaceholder: 'Choose a repository first',
+      branchLinkBranchLoading: 'Loading branches…',
+      branchLinkBranchEmpty: 'No matching branches.',
+      branchLinkBranchMore: 'Only the first 100 branches are listed. Search to narrow the list.',
+      branchLinkSubmitting: 'Linking branch…',
+      branchLinkSubmit: 'Link to this work item',
       issues: 'Codeup work items',
       githubIssues: 'GitHub issues',
       organization: 'Organization',
@@ -2676,7 +2786,15 @@ function resolveIntegrationRelation({
 
     function integrationFormFromCoordination(form, coordination) {
       const clean = defaultIntegrationForm(form)
-      if (!coordination) return clean
+      if (!coordination) {
+        return defaultIntegrationForm({
+          ...clean,
+          mergedSlicesText: '',
+          frontierText: '',
+          circuitBreaker: null,
+          circuitBreakerText: '',
+        })
+      }
       const isParent = clean.role === 'parent'
       const slice = !isParent ? (coordination.slices || []).find(item => item.sliceId === clean.sliceId) : null
       const slug = clean.featureSlug || coordination.featureSlug || ''
@@ -3311,40 +3429,54 @@ function resolveIntegrationRelation({
       const failures = (Array.isArray(source.failures) ? source.failures : [])
         .map(failure => failure?.id)
         .filter(id => typeof id === 'string' && id)
-      let defaultLabel = ''
+      // The picker has no "default model" option. Resolve an untouched picker
+      // to a real routable model so models with reasoning efforts expose the
+      // effort selector instead of falling into a dead default state.
+      let defaultSelection = null
       const fallback = source.default && typeof source.default === 'object' ? source.default : null
       if (fallback && typeof fallback.provider === 'string' && typeof fallback.model === 'string') {
-        const group = groups.find(item => item?.id === fallback.provider)
-        const models = group && Array.isArray(group.models) ? group.models : []
-        const model = models.find(item => item?.id === fallback.model)
-        defaultLabel = model?.name || fallback.model
+        const match = options.find(item => item.provider === fallback.provider && item.model === fallback.model)
+        if (match) defaultSelection = { provider: match.provider, model: match.model }
       }
-      return { options, failures, defaultLabel }
+      if (!defaultSelection && options.length > 0) {
+        defaultSelection = { provider: options[0].provider, model: options[0].model }
+      }
+      return { options, failures, defaultSelection }
+    }
+
+    function fallbackModelSelection(catalog) {
+      const fallback = catalog && catalog.defaultSelection
+      return fallback && typeof fallback.provider === 'string' && typeof fallback.model === 'string'
+        ? { provider: fallback.provider, model: fallback.model }
+        : null
     }
 
     /**
      * Validate a pending selection against the loaded catalog. A selection whose
-     * provider failed to load cannot be validated and is kept as-is; a selection
-     * whose provider loaded but no longer lists the model falls back to the
-     * session default instead of failing the whole send on the Host.
+     * provider failed to load cannot be validated and is kept as-is. An untouched
+     * picker, or one whose model is no longer listed, resolves to the catalog's
+     * concrete default model so the reasoning-effort picker stays available.
      */
     function resolveEffectiveModelSelection(catalog, selection) {
-      if (!selection || typeof selection !== 'object') return null
-      const provider = typeof selection.provider === 'string' ? selection.provider : ''
-      const model = typeof selection.model === 'string' ? selection.model : ''
-      if (!provider || !model) return null
+      const chosen = selection && typeof selection === 'object' ? selection : null
+      const provider = chosen && typeof chosen.provider === 'string' ? chosen.provider : ''
+      const model = chosen && typeof chosen.model === 'string' ? chosen.model : ''
+      if (!provider || !model) {
+        return catalog ? fallbackModelSelection(catalog) : null
+      }
       if (!catalog) {
-        return selection.reasoningEffort
-          ? { provider, model, reasoningEffort: selection.reasoningEffort }
+        return chosen.reasoningEffort
+          ? { provider, model, reasoningEffort: chosen.reasoningEffort }
           : { provider, model }
       }
       const match = catalog.options.find(option => option.provider === provider && option.model === model)
       if (!match) {
-        return catalog.failures.includes(provider) ? { provider, model } : null
+        if (catalog.failures.includes(provider)) return { provider, model }
+        return fallbackModelSelection(catalog)
       }
-      const effort = typeof selection.reasoningEffort === 'string' && selection.reasoningEffort
-        && match.efforts.some(item => item.id === selection.reasoningEffort)
-        ? selection.reasoningEffort
+      const effort = typeof chosen.reasoningEffort === 'string' && chosen.reasoningEffort
+        && match.efforts.some(item => item.id === chosen.reasoningEffort)
+        ? chosen.reasoningEffort
         : ''
       return effort ? { provider, model, reasoningEffort: effort } : { provider, model }
     }
@@ -3409,16 +3541,13 @@ function resolveIntegrationRelation({
         return h('p', { className: `${CN}__hint`, 'data-role': 'model-picker-unavailable' }, t('promptPreviewModelUnavailable'))
       }
       const loading = status === 'loading'
-      const catalog = catalogState?.catalog || { options: [], failures: [], defaultLabel: '' }
+      const catalog = catalogState?.catalog || { options: [], failures: [], defaultSelection: null }
       if (!loading && catalog.options.length === 0) return null
       const effective = loading ? selection : resolveEffectiveModelSelection(catalog, selection)
-      const currentValue = effective ? encodeModelOptionValue(effective.provider, effective.model) : '@default'
-      const defaultLabel = catalog.defaultLabel
-        ? `${t('promptPreviewModelDefault')}（${catalog.defaultLabel}）`
-        : t('promptPreviewModelDefault')
+      const currentValue = loading ? '@default' : (effective ? encodeModelOptionValue(effective.provider, effective.model) : '')
       const options = loading
         ? [{ value: '@default', label: t('promptPreviewModelLoading') }]
-        : [{ value: '@default', label: defaultLabel }, ...catalog.options.map(option => ({ value: option.value, label: option.label }))]
+        : catalog.options.map(option => ({ value: option.value, label: option.label }))
       const matched = !loading && effective
         ? catalog.options.find(option => option.provider === effective.provider && option.model === effective.model)
         : null
@@ -4199,6 +4328,11 @@ function resolveIntegrationRelation({
             h(DetailRow, { label: t('createdAt'), value: formatDate(detail.gmtCreate) }),
             h(DetailRow, { label: t('updatedAt'), value: formatDate(detail.gmtModified) }),
           ),
+          platform === 'codeup' && h(BranchLinkSection, {
+            key: `${issueId}:branches`,
+            t, rpc, accountId, organizationId, issueId,
+            issueLabel: detail.serialNumber || issue.serialNumber || issueId,
+          }),
           h('section', { className: `${CN}__descriptionSection`, 'aria-label': t('description') },
             h('h4', null, t('description')),
             h(MarkdownDescription, { t, detail }),
@@ -5639,11 +5773,13 @@ function resolveIntegrationRelation({
                 nextInt = integrationFormFromRelation(nextInt, remoteCtx.relation, loadedCoordination, false)
               }
             }
-            if (!loadedCoordination && nextInt.featureSlug) {
-              const server = await callRpc(rpc, 'getIntegrationCoordination', {
-                featureSlug: nextInt.featureSlug,
-              })
-              nextInt = integrationFormFromCoordination(nextInt, server?.coordination)
+            if (!loadedCoordination) {
+              const server = nextInt.featureSlug
+                ? await callRpc(rpc, 'getIntegrationCoordination', {
+                    featureSlug: nextInt.featureSlug,
+                  })
+                : null
+              nextInt = integrationFormFromCoordination(nextInt, server?.coordination || null)
             }
             const nextBase = nextInt.role === 'parent'
               ? (snapshot.baseBranch === nextInt.integrationBranch ? '' : snapshot.baseBranch)
@@ -5972,6 +6108,327 @@ function resolveIntegrationRelation({
           onClose: closeReviewHandoff,
           onUpdate: updateReviewState,
         }),
+      )
+    }
+    // Bundle fragment of src/client.js — branch linking UI for Codeup work items.
+// Lives inside the module factory scope: no imports/exports, no top-level side effects.
+
+    function branchLinkErrorText(error, fallback) {
+      return error && typeof error.message === 'string' && error.message ? error.message : fallback
+    }
+
+    function BranchLinkSection({ t, rpc, accountId, organizationId, issueId, issueLabel }) {
+      const [open, setOpen] = React.useState(false)
+      return h('section', { className: `${CN}__branchLinkSection`, 'data-role': 'branch-link-section' },
+        h('div', { className: `${CN}__branchLinkHead` },
+          h('h4', { className: `${CN}__branchLinkHeading` }, t('branchLinkTitle')),
+          h('button', {
+            type: 'button',
+            className: `${CN}__button ${CN}__buttonSm`,
+            'data-action': 'open-branch-link',
+            onClick: () => setOpen(true),
+          }, t('branchLinkAction')),
+        ),
+        h('p', { className: `${CN}__hint` }, t('branchLinkHint')),
+        open && h(BranchLinkModal, {
+          t, rpc, accountId, organizationId, issueId, issueLabel,
+          onClose: () => setOpen(false),
+        }),
+      )
+    }
+
+    function BranchLinkModal({ t, rpc, accountId, organizationId, issueId, issueLabel, onClose }) {
+      const [linked, setLinked] = React.useState({ status: 'loading', items: [], error: '' })
+      const [repoState, setRepoState] = React.useState({ status: 'loading', items: [], hasMore: false, error: '' })
+      const [branchState, setBranchState] = React.useState({ status: 'idle', items: [], hasMore: false, error: '' })
+      const [repoSearch, setRepoSearch] = React.useState('')
+      const [branchSearch, setBranchSearch] = React.useState('')
+      const [repoId, setRepoId] = React.useState('')
+      const [branchName, setBranchName] = React.useState('')
+      const [busy, setBusy] = React.useState('')
+      const [error, setError] = React.useState('')
+      const [notice, setNotice] = React.useState('')
+      const mountedRef = React.useRef(true)
+
+      const loadLinked = async () => {
+        setLinked({ status: 'loading', items: [], error: '' })
+        try {
+          const result = await callRpc(rpc, 'listLinkedBranches', { accountId, organizationId, issueId })
+          if (!mountedRef.current) return
+          setLinked({ status: 'ready', items: Array.isArray(result?.items) ? result.items : [], error: '' })
+        } catch (loadError) {
+          if (!mountedRef.current) return
+          setLinked({ status: 'error', items: [], error: `${t('branchLinkLoadError')} ${branchLinkErrorText(loadError, '')}`.trim() })
+        }
+      }
+
+      const loadRepos = async (search = '') => {
+        setRepoState({ status: 'loading', items: [], hasMore: false, error: '' })
+        try {
+          const result = await callRpc(rpc, 'listRepos', {
+            accountId, organizationId, search: String(search || '').trim(), page: 1, pageSize: 100,
+          })
+          if (!mountedRef.current) return
+          setRepoState({
+            status: 'ready',
+            items: Array.isArray(result?.items) ? result.items : [],
+            hasMore: Boolean(result?.hasMore),
+            error: '',
+          })
+        } catch (loadError) {
+          if (!mountedRef.current) return
+          setRepoState({
+            status: 'error', items: [], hasMore: false,
+            error: `${t('branchLinkReposError')} ${branchLinkErrorText(loadError, '')}`.trim(),
+          })
+        }
+      }
+
+      const loadBranches = async (repositoryId, search = '') => {
+        if (!repositoryId) {
+          setBranchState({ status: 'idle', items: [], hasMore: false, error: '' })
+          return
+        }
+        setBranchState({ status: 'loading', items: [], hasMore: false, error: '' })
+        try {
+          const result = await callRpc(rpc, 'listBranches', {
+            accountId, organizationId, repositoryId,
+            search: String(search || '').trim(), page: 1, pageSize: 100,
+          })
+          if (!mountedRef.current) return
+          setBranchState({
+            status: 'ready',
+            items: Array.isArray(result?.items) ? result.items : [],
+            hasMore: Boolean(result?.hasMore),
+            error: '',
+          })
+        } catch (loadError) {
+          if (!mountedRef.current) return
+          setBranchState({
+            status: 'error', items: [], hasMore: false,
+            error: `${t('branchLinkBranchesError')} ${branchLinkErrorText(loadError, '')}`.trim(),
+          })
+        }
+      }
+
+      React.useEffect(() => {
+        mountedRef.current = true
+        void loadLinked()
+        void loadRepos('')
+        return () => { mountedRef.current = false }
+      }, [rpc, accountId, organizationId, issueId])
+
+      const searchRepos = () => {
+        setRepoId('')
+        setBranchName('')
+        setBranchSearch('')
+        setError('')
+        setNotice('')
+        setBranchState({ status: 'idle', items: [], hasMore: false, error: '' })
+        void loadRepos(repoSearch)
+      }
+
+      const selectRepo = (nextRepoId) => {
+        setRepoId(nextRepoId)
+        setBranchName('')
+        setBranchSearch('')
+        setError('')
+        setNotice('')
+        void loadBranches(nextRepoId, '')
+      }
+
+      const searchBranches = () => {
+        if (!repoId) return
+        setBranchName('')
+        setError('')
+        setNotice('')
+        void loadBranches(repoId, branchSearch)
+      }
+
+      const selectedBranch = branchState.items.find(branch => branch.name === branchName) || null
+      const repoNameById = (id) => {
+        const found = repoState.items.find(item => item.id === id)
+        return found ? (found.fullName || found.name || id) : (id || '—')
+      }
+
+      const linkSelectedBranch = async () => {
+        if (busy) return
+        if (!repoId || !selectedBranch) {
+          setError(t('branchLinkChooseRequired'))
+          return
+        }
+        if (linked.items.some(item => String(item.repositoryId || '') === String(repoId)
+          && item.branchName === selectedBranch.name)) {
+          setError(t('branchLinkDuplicate'))
+          return
+        }
+        setBusy('link')
+        setError('')
+        setNotice('')
+        try {
+          await callRpc(rpc, 'linkBranch', {
+            accountId, organizationId, issueId,
+            repositoryId: repoId,
+            branchName: selectedBranch.name,
+            title: selectedBranch.name,
+            url: selectedBranch.webUrl || '',
+          })
+          if (!mountedRef.current) return
+          setBranchName('')
+          setNotice(t('branchLinkSuccess'))
+          await loadLinked()
+        } catch (linkError) {
+          if (mountedRef.current) setError(branchLinkErrorText(linkError, t('branchLinkFailure')))
+        } finally {
+          if (mountedRef.current) setBusy('')
+        }
+      }
+
+      const unlinkBranch = async (item) => {
+        if (busy) return
+        setBusy(item.relationRecordId)
+        setError('')
+        setNotice('')
+        try {
+          await callRpc(rpc, 'unlinkBranch', {
+            accountId, organizationId, issueId, relationRecordId: item.relationRecordId,
+          })
+          if (!mountedRef.current) return
+          setNotice(t('branchLinkUnlinked'))
+          await loadLinked()
+        } catch (unlinkError) {
+          if (mountedRef.current) setError(branchLinkErrorText(unlinkError, t('branchLinkUnlinkFailure')))
+        } finally {
+          if (mountedRef.current) setBusy('')
+        }
+      }
+
+      const repoOptions = repoState.items.map(item => ({
+        value: item.id,
+        label: item.fullName || item.name || item.id,
+      }))
+      const branchOptions = branchState.items.map(item => ({
+        value: item.name,
+        label: item.defaultBranch ? `${item.name}${t('branchLinkBranchDefault')}` : item.name,
+      }))
+      const footer = [h('button', {
+        key: 'close', type: 'button', className: `${CN}__button`, onClick: onClose,
+      }, t('close'))]
+      const linkedItems = Array.isArray(linked.items) ? linked.items : []
+      return h(DialogModal, {
+        open: true,
+        className: `${CN}__branchLinkModal`,
+        title: `${t('branchLinkModalTitle')}${issueLabel ? ` · ${issueLabel}` : ''}`,
+        closeLabel: t('close'),
+        onClose,
+        footer,
+      },
+        h('div', { className: `${CN}__branchLinkBody` },
+          h('section', { className: `${CN}__branchLinkPanel` },
+            h('h4', { className: `${CN}__branchLinkSubheading` }, t('branchLinkLinkedTitle')),
+            linked.status === 'loading' && h('p', { className: `${CN}__status`, role: 'status' }, t('branchLinkLinkedLoading')),
+            linked.error && h('p', { className: `${CN}__error`, role: 'alert' }, linked.error),
+            linked.status === 'ready' && linkedItems.length === 0
+              && h('p', { className: `${CN}__hint` }, t('branchLinkLinkedEmpty')),
+            linkedItems.length > 0 && h('ul', { className: `${CN}__branchLinkList` }, linkedItems.map(item =>
+              h('li', { key: item.relationRecordId, className: `${CN}__branchLinkItem` },
+                h('div', { className: `${CN}__branchLinkItemInfo` },
+                  h('span', { className: `${CN}__branchLinkName` }, item.branchName),
+                  h('span', { className: `${CN}__hint` }, repoNameById(item.repositoryId)),
+                ),
+                h('button', {
+                  type: 'button',
+                  className: `${CN}__button ${CN}__buttonSm`,
+                  'data-action': 'unlink-branch',
+                  disabled: Boolean(busy),
+                  onClick: () => unlinkBranch(item),
+                }, busy === item.relationRecordId ? t('branchLinkUnlinkBusy') : t('branchLinkUnlink')),
+              ),
+            )),
+          ),
+          h('section', { className: `${CN}__branchLinkPanel` },
+            h('h4', { className: `${CN}__branchLinkSubheading` }, t('branchLinkAddTitle')),
+            h('label', { className: `${CN}__branchLinkLabel` }, t('branchLinkRepoLabel')),
+            h('div', { className: `${CN}__branchLinkSearchRow` },
+              h('input', {
+                type: 'search',
+                className: `${CN}__branchLinkSearch`,
+                value: repoSearch,
+                placeholder: t('branchLinkRepoSearchPlaceholder'),
+                'aria-label': t('branchLinkRepoSearchPlaceholder'),
+                disabled: busy === 'link',
+                onChange: event => setRepoSearch(event.target.value),
+                onKeyDown: event => { if (event.key === 'Enter') { event.preventDefault(); searchRepos() } },
+              }),
+              h('button', {
+                type: 'button', className: `${CN}__button ${CN}__buttonSm`,
+                disabled: busy === 'link' || repoState.status === 'loading',
+                onClick: searchRepos,
+              }, t('branchLinkSearch')),
+            ),
+            h(FilterableSelect, {
+              value: repoId,
+              options: repoOptions,
+              onChange: selectRepo,
+              disabled: busy === 'link' || repoState.status !== 'ready' || repoOptions.length === 0,
+              ariaLabel: t('branchLinkRepoLabel'),
+              placeholder: repoState.status === 'loading' ? t('branchLinkRepoLoading') : t('branchLinkRepoPlaceholder'),
+              className: `${CN}__branchLinkSelect`,
+              searchPlaceholder: t('branchLinkFilterPlaceholder'),
+              emptyText: t('branchLinkFilterEmpty'),
+            }),
+            repoState.error && h('p', { className: `${CN}__error`, role: 'alert' }, repoState.error),
+            repoState.status === 'ready' && repoOptions.length === 0
+              && h('p', { className: `${CN}__hint` }, t('branchLinkRepoEmpty')),
+            repoState.hasMore && h('p', { className: `${CN}__hint` }, t('branchLinkRepoMore')),
+            h('label', { className: `${CN}__branchLinkLabel` }, t('branchLinkBranchLabel')),
+            h('div', { className: `${CN}__branchLinkSearchRow` },
+              h('input', {
+                type: 'search',
+                className: `${CN}__branchLinkSearch`,
+                value: branchSearch,
+                placeholder: t('branchLinkBranchSearchPlaceholder'),
+                'aria-label': t('branchLinkBranchSearchPlaceholder'),
+                disabled: busy === 'link' || !repoId,
+                onChange: event => setBranchSearch(event.target.value),
+                onKeyDown: event => { if (event.key === 'Enter') { event.preventDefault(); searchBranches() } },
+              }),
+              h('button', {
+                type: 'button', className: `${CN}__button ${CN}__buttonSm`,
+                disabled: busy === 'link' || !repoId || branchState.status === 'loading',
+                onClick: searchBranches,
+              }, t('branchLinkSearch')),
+            ),
+            h(FilterableSelect, {
+              value: branchName,
+              options: branchOptions,
+              onChange: (nextBranch) => { setBranchName(nextBranch); setError(''); setNotice('') },
+              disabled: busy === 'link' || !repoId || branchState.status !== 'ready' || branchOptions.length === 0,
+              ariaLabel: t('branchLinkBranchLabel'),
+              placeholder: !repoId
+                ? t('branchLinkBranchPlaceholder')
+                : (branchState.status === 'loading' ? t('branchLinkBranchLoading') : t('branchLinkBranchPlaceholder')),
+              className: `${CN}__branchLinkSelect`,
+              searchPlaceholder: t('branchLinkFilterPlaceholder'),
+              emptyText: t('branchLinkFilterEmpty'),
+            }),
+            branchState.error && h('p', { className: `${CN}__error`, role: 'alert' }, branchState.error),
+            branchState.status === 'ready' && branchOptions.length === 0
+              && h('p', { className: `${CN}__hint` }, t('branchLinkBranchEmpty')),
+            branchState.hasMore && h('p', { className: `${CN}__hint` }, t('branchLinkBranchMore')),
+            notice && h('p', { className: `${CN}__cloneSummary`, role: 'status', 'data-role': 'branch-link-notice' }, notice),
+            error && h('p', { className: `${CN}__error`, role: 'alert' }, error),
+            h('div', { className: `${CN}__branchLinkActions` },
+              h('button', {
+                type: 'button',
+                className: `${CN}__button ${CN}__buttonPrimary`,
+                'data-action': 'link-branch',
+                disabled: Boolean(busy) || linked.status === 'loading' || !repoId || !selectedBranch,
+                onClick: linkSelectedBranch,
+              }, busy === 'link' ? t('branchLinkSubmitting') : t('branchLinkSubmit')),
+            ),
+          ),
+        ),
       )
     }
     // Bundle fragment of src/client.js — concatenated into dist/client.js by
@@ -8177,11 +8634,248 @@ function resolveIntegrationRelation({
     }
     // Bundle fragment of src/client.js — concatenated into dist/client.js by
 // build.mjs at an /* include: */ marker. Lives inside the module factory scope:
-// no imports/exports here; shared helpers come from sibling fragments.
+    // no imports/exports here; shared helpers come from sibling fragments.
+
+    function codeupOAuthErrorMessage(error, fallback) {
+      return error && typeof error.message === 'string' && error.message ? error.message : fallback
+    }
+
+    function CodeupOAuthPanel({ t, rpc, form, account, onCompleted }) {
+      const existingId = account && account.id ? account.id : ''
+      const [phase, setPhase] = React.useState('idle')
+      const [authorizeUrl, setAuthorizeUrl] = React.useState('')
+      const [error, setError] = React.useState('')
+      const [connected, setConnected] = React.useState(false)
+      const [profile, setProfile] = React.useState(null)
+      const [busy, setBusy] = React.useState(false)
+      const runRef = React.useRef(0)
+      const popupRef = React.useRef(null)
+      const aliveRef = React.useRef(true)
+      const newAccountIdRef = React.useRef('')
+
+      React.useEffect(() => {
+        aliveRef.current = true
+        return () => {
+          aliveRef.current = false
+          runRef.current += 1
+          const popup = popupRef.current
+          popupRef.current = null
+          if (popup && !popup.closed) popup.close()
+        }
+      }, [])
+
+      React.useEffect(() => {
+        if (!existingId) return undefined
+        let cancelled = false
+        void callRpc(rpc, 'codeupOAuthStatus', { accountId: existingId }).then((status) => {
+          if (cancelled || !aliveRef.current) return
+          setConnected(Boolean(status?.connected))
+          setProfile(status?.profile || null)
+        }).catch(() => {})
+        return () => { cancelled = true }
+      }, [existingId, rpc])
+
+      const closePopup = () => {
+        const popup = popupRef.current
+        popupRef.current = null
+        if (popup && !popup.closed) popup.close()
+      }
+
+      const finishAuthorized = async (accountId, runId, status) => {
+        if (runRef.current !== runId || !aliveRef.current) return
+        const nextProfile = status.profile || null
+        setProfile(nextProfile)
+        setConnected(true)
+        setAuthorizeUrl('')
+        if (!existingId) {
+          const rawName = String(nextProfile?.username || nextProfile?.name || '').trim()
+          const username = (rawName || t('codeupOAuthDefaultUser')).slice(0, 100)
+          const latest = form.getSnapshot()
+          const current = latest.value?.accounts ?? []
+          const duplicate = current.some(item => item.id !== accountId
+            && item.platform === 'codeup'
+            && String(item.username || '').toLowerCase() === username.toLowerCase())
+          if (duplicate) {
+            try { await callRpc(rpc, 'codeupOAuthLogout', { accountId }) } catch {}
+            if (runRef.current === runId) {
+              setConnected(false)
+              setBusy(false)
+              setPhase('error')
+              setError(t('duplicate'))
+            }
+            return
+          }
+          let accepted = false
+          try {
+            accepted = await form.mutate([
+              { op: 'set', path: ['accounts'], value: [...current, { id: accountId, platform: 'codeup', username }] },
+              { op: 'set', path: ['selectedAccountId'], value: accountId },
+            ], latest.revision)
+          } catch (_error) { accepted = false }
+          if (!accepted) {
+            setBusy(false)
+            setPhase('error')
+            setError(t('accountSaveError'))
+            return
+          }
+        }
+        setBusy(false)
+        setPhase('connected')
+        if (typeof onCompleted === 'function') onCompleted()
+      }
+
+      const pollOAuth = async (accountId, started, runId) => {
+        const deadline = Number(started?.expiresAt) || (Date.now() + 310000)
+        let failures = 0
+        while (Date.now() < deadline) {
+          await new Promise(resolve => setTimeout(resolve, 800))
+          if (runRef.current !== runId || !aliveRef.current) return
+          let status
+          try {
+            status = await callRpc(rpc, 'codeupOAuthStatus', { accountId })
+            failures = 0
+          } catch (_error) {
+            failures += 1
+            if (failures >= 3) {
+              setBusy(false)
+              setPhase('error')
+              setError(t('codeupOAuthStatusError'))
+              return
+            }
+            continue
+          }
+          const attempt = status?.attempt
+          if (!attempt || attempt.id !== started.attemptId) continue
+          if (attempt.state === 'failed') {
+            setBusy(false)
+            setPhase('error')
+            setError(attempt.error || t('codeupOAuthFailed'))
+            return
+          }
+          if (attempt.state === 'cancelled') {
+            setBusy(false)
+            setPhase('idle')
+            setAuthorizeUrl('')
+            return
+          }
+          if (attempt.state === 'authorized') {
+            await finishAuthorized(accountId, runId, status)
+            return
+          }
+        }
+        if (runRef.current === runId) {
+          setBusy(false)
+          setPhase('error')
+          setError(t('codeupOAuthTimeout'))
+        }
+      }
+
+      const startOAuth = () => {
+        if (busy || phase === 'pending' || phase === 'starting') return
+        if (!newAccountIdRef.current && !existingId) newAccountIdRef.current = globalThis.crypto.randomUUID()
+        const accountId = existingId || newAccountIdRef.current
+        const runId = runRef.current + 1
+        runRef.current = runId
+        let popup = null
+        try {
+          if (typeof window !== 'undefined' && typeof window.open === 'function') {
+            popup = window.open('about:blank', '_blank')
+          }
+        } catch (_error) { popup = null }
+        popupRef.current = popup
+        if (popup) { try { popup.opener = null } catch (_error) {} }
+        setPhase('starting')
+        setError('')
+        setAuthorizeUrl('')
+        setBusy(true)
+        void (async () => {
+          try {
+            const started = await callRpc(rpc, 'codeupOAuthLogin', { accountId })
+            if (runRef.current !== runId || !aliveRef.current) return
+            setBusy(false)
+            setPhase('pending')
+            setAuthorizeUrl(started.authorizeUrl || '')
+            if (popup && !popup.closed) {
+              try { popup.location.replace(started.authorizeUrl) } catch (_error) { closePopup() }
+            }
+            await pollOAuth(accountId, started, runId)
+          } catch (_error) {
+            closePopup()
+            if (runRef.current !== runId || !aliveRef.current) return
+            setBusy(false)
+            setPhase('error')
+            setError(codeupOAuthErrorMessage(_error, t('codeupOAuthFailed')))
+          }
+        })()
+      }
+
+      const cancelOAuth = () => {
+        const accountId = existingId || newAccountIdRef.current
+        runRef.current += 1
+        closePopup()
+        setBusy(false)
+        setPhase('idle')
+        setAuthorizeUrl('')
+        setError('')
+        if (accountId) void callRpc(rpc, 'codeupOAuthCancel', { accountId }).catch(() => {})
+      }
+
+      const logoutOAuth = () => {
+        if (!existingId || busy) return
+        setBusy(true)
+        setError('')
+        void (async () => {
+          try {
+            await callRpc(rpc, 'codeupOAuthLogout', { accountId: existingId })
+            if (!aliveRef.current) return
+            setConnected(false)
+            setProfile(null)
+          } catch (_error) {
+            if (aliveRef.current) setError(codeupOAuthErrorMessage(_error, t('codeupOAuthLogoutError')))
+          } finally {
+            if (aliveRef.current) setBusy(false)
+          }
+        })()
+      }
+
+      const pending = phase === 'pending' || phase === 'starting'
+      return h('div', { className: `${CN}__oauthPanel` },
+        h('p', { className: `${CN}__oauthTitle` }, t('codeupOAuthTitle')),
+        h('p', { className: `${CN}__hint` }, t('codeupOAuthDescription')),
+        connected && h('p', { className: `${CN}__oauthConnected`, role: 'status' },
+          t('codeupOAuthConnected') + (profile?.username ? ` · ${profile.username}` : '')),
+        existingId && !connected && phase !== 'pending' && h('p', { className: `${CN}__hint` }, t('codeupOAuthNotConnected')),
+        phase === 'starting' && h('p', { className: `${CN}__hint` }, t('codeupOAuthStarting')),
+        phase === 'pending' && h('div', { className: `${CN}__oauthPending` },
+          h('p', { className: `${CN}__hint` }, t('codeupOAuthPending')),
+          authorizeUrl && h('a', {
+            href: authorizeUrl, target: '_blank', rel: 'noopener noreferrer',
+            className: `${CN}__oauthLink`, 'data-action': 'codeup-oauth-open',
+          }, t('codeupOAuthOpenPage'))),
+        error && h('p', { className: `${CN}__error`, role: 'alert' }, error),
+        h('div', { className: `${CN}__oauthActions` },
+          !pending && h('button', {
+            type: 'button',
+            className: `${CN}__button${connected ? '' : ` ${CN}__buttonPrimary`}`,
+            'data-action': 'codeup-oauth-login',
+            disabled: busy,
+            onClick: startOAuth,
+          }, busy ? t('codeupOAuthStarting') : (existingId ? t('codeupOAuthReauthorize') : t('codeupOAuthLogin'))),
+          phase === 'pending' && h('button', {
+            type: 'button', className: `${CN}__button`, 'data-action': 'codeup-oauth-cancel',
+            onClick: cancelOAuth,
+          }, t('codeupOAuthCancel')),
+          existingId && connected && !pending && h('button', {
+            type: 'button', className: `${CN}__button`, 'data-action': 'codeup-oauth-logout',
+            disabled: busy, onClick: logoutOAuth,
+          }, busy ? t('codeupOAuthLoggingOut') : t('codeupOAuthLogout'))),
+      )
+    }
 
     function AccountFormFields({
       t, formId, busy, error, mode, platform, setPlatform,
       username, setUsername, token, setToken, onSubmit,
+      rpc, form, account, onOAuthCompleted,
     }) {
       const editing = mode === 'edit'
       const platformOptions = PLATFORMS.map(item => ({ value: item.id, label: item.name }))
@@ -8204,6 +8898,10 @@ function resolveIntegrationRelation({
             ariaLabel: t('platform'),
             onChange: setPlatform,
           }),
+        ),
+        platform === 'codeup' && h('div', { className: `${CN}__oauthSection` },
+          h(CodeupOAuthPanel, { t, rpc, form, account: account || null, onCompleted: onOAuthCompleted }),
+          h('p', { className: `${CN}__oauthDivider` }, t('codeupOAuthManualDivider')),
         ),
         h('div', { className: `${CN}__field` },
           h('label', { htmlFor: `${formId}-username` }, t('username')),
@@ -8613,6 +9311,9 @@ function resolveIntegrationRelation({
                   return
                 }
               }
+              if (target.platform === 'codeup' && platform !== 'codeup') {
+                try { await callRpc(rpc, 'codeupOAuthLogout', { accountId: target.id }) } catch (_error) { /* Best effort. */ }
+              }
               resetFields()
               setModal({ kind: 'list', accountId: '', returnToList: false })
             } catch (_error) {
@@ -8687,6 +9388,9 @@ function resolveIntegrationRelation({
               return
             }
             try { await credentials.unset(tokenRef(target.id)) } catch (_error) { /* Best effort. */ }
+            if (target.platform === 'codeup') {
+              try { await callRpc(rpc, 'codeupOAuthLogout', { accountId: target.id }) } catch (_error) { /* Best effort. */ }
+            }
             setDeletingId('')
           } catch (_error) {
             setError('deleteError')
@@ -8694,6 +9398,16 @@ function resolveIntegrationRelation({
             setBusy(false)
           }
         })()
+      }
+
+      const completeOAuthAccount = () => {
+        resetFields()
+        setError('')
+        setDeletingId('')
+        const returnToList = modal.kind === 'edit' || modal.returnToList
+        setModal(returnToList
+          ? { kind: 'list', accountId: '', returnToList: false }
+          : { kind: 'closed', accountId: '', returnToList: false })
       }
 
       const selectAccount = (accountId) => {
@@ -8849,6 +9563,10 @@ function resolveIntegrationRelation({
               token,
               setToken,
               onSubmit: submitAccountForm,
+              rpc,
+              form,
+              account: editingAccount,
+              onOAuthCompleted: completeOAuthAccount,
             })),
         isPromptModalOpen && h(PromptSettingsModal, {
           t,
@@ -9041,6 +9759,30 @@ function resolveIntegrationRelation({
 .${CN}__confirmText strong{color:var(--dsw-alias-label-primary);font-size:13px;line-height:20px;font-weight:500;overflow-wrap:anywhere}
 .${CN}__confirmText p{margin:2px 0 0;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}
 .${CN}__formActions{display:flex;justify-content:flex-end;gap:8px}
+.${CN}__oauthSection{display:flex;flex-direction:column;gap:10px;padding:12px;border:0.5px solid var(--dsw-alias-border-l3);border-radius:10px;background:var(--dsw-alias-bg-layer-1)}
+.${CN}__oauthTitle{margin:0;font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary)}
+.${CN}__oauthConnected{margin:0;color:var(--dsw-alias-state-business-primary);font-size:12px;font-weight:500;line-height:18px}
+.${CN}__oauthPending{display:flex;flex-direction:column;gap:4px}
+.${CN}__oauthLink{color:var(--dsw-alias-state-business-primary);font-size:12px;word-break:break-all}
+.${CN}__oauthActions{display:flex;flex-wrap:wrap;gap:8px}
+.${CN}__oauthDivider{display:flex;align-items:center;gap:8px;margin:0;color:var(--dsw-alias-label-caption);font-size:12px}
+.${CN}__oauthDivider::before,.${CN}__oauthDivider::after{content:"";height:0.5px;flex:1;background:var(--dsw-alias-border-l3)}
+.${CN}__branchLinkSection{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:0.5px solid var(--dsw-alias-border-l3);border-radius:10px;background:var(--dsw-alias-bg-layer-1)}
+.${CN}__branchLinkHead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.${CN}__branchLinkHeading{margin:0;font-size:13px;font-weight:600}
+.${CN}__branchLinkBody{display:flex;flex-direction:column;gap:12px}
+.${CN}__branchLinkPanel{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:0.5px solid var(--dsw-alias-border-l3);border-radius:10px;background:var(--dsw-alias-bg-layer-1)}
+.${CN}__branchLinkSubheading{margin:0;font-size:13px;font-weight:600}
+.${CN}__branchLinkList{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.${CN}__branchLinkItem{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border:0.5px solid var(--dsw-alias-border-l3);border-radius:8px}
+.${CN}__branchLinkItemInfo{display:flex;flex-direction:column;gap:2px;min-width:0}
+.${CN}__branchLinkName{font-size:12px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dsw-alias-label-primary);word-break:break-all}
+.${CN}__branchLinkLabel{font-size:12px;font-weight:500;color:var(--dsw-alias-label-primary)}
+.${CN}__branchLinkSearchRow{display:flex;align-items:center;gap:6px}
+.${CN}__branchLinkSearch{box-sizing:border-box;flex:1;min-width:0;height:32px;padding:0 9px;border:0.5px solid var(--dsw-alias-border-l3);border-radius:8px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px}
+.${CN}__branchLinkSelect{width:100%}
+.${CN}__branchLinkActions{display:flex;justify-content:flex-end;gap:8px;padding-top:2px}
+.${CN}__branchLinkModal{width:min(560px,100%)}
 .${CN}__promptModal{width:min(640px,100%)}
 .${CN}__cloneModalConfirm{width:min(1100px,96vw);max-height:78vh}
 .${CN}__cloneModalConfirm .${CN}__modalBody{display:flex;flex-direction:column;min-height:0}

@@ -101,6 +101,11 @@
             h(DetailRow, { label: t('createdAt'), value: formatDate(detail.gmtCreate) }),
             h(DetailRow, { label: t('updatedAt'), value: formatDate(detail.gmtModified) }),
           ),
+          platform === 'codeup' && h(BranchLinkSection, {
+            key: `${issueId}:branches`,
+            t, rpc, accountId, organizationId, issueId,
+            issueLabel: detail.serialNumber || issue.serialNumber || issueId,
+          }),
           h('section', { className: `${CN}__descriptionSection`, 'aria-label': t('description') },
             h('h4', null, t('description')),
             h(MarkdownDescription, { t, detail }),
@@ -1541,11 +1546,13 @@
                 nextInt = integrationFormFromRelation(nextInt, remoteCtx.relation, loadedCoordination, false)
               }
             }
-            if (!loadedCoordination && nextInt.featureSlug) {
-              const server = await callRpc(rpc, 'getIntegrationCoordination', {
-                featureSlug: nextInt.featureSlug,
-              })
-              nextInt = integrationFormFromCoordination(nextInt, server?.coordination)
+            if (!loadedCoordination) {
+              const server = nextInt.featureSlug
+                ? await callRpc(rpc, 'getIntegrationCoordination', {
+                    featureSlug: nextInt.featureSlug,
+                  })
+                : null
+              nextInt = integrationFormFromCoordination(nextInt, server?.coordination || null)
             }
             const nextBase = nextInt.role === 'parent'
               ? (snapshot.baseBranch === nextInt.integrationBranch ? '' : snapshot.baseBranch)

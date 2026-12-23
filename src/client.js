@@ -32,6 +32,7 @@ window.__ModuleLoader__.load({
     /* include: ./client/workflow-orders.js */
     /* include: ./client/prompts.js */
     /* include: ./client/issues.js */
+    /* include: ./client/branches.js */
     /* include: ./client/repos.js */
     /* include: ./client/pullrequests.js */
     /* include: ./client/accounts.js */

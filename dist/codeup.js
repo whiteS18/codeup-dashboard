@@ -1,7 +1,7 @@
 import { isCommitShaRef } from './clone-utils.js'
 import { normalizeRichDescription } from './rich-text.js'
 
-const BASE_URL = 'https://openapi-rdc.aliyuncs.com'
+export const CODEUP_API_BASE_URL = 'https://openapi-rdc.aliyuncs.com'
 const CATEGORY = 'Req,Task,Bug'
 const PAGE_SIZE = 200
 const DEFAULT_WORKITEM_PAGE_SIZE = 20
@@ -688,6 +688,40 @@ function normalizeRepository(rawRepo, fallbackUrl = '', organizationId = '') {
   }
 }
 
+function normalizeCodeupBranch(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const name = asString(raw.name).trim()
+  if (!name) return null
+  const commit = raw.commit && typeof raw.commit === 'object' && !Array.isArray(raw.commit) ? raw.commit : null
+  return {
+    name,
+    defaultBranch: raw.defaultBranch === true,
+    protected: raw.protected === true,
+    webUrl: asString(raw.webUrl).trim(),
+    commit: commit ? {
+      id: asString(commit.id).trim(),
+      shortId: asString(commit.shortId).trim(),
+      title: asString(commit.title || commit.message).trim(),
+      committedDate: time(commit.committedDate),
+    } : null,
+  }
+}
+
+function normalizeLinkedBranch(record) {
+  if (!record || typeof record !== 'object' || Array.isArray(record)) return null
+  const branchName = asString(record.businessId ?? record.branchName).trim()
+  const relationRecordId = asString(record.relationRecordId ?? record.id).trim()
+  if (!branchName || !relationRecordId) return null
+  return {
+    relationRecordId,
+    branchName,
+    repositoryId: asString(record.projectId ?? record.repositoryId).trim(),
+    url: asString(record.url ?? record.extResourceUrl).trim(),
+    creator: asString(record.creator).trim(),
+    gmtCreate: time(record.gmtCreate),
+  }
+}
+
 export function createCodeupApi(fetchImpl = globalThis.fetch) {
   if (typeof fetchImpl !== 'function') {
     throw new CodeupError('fetch-unavailable', '当前环境不支持云效 HTTP 请求。')
@@ -696,11 +730,15 @@ export function createCodeupApi(fetchImpl = globalThis.fetch) {
   async function request(token, path, { method = 'GET', body, signal } = {}) {
     let response
     try {
-      response = await fetchImpl(`${BASE_URL}${path}`, {
+      response = await fetchImpl(`${CODEUP_API_BASE_URL}${path}`, {
         method,
         headers: {
           'Content-Type': 'application/json',
-          'x-yunxiao-token': token,
+          // Yunxiao OAuth access tokens are opaque `oat-` bearer tokens;
+          // personal access tokens keep the existing x-yunxiao-token header.
+          ...(token.startsWith('oat-')
+            ? { authorization: `Bearer ${token}` }
+            : { 'x-yunxiao-token': token }),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
         signal,
@@ -1526,5 +1564,95 @@ export function createCodeupApi(fetchImpl = globalThis.fetch) {
     return normalizeChangeRequest(objectBody(result), rawOrg)
   }
 
-  return { load, count, detail, searchWorkitems, repositories, listRepositories, repository, listPullRequests, pullRequestDetail }
+  async function listLinkedBranches({ token, organizationId, issueId, signal } = {}) {
+    const accessToken = cleanToken(token)
+    const org = encodeURIComponent(required(organizationId, 'organizationId'))
+    const issue = encodeURIComponent(required(issueId, 'issueId'))
+    const result = await request(
+      accessToken,
+      `/oapi/v1/projex/organizations/${org}/workitems/${issue}/extRelationRecords?category=codeupBranch`,
+      { signal },
+    )
+    const records = extractRecordArray(result.data)
+    return { items: records.map(normalizeLinkedBranch).filter(Boolean) }
+  }
+
+  async function listBranches({
+    token, organizationId, repositoryId, search = '', page = 1, pageSize = 100, signal,
+  } = {}) {
+    const accessToken = cleanToken(token)
+    const org = encodeURIComponent(required(organizationId, 'organizationId'))
+    const repo = encodeURIComponent(required(repositoryId, 'repositoryId'))
+    const effectivePage = Number(page)
+    if (!Number.isInteger(effectivePage) || effectivePage < 1) {
+      throw new CodeupError('bad-request', '页码无效。')
+    }
+    const effectivePageSize = cleanPageSize(pageSize)
+    const keyword = asString(search).trim()
+    if (keyword.length > 200) throw new CodeupError('bad-request', '分支搜索条件过长。')
+    const params = new URLSearchParams({
+      page: String(effectivePage), perPage: String(effectivePageSize), sort: 'updated_desc',
+    })
+    if (keyword) params.set('search', keyword)
+    const result = await request(
+      accessToken,
+      `/oapi/v1/codeup/organizations/${org}/repositories/${repo}/branches?${params.toString()}`,
+      { signal },
+    )
+    const rows = extractRecordArray(result.data)
+    const items = rows.map(normalizeCodeupBranch).filter(Boolean)
+    const hasMore = hasNextPage(result.response, rows, effectivePage, effectivePageSize)
+    const total = positiveInteger(header(result.response, 'x-total'))
+    return {
+      repositoryId: String(repositoryId),
+      items,
+      page: effectivePage,
+      pageSize: effectivePageSize,
+      hasMore,
+      nextPage: hasMore ? effectivePage + 1 : null,
+      totalCount: total !== null ? total : (!hasMore && effectivePage === 1 ? items.length : null),
+    }
+  }
+
+  async function linkBranch({
+    token, organizationId, issueId, repositoryId, branchName, title = '', url = '', signal,
+  } = {}) {
+    const accessToken = cleanToken(token)
+    const org = encodeURIComponent(required(organizationId, 'organizationId'))
+    const issue = encodeURIComponent(required(issueId, 'issueId'))
+    const projectId = required(repositoryId, 'repositoryId')
+    const name = required(branchName, 'branchName')
+    if (/[\r\n]/.test(name)) throw new CodeupError('bad-request', '分支名称无效。')
+    const body = {
+      category: 'codeupBranch',
+      projectId,
+      branchName: name,
+      title: asString(title).trim() || name,
+    }
+    const linkUrl = asString(url).trim()
+    if (linkUrl) body.url = linkUrl
+    const result = await request(
+      accessToken,
+      `/oapi/v1/projex/organizations/${org}/workitems/${issue}/extRelationRecords`,
+      { method: 'POST', body, signal },
+    )
+    const data = result.data && typeof result.data === 'object' && !Array.isArray(result.data) ? result.data : {}
+    const relationRecordId = asString(data.id ?? data.relationRecordId).trim()
+    return { relationRecordId }
+  }
+
+  async function unlinkBranch({ token, organizationId, issueId, relationRecordId, signal } = {}) {
+    const accessToken = cleanToken(token)
+    const org = encodeURIComponent(required(organizationId, 'organizationId'))
+    const issue = encodeURIComponent(required(issueId, 'issueId'))
+    const record = encodeURIComponent(required(relationRecordId, 'relationRecordId'))
+    const result = await request(
+      accessToken,
+      `/oapi/v1/projex/organizations/${org}/workitems/${issue}/extRelationRecords/${record}`,
+      { method: 'DELETE', signal },
+    )
+    return { removed: result.data !== false }
+  }
+
+  return { load, count, detail, searchWorkitems, repositories, listRepositories, repository, listPullRequests, pullRequestDetail, listBranches, listLinkedBranches, linkBranch, unlinkBranch }
 }

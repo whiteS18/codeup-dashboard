@@ -1297,3 +1297,142 @@ test('Host schema and built artifact default confirmBeforeSend to true for first
   assert.match(source, pattern)
   assert.equal(built, source)
 })
+
+test('Codeup OAuth RPC endpoints are account-scoped and never resolve or return access tokens', async () => {
+  const calls = []
+  const oauth = {
+    async startLogin(accountId) { calls.push(['login', accountId]); return { attemptId: 'attempt-1', authorizeUrl: 'https://auth.example.test/oauth?state=s', expiresAt: 12345 } },
+    async status(accountId) { calls.push(['status', accountId]); return { connected: false, profile: null, attempt: { id: 'attempt-1', state: 'pending', authorizeUrl: 'https://auth.example.test/oauth?state=s' } } },
+    async cancel(accountId) { calls.push(['cancel', accountId]) },
+    async logout(accountId) { calls.push(['logout', accountId]) },
+    dispose() {},
+  }
+  const { call, resolvedRefs } = setup({ token: '', workflowOptions: { codeupOAuth: oauth } })
+  const login = await call('codeupOAuthLogin', { accountId: ACCOUNT.id })
+  assert.equal(login.ok, true)
+  assert.equal(login.value.attemptId, 'attempt-1')
+  const status = await call('codeupOAuthStatus', { accountId: ACCOUNT.id })
+  assert.equal(status.ok, true)
+  assert.equal(status.value.attempt.state, 'pending')
+  const cancel = await call('codeupOAuthCancel', { accountId: ACCOUNT.id })
+  assert.equal(cancel.ok, true)
+  const logout = await call('codeupOAuthLogout', { accountId: ACCOUNT.id })
+  assert.equal(logout.ok, true)
+  assert.deepEqual(calls, [
+    ['login', ACCOUNT.id], ['status', ACCOUNT.id], ['cancel', ACCOUNT.id], ['status', ACCOUNT.id],
+    ['logout', ACCOUNT.id], ['status', ACCOUNT.id],
+  ])
+  assert.equal(resolvedRefs.length, 0)
+  assert.equal(JSON.stringify([login, status, cancel, logout]).includes('oat-'), false)
+
+  const github = setup({
+    config: { accounts: [{ id: 'account-1', platform: 'github', username: 'octocat' }] },
+    token: '', workflowOptions: { codeupOAuth: oauth },
+  })
+  const refused = await github.call('codeupOAuthLogin', { accountId: 'account-1' })
+  assert.equal(refused.ok, false)
+  assert.equal(refused.error.code, 'oauth-unsupported-platform')
+  const removed = await github.call('codeupOAuthLogout', { accountId: 'removed-account' })
+  assert.equal(removed.ok, true)
+})
+
+test('an expired OAuth 401 triggers one forced refresh and one retry without falling back to a PAT', async () => {
+  let current = 'oat-expired'
+  const refreshes = []
+  const oauth = {
+    async getAccessToken(_accountId, options = {}) {
+      if (options.forceRefresh) {
+        refreshes.push(options)
+        current = 'oat-fresh'
+      }
+      return current
+    },
+    dispose() {},
+  }
+  const seen = []
+  const api = {
+    async load(input) {
+      seen.push(input.token)
+      if (seen.length === 1) throw new CodeupError('permission-denied', 'expired', { status: 401 })
+      return { items: [] }
+    },
+    async detail() { throw new Error('unexpected detail call') },
+  }
+  const { call, resolvedRefs } = setup({ token: '', workflowOptions: { codeupOAuth: oauth }, api })
+  const result = await call('load', { accountId: ACCOUNT.id })
+  assert.equal(result.ok, true)
+  assert.deepEqual(seen, ['oat-expired', 'oat-fresh'])
+  assert.equal(refreshes.length, 1)
+  assert.equal(refreshes[0].failedToken, 'oat-expired')
+  assert.equal(resolvedRefs.length, 0)
+})
+
+test('an expired OAuth grant without a PAT surfaces oauth-expired instead of missing-token', async () => {
+  const oauth = {
+    async getAccessToken() {
+      const error = new Error('云效登录已过期，请重新登录云效账号。')
+      error.code = 'oauth-expired'
+      throw error
+    },
+    dispose() {},
+  }
+  const { call, resolvedRefs } = setup({ token: '', workflowOptions: { codeupOAuth: oauth }, api: { async load() { throw new Error('must not call API') } } })
+  const result = await call('load', { accountId: ACCOUNT.id })
+  assert.equal(result.ok, false)
+  assert.equal(result.error.code, 'oauth-expired')
+  assert.equal(result.error.message.includes('重新登录云效账号'), true)
+  assert.equal(resolvedRefs.length, 1)
+})
+
+test('branch linking RPCs validate inputs, forward them with the resolved token and surface platform errors', async () => {
+  const seen = []
+  const api = {
+    async listBranches(input) { seen.push(['listBranches', input]); return { items: [{ name: 'feature/x' }] } },
+    async listLinkedBranches(input) { seen.push(['listLinkedBranches', input]); return { items: [] } },
+    async linkBranch(input) { seen.push(['linkBranch', input]); return { relationRecordId: 'rel-new' } },
+    async unlinkBranch(input) { seen.push(['unlinkBranch', input]); return { removed: true } },
+    async load() { throw new Error('must not load') },
+    async detail() { throw new Error('must not load detail') },
+  }
+  const { call } = setup({ api })
+  const list = await call('listBranches', {
+    accountId: ACCOUNT.id, organizationId: 'org-1', repositoryId: '101', search: 'feat', page: 2, pageSize: 50,
+  })
+  assert.equal(list.ok, true)
+  assert.deepEqual(list.value.items, [{ name: 'feature/x' }])
+  assert.equal(seen[0][1].token, TOKEN)
+  assert.equal(seen[0][1].organizationId, 'org-1')
+  assert.equal(seen[0][1].repositoryId, '101')
+  assert.equal(seen[0][1].search, 'feat')
+  assert.equal(seen[0][1].page, 2)
+  assert.equal(seen[0][1].pageSize, 50)
+  assert.ok(seen[0][1].signal instanceof AbortSignal)
+
+  const linked = await call('listLinkedBranches', { accountId: ACCOUNT.id, organizationId: 'org-1', issueId: 'issue-1' })
+  assert.equal(linked.ok, true)
+  assert.equal(seen[1][1].issueId, 'issue-1')
+  const link = await call('linkBranch', {
+    accountId: ACCOUNT.id, organizationId: 'org-1', issueId: 'issue-1', repositoryId: '101', branchName: 'feature/x',
+  })
+  assert.equal(link.ok, true)
+  assert.equal(seen[2][1].branchName, 'feature/x')
+  assert.equal(seen[2][1].title, 'feature/x')
+  assert.equal(seen[2][1].url, '')
+  assert.equal(seen[2][1].token, TOKEN)
+  const unlink = await call('unlinkBranch', {
+    accountId: ACCOUNT.id, organizationId: 'org-1', issueId: 'issue-1', relationRecordId: 'rel-new',
+  })
+  assert.equal(unlink.ok, true)
+  assert.equal(seen[3][1].relationRecordId, 'rel-new')
+
+  const missing = await call('linkBranch', { accountId: ACCOUNT.id, organizationId: 'org-1', issueId: 'issue-1', repositoryId: '101' })
+  assert.equal(missing.ok, false)
+  assert.equal(missing.error.code, 'bad-request')
+
+  const github = setup({
+    config: { accounts: [{ id: 'account-1', platform: 'github', username: 'octocat' }] },
+  })
+  const unsupported = await github.call('listBranches', { accountId: 'account-1', organizationId: 'org-1', repositoryId: '101' })
+  assert.equal(unsupported.ok, false)
+  assert.equal(unsupported.error.code, 'bad-request')
+})

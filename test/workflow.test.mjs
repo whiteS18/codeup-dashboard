@@ -929,3 +929,50 @@ test('integration-relation resolves parent orchestrator vs flat slice tasks usin
     await rm(tempRoot, { recursive: true, force: true })
   }
 })
+
+test('createReuseVerifier scopes workspace path check to the repository being prepared (multi-repo order)', async () => {
+  const { createReuseVerifier } = await import('../src/workflow-clone-rpc.js')
+  const root = path.join(os.tmpdir(), 'dsh-multi-repo')
+  const huashengMain = path.join(root, 'huasheng')
+  const mobileMain = path.join(root, 'frontend-mobile')
+  const huashengWt = path.join(root, 'worktrees', 'huasheng', 'feat-EWUX-3906')
+  const mobileWt = path.join(root, 'worktrees', 'frontend-mobile', 'feat-EWUX-3906')
+  const baseOrder = {
+    workflowId: 'codeup-EWUX-3906', mode: 'direct', baseBranch: 'origin/master', status: '研发中',
+    target: { id: 'task-1', serialNumber: 'EWUX-3906' },
+    workspace: { path: huashengWt, repositoryDir: huashengMain, branch: 'feat/EWUX-3906' },
+  }
+  const makeVerifier = order => createReuseVerifier({
+    workflowStore: { findMatchingWorkflowOrders: async () => [order] },
+    workflowId: 'codeup-EWUX-3906', taskId: 'task-1', serialNumber: 'EWUX-3906',
+    mode: 'direct', baseBranch: 'origin/master',
+  })
+  const legacy = makeVerifier(baseOrder)
+  await legacy({ branch: 'feat/EWUX-3906', targetDir: huashengWt, repositoryDir: huashengMain, repositoryPath: 'huasheng' })
+  await legacy({ branch: 'feat/EWUX-3906', targetDir: mobileWt, repositoryDir: mobileMain, repositoryPath: 'frontend-mobile' })
+  await assert.rejects(
+    legacy({ branch: 'feat/EWUX-3906', targetDir: path.join(root, 'elsewhere'), repositoryDir: huashengMain, repositoryPath: 'huasheng' }),
+    error => error.code === 'workflow-reuse-mismatch',
+  )
+
+  const registered = makeVerifier({
+    ...baseOrder,
+    workspace: {
+      ...baseOrder.workspace,
+      repositories: [
+        { name: 'huasheng', path: 'huasheng', targetDir: huashengWt, branch: 'feat/EWUX-3906' },
+        { name: 'frontend-mobile', path: 'frontend-mobile', targetDir: mobileWt, branch: 'feat/EWUX-3906' },
+      ],
+    },
+  })
+  await registered({ branch: 'feat/EWUX-3906', targetDir: mobileWt, repositoryDir: mobileMain, repositoryPath: 'frontend-mobile' })
+  await assert.rejects(
+    registered({ branch: 'feat/EWUX-3906', targetDir: path.join(root, 'drift'), repositoryDir: mobileMain, repositoryPath: 'frontend-mobile' }),
+    error => error.code === 'workflow-reuse-mismatch' && /工作目录不一致/.test(error.message),
+  )
+  // 未携带仓库身份的旧调用方保持原有严格核对
+  await assert.rejects(
+    registered({ branch: 'feat/EWUX-3906', targetDir: mobileWt }),
+    error => error.code === 'workflow-reuse-mismatch',
+  )
+})

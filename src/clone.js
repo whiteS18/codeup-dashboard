@@ -998,7 +998,10 @@ export function createCloneService({
         mode,
         integration,
         prActionMode,
-        verifyReuse,
+        // 多仓库派工：把仓库身份带给复用核对，避免拿 A 仓库的 worktree 路径去比对 B 仓库。
+        verifyReuse: typeof verifyReuse === 'function'
+          ? payload => verifyReuse({ ...payload, repositoryDir: targetDir, repositoryPath: dirName })
+          : verifyReuse,
         username,
         token,
         platform,

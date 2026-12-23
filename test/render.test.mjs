@@ -30,6 +30,61 @@ const zhDict = {
   formTitle: '新增 Git 账户', platform: '托管平台', username: '用户名',
   token: '访问令牌', tokenPlaceholder: '输入访问令牌',
   tokenHint: '令牌仅写入本机凭据存储', save: '保存账户', cancel: '取消',
+  codeupOAuthTitle: '云效网页登录',
+  codeupOAuthDescription: '在浏览器中打开云效授权页，确认后自动完成登录，无需手动填写访问令牌。',
+  codeupOAuthLogin: '使用云效账号登录',
+  codeupOAuthReauthorize: '重新授权云效账号',
+  codeupOAuthStarting: '正在准备云效授权…',
+  codeupOAuthPending: '请在浏览器中完成云效授权；若浏览器没有自动打开，请点击下面的授权链接。',
+  codeupOAuthOpenPage: '打开云效授权页',
+  codeupOAuthCancel: '取消授权',
+  codeupOAuthConnected: '已通过云效账号登录',
+  codeupOAuthLogout: '退出云效登录',
+  codeupOAuthLoggingOut: '正在退出云效登录…',
+  codeupOAuthNotConnected: '当前尚未通过网页登录云效账号。',
+  codeupOAuthFailed: '云效授权失败，请重试。',
+  codeupOAuthTimeout: '等待云效授权超时，请重新发起登录。',
+  codeupOAuthStatusError: '读取云效授权状态失败，请重试。',
+  codeupOAuthDefaultUser: '云效账号',
+  codeupOAuthManualDivider: '或手动填写个人访问令牌',
+  codeupOAuthLogoutError: '退出云效登录失败，请重试。',
+  branchLinkTitle: '关联分支',
+  branchLinkAction: '关联分支',
+  branchLinkHint: '把当前工作项关联到代码库分支；关联后克隆任务仓库时会带上该分支。',
+  branchLinkLoadError: '读取已关联分支失败。',
+  branchLinkReposError: '读取代码库失败。',
+  branchLinkBranchesError: '读取分支失败。',
+  branchLinkChooseRequired: '请先选择代码库和分支。',
+  branchLinkDuplicate: '该分支已经关联到当前工作项。',
+  branchLinkSuccess: '分支已关联到当前工作项。',
+  branchLinkFailure: '关联分支失败，请重试。',
+  branchLinkUnlinked: '已取消分支关联。',
+  branchLinkUnlinkFailure: '取消关联失败，请重试。',
+  branchLinkBranchDefault: '（默认分支）',
+  branchLinkModalTitle: '关联分支',
+  branchLinkLinkedTitle: '已关联分支',
+  branchLinkLinkedLoading: '正在读取已关联分支…',
+  branchLinkLinkedEmpty: '这个工作项还没有关联分支。',
+  branchLinkUnlinkBusy: '正在取消关联…',
+  branchLinkUnlink: '取消关联',
+  branchLinkAddTitle: '添加关联分支',
+  branchLinkRepoLabel: '代码库',
+  branchLinkRepoSearchPlaceholder: '输入代码库名称，回车搜索',
+  branchLinkSearch: '搜索',
+  branchLinkRepoLoading: '正在读取代码库…',
+  branchLinkRepoPlaceholder: '请选择代码库',
+  branchLinkFilterPlaceholder: '筛选…',
+  branchLinkFilterEmpty: '没有匹配项',
+  branchLinkRepoEmpty: '没有匹配的代码库。',
+  branchLinkRepoMore: '仅列出前 100 个代码库，可搜索缩小范围。',
+  branchLinkBranchLabel: '分支',
+  branchLinkBranchSearchPlaceholder: '输入分支名称，回车搜索',
+  branchLinkBranchPlaceholder: '请先选择代码库',
+  branchLinkBranchLoading: '正在读取分支…',
+  branchLinkBranchEmpty: '没有匹配的分支。',
+  branchLinkBranchMore: '仅列出前 100 个分支，可搜索缩小范围。',
+  branchLinkSubmitting: '正在关联分支…',
+  branchLinkSubmit: '关联到当前工作项',
   issues: 'Codeup 工作项', githubIssues: 'GitHub Issues', scopeAll: '我负责或参与',
   organization: '组织', owner: '所有者', allOwners: '全部所有者',
   project: '项目', repository: '仓库', allProjects: '全部项目', allRepositories: '全部仓库',
@@ -268,7 +323,17 @@ async function createRealWorkflowBackend({ promptTemplatesPath = '', reviewHead 
           taskId: payload.taskId || '',
           branch: payload.branch || '',
         })
-        return { ok: true, value: { order, filePath: order ? store.orderPath(order.workflowId) : '' } }
+        const resolvedSlug = payload.featureSlug || order?.integration?.featureSlug || ''
+        const coordination = resolvedSlug ? await store.loadIntegrationCoordination(resolvedSlug) : null
+        return {
+          ok: true,
+          value: {
+            order,
+            filePath: order ? store.orderPath(order.workflowId) : '',
+            coordination,
+            coordinationFile: resolvedSlug ? store.coordinationPath(resolvedSlug) : '',
+          },
+        }
       }
       if (endpoint === 'preflightTaskSubmission') {
         const result = await preflightWorkflowReuse({
@@ -3102,7 +3167,7 @@ test('confirm-prompt preview can pick a session model applied before the prompt 
   const startIssue = makeIssue({ id: 'issue-m', title: '模型任务A', serialNumber: 'T-M1', statusStageId: '1' })
 
   const catalogPayload = {
-    default: { provider: 'deepseek', model: 'deepseek-chat' },
+    default: { provider: 'deepseek', model: 'deepseek-reasoner' },
     routableProviders: ['deepseek', 'moonshot'],
     groups: [
       {
@@ -3343,6 +3408,7 @@ test('confirm-prompt preview can pick a session model applied before the prompt 
       visitOptions(modelSelects[0])
       result.options = options
       result.defaultOptionLabel = String(options[0]?.label ?? '')
+      result.selectedModelValue = String(modelSelects[0].props.value ?? '')
     }
 
     if (pickModelValue && modelSelects.length > 0) {
@@ -3375,7 +3441,8 @@ test('confirm-prompt preview can pick a session model applied before the prompt 
   })
   assert.equal(picked.previewStatus, 'confirm-prompt')
   assert.equal(picked.modelSelectFound, true)
-  assert.ok(picked.defaultOptionLabel.includes('DeepSeek Chat'), `default option should name the host default model: ${picked.defaultOptionLabel}`)
+  assert.equal(picked.options.some(option => option.value === '@default'), false, 'no default-model option should be rendered')
+  assert.equal(picked.selectedModelValue, '["deepseek","deepseek-reasoner"]')
   assert.equal(picked.effortSelectFound, true)
   const eventTypes = picked.sessionEvents.map(event => event[0])
   const selectIdx = eventTypes.indexOf('selectModel')
@@ -3390,11 +3457,23 @@ test('confirm-prompt preview can pick a session model applied before the prompt 
     reasoningEffort: 'high',
   })
 
-  // 2. Leaving the picker on the default option never calls selectModel.
+  // 2. Leaving the picker untouched explicitly applies the catalog default model.
   const untouched = await runScenario({})
   assert.equal(untouched.modelSelectFound, true)
-  assert.equal(untouched.sessionEvents.some(event => event[0] === 'selectModel'), false)
+  const untouchedSelect = untouched.sessionEvents.find(event => event[0] === 'selectModel')
+  assert.deepEqual(JSON.parse(JSON.stringify(untouchedSelect?.[1])), {
+    sessionId: 'sess-9', provider: 'deepseek', model: 'deepseek-reasoner',
+  })
   assert.equal(untouched.sessionEvents.some(event => event[0] === 'prompt'), true)
+
+  // 2b. Changing the reasoning effort on the untouched default model works too.
+  const defaultEffort = await runScenario({ pickEffort: 'high' })
+  assert.equal(defaultEffort.effortSelectFound, true)
+  const defaultEffortSelect = defaultEffort.sessionEvents.find(event => event[0] === 'selectModel')
+  assert.deepEqual(JSON.parse(JSON.stringify(defaultEffortSelect?.[1])), {
+    sessionId: 'sess-9', provider: 'deepseek', model: 'deepseek-reasoner', reasoningEffort: 'high',
+  })
+
 
   // 3. Models without reasoning efforts hide the effort select, and the
   // selection applies without a reasoningEffort key.
@@ -5738,4 +5817,122 @@ test('integration parent Spec task hides slice fields, uses businessCode slug, a
   } finally {
     await wf.cleanup()
   }
+})
+
+test('editing Feature Slug to an unpersisted or empty slug clears stale read-only server truth fields', async () => {
+  const wf = await createRealWorkflowBackend()
+  try {
+    const parentIssue = makeIssue({
+      id: 'issue-stale-frontier-1',
+      serialNumber: 'EWUX-3888',
+      title: 'YCTP-01-061 【水务】S2 权限、工程、资源库与位号管理',
+      statusStageId: '1',
+    })
+    await wf.store.saveIntegrationCoordination({
+      featureSlug: 'ewux-3888',
+      integrationBranch: 'feat/ewux-3888',
+      slices: [{ sliceId: 's1', branch: 'feat/ewux-3888-slice-01', triageRole: 'ready-for-agent', blockedBy: [] }],
+    })
+    await wf.store.saveWorkflowOrder({
+      workflowId: 'codeup-EWUX-3888',
+      mode: 'integration',
+      status: '待派发',
+      baseBranch: 'feat/ewux-3888',
+      target: { kind: 'issue', platform: 'codeup', id: parentIssue.id, serialNumber: parentIssue.serialNumber, title: parentIssue.title },
+      integration: { featureSlug: 'ewux-3888', integrationBranch: 'feat/ewux-3888', sliceId: 's1', sliceBranch: 'feat/ewux-3888-slice-01' },
+    })
+    const rpc = {
+      async call(_channel, endpoint, payload) {
+        if (endpoint === 'load') return { ok: true, value: issueData({ items: [parentIssue], totalCount: 1, hasMore: false, truncated: false }) }
+        if (endpoint === 'detail') return { ok: true, value: { ...parentIssue, description: '## Slice 任务\n- YCTP-01-062 工程管理' } }
+        const wfRes = await wf.handle(endpoint, payload)
+        if (wfRes) return wfRes
+        return { ok: false, error: { code: 'not-mocked', message: endpoint } }
+      },
+    }
+    const h = createLivePageHarness({ rpc })
+    h.rerender()
+    await h.settle()
+    h.collect(n => n.type === 'button' && n.props?.['data-action'] === 'start')[0].props.onClick({ stopPropagation() {} })
+    await h.settle(40)
+
+    // Initially reads persisted coordination truth from ewux-3888-integration.json
+    assert.equal(h.collect(n => n.props?.['data-role'] === 'integration-frontier-input')[0].props.value, 's1')
+    assert.equal(h.collect(n => n.props?.['data-role'] === 'integration-circuit-breaker-input')[0].props.value, '未触发')
+
+    // Switching to a new Feature Slug with no coordination file on disk must clear stale frontier/breaker/merged values
+    h.collect(n => n.props?.['data-role'] === 'integration-slug-input')[0].props.onChange({ target: { value: 'yctp-01-061' } })
+    await h.settle(40)
+    assert.equal(h.collect(n => n.props?.['data-role'] === 'integration-frontier-input')[0].props.value, '')
+    assert.equal(h.collect(n => n.props?.['data-role'] === 'integration-merged-input')[0].props.value, '')
+    assert.equal(h.collect(n => n.props?.['data-role'] === 'integration-circuit-breaker-input')[0].props.value, '')
+
+    // Switching back restores server truth, and clearing Feature Slug clears it again
+    h.collect(n => n.props?.['data-role'] === 'integration-slug-input')[0].props.onChange({ target: { value: 'ewux-3888' } })
+    await h.settle(40)
+    assert.equal(h.collect(n => n.props?.['data-role'] === 'integration-frontier-input')[0].props.value, 's1')
+    h.collect(n => n.props?.['data-role'] === 'integration-slug-input')[0].props.onChange({ target: { value: '' } })
+    await h.settle(40)
+    assert.equal(h.collect(n => n.props?.['data-role'] === 'integration-frontier-input')[0].props.value, '')
+  } finally {
+    await wf.cleanup()
+  }
+})
+
+test('Codeup account forms offer Yunxiao browser sign-in while retaining the manual token fallback', () => {
+  const { render, form } = harness()
+  form.snapshot = accountSnapshot()
+  const addRender = render(pageStates(issueData(), {
+    modal: { kind: 'add', accountId: '', returnToList: false }, platform: 'codeup',
+  }))
+  assert.ok(addRender.text.includes('云效网页登录'))
+  assert.ok(addRender.text.includes('使用云效账号登录'))
+  assert.ok(addRender.text.includes('或手动填写个人访问令牌'))
+  assert.ok(addRender.nodes.some(node => node.tag === 'button' && node.props['data-action'] === 'codeup-oauth-login'))
+  assert.equal(addRender.nodes.filter(node => node.tag === 'input' && node.props.type === 'password').length, 1)
+
+  const editRender = render(pageStates(issueData(), {
+    modal: { kind: 'edit', accountId: 'acc-1', returnToList: true }, platform: 'codeup', username: 'tester',
+  }))
+  assert.ok(editRender.text.includes('云效网页登录'))
+  assert.ok(editRender.text.includes('重新授权云效账号'))
+  assert.ok(editRender.text.includes('当前尚未通过网页登录云效账号。'))
+  assert.ok(editRender.nodes.some(node => node.tag === 'button' && node.props['data-action'] === 'codeup-oauth-login'))
+
+  const githubRender = render(pageStates(issueData(), {
+    modal: { kind: 'add', accountId: '', returnToList: false }, platform: 'github',
+  }))
+  assert.equal(githubRender.text.includes('云效网页登录'), false)
+})
+
+test('Codeup work item detail exposes the branch link section and loaded modal state', () => {
+  const { render, form } = harness()
+  form.snapshot = accountSnapshot()
+  const base = pageStates(issueData())
+  const closed = render(base)
+  assert.ok(closed.text.includes('关联分支'))
+  assert.ok(closed.text.includes('把当前工作项关联到代码库分支'))
+  assert.ok(closed.nodes.some(node => node.tag === 'button' && node.props['data-action'] === 'open-branch-link'))
+  assert.ok(closed.nodes.some(node => node.props?.['data-role'] === 'branch-link-section'))
+
+  const opened = render({ ...base, BranchLinkSection: [[true, () => {}]] })
+  assert.ok(opened.text.includes('已关联分支'))
+  assert.ok(opened.text.includes('添加关联分支'))
+  assert.ok(opened.text.includes('正在读取已关联分支…'))
+  assert.ok(opened.text.includes('正在读取代码库…'))
+  assert.ok(opened.nodes.some(node => node.tag === 'button' && node.props['data-action'] === 'link-branch'))
+
+  const modalQueue = [
+    [{ status: 'ready', items: [{ relationRecordId: 'rel-1', branchName: 'feature/x', repositoryId: '101', url: '' }], error: '' }, () => {}],
+    [{ status: 'ready', items: [{ id: '101', fullName: 'org-1/repo' }], hasMore: false, error: '' }, () => {}],
+    [{ status: 'ready', items: [{ name: 'feature/x', defaultBranch: false, webUrl: '' }], hasMore: false, error: '' }, () => {}],
+    ['', () => {}], ['', () => {}], ['101', () => {}], ['feature/x', () => {}], ['', () => {}], ['', () => {}], ['', () => {}],
+  ]
+  const loaded = render({ ...base, BranchLinkSection: [[true, () => {}]], BranchLinkModal: modalQueue })
+  assert.ok(loaded.text.includes('feature/x'))
+  assert.ok(loaded.text.includes('org-1/repo'))
+  assert.ok(loaded.nodes.some(node => node.tag === 'button' && node.props['data-action'] === 'unlink-branch'))
+  const linkBtn = loaded.nodes.find(node => node.tag === 'button' && node.props['data-action'] === 'link-branch')
+  assert.ok(linkBtn)
+  assert.equal(linkBtn.props.disabled, false)
 })

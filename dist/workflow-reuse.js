@@ -101,6 +101,33 @@ function collectEnvironmentMismatches(existingOrder, input, mismatches) {
   }
 }
 
+function findRepositoryEntry(repos, repositoryDir, repositoryPath) {
+  const wantedPath = String(repositoryPath || '').trim().toLowerCase()
+  return repos.find(item => item && (
+    (repositoryDir && item.repositoryDir && sameLocalPath(item.repositoryDir, repositoryDir))
+    || (wantedPath && String(item.path || '').trim().toLowerCase() === wantedPath)
+  )) || null
+}
+
+/**
+ * 多仓库派工单的 workspace.path / branch 只记录了第一个成功仓库；核对其他仓库时
+ * 需要换成该仓库自己的登记信息，否则会把「不同仓库」误判为「工作目录漂移」。
+ */
+export function scopeOrderToRepository(order, { repositoryDir = '', repositoryPath = '' } = {}) {
+  const workspace = order?.workspace
+  if (!workspace || typeof workspace !== 'object' || (!repositoryDir && !repositoryPath)) return order
+  if (repositoryDir && workspace.repositoryDir && sameLocalPath(workspace.repositoryDir, repositoryDir)) return order
+  const repos = Array.isArray(workspace.repositories) ? workspace.repositories : []
+  const entry = findRepositoryEntry(repos, repositoryDir, repositoryPath)
+  if (entry) {
+    if (workspace.path && entry.targetDir && sameLocalPath(workspace.path, entry.targetDir)) return order
+    return { ...order, workspace: { ...workspace, path: entry.targetDir || '', branch: entry.branch || workspace.branch } }
+  }
+  const knownOtherRepo = Boolean(repositoryDir && workspace.repositoryDir) || repos.length > 0
+  // 派工单尚未登记该仓库（例如后续新关联的仓库）：只跳过路径核对，分支等其余约束保持不变。
+  return knownOtherRepo ? { ...order, workspace: { ...workspace, path: '' } } : order
+}
+
 export function verifyOrderReuseConsistency(input = {}) {
   const existingOrder = input.existingOrder
   if (!existingOrder || typeof existingOrder !== 'object') return { ok: true, mismatches: [] }

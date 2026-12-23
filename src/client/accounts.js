@@ -1,10 +1,247 @@
 // Bundle fragment of src/client.js — concatenated into dist/client.js by
 // build.mjs at an /* include: */ marker. Lives inside the module factory scope:
-// no imports/exports here; shared helpers come from sibling fragments.
+    // no imports/exports here; shared helpers come from sibling fragments.
+
+    function codeupOAuthErrorMessage(error, fallback) {
+      return error && typeof error.message === 'string' && error.message ? error.message : fallback
+    }
+
+    function CodeupOAuthPanel({ t, rpc, form, account, onCompleted }) {
+      const existingId = account && account.id ? account.id : ''
+      const [phase, setPhase] = React.useState('idle')
+      const [authorizeUrl, setAuthorizeUrl] = React.useState('')
+      const [error, setError] = React.useState('')
+      const [connected, setConnected] = React.useState(false)
+      const [profile, setProfile] = React.useState(null)
+      const [busy, setBusy] = React.useState(false)
+      const runRef = React.useRef(0)
+      const popupRef = React.useRef(null)
+      const aliveRef = React.useRef(true)
+      const newAccountIdRef = React.useRef('')
+
+      React.useEffect(() => {
+        aliveRef.current = true
+        return () => {
+          aliveRef.current = false
+          runRef.current += 1
+          const popup = popupRef.current
+          popupRef.current = null
+          if (popup && !popup.closed) popup.close()
+        }
+      }, [])
+
+      React.useEffect(() => {
+        if (!existingId) return undefined
+        let cancelled = false
+        void callRpc(rpc, 'codeupOAuthStatus', { accountId: existingId }).then((status) => {
+          if (cancelled || !aliveRef.current) return
+          setConnected(Boolean(status?.connected))
+          setProfile(status?.profile || null)
+        }).catch(() => {})
+        return () => { cancelled = true }
+      }, [existingId, rpc])
+
+      const closePopup = () => {
+        const popup = popupRef.current
+        popupRef.current = null
+        if (popup && !popup.closed) popup.close()
+      }
+
+      const finishAuthorized = async (accountId, runId, status) => {
+        if (runRef.current !== runId || !aliveRef.current) return
+        const nextProfile = status.profile || null
+        setProfile(nextProfile)
+        setConnected(true)
+        setAuthorizeUrl('')
+        if (!existingId) {
+          const rawName = String(nextProfile?.username || nextProfile?.name || '').trim()
+          const username = (rawName || t('codeupOAuthDefaultUser')).slice(0, 100)
+          const latest = form.getSnapshot()
+          const current = latest.value?.accounts ?? []
+          const duplicate = current.some(item => item.id !== accountId
+            && item.platform === 'codeup'
+            && String(item.username || '').toLowerCase() === username.toLowerCase())
+          if (duplicate) {
+            try { await callRpc(rpc, 'codeupOAuthLogout', { accountId }) } catch {}
+            if (runRef.current === runId) {
+              setConnected(false)
+              setBusy(false)
+              setPhase('error')
+              setError(t('duplicate'))
+            }
+            return
+          }
+          let accepted = false
+          try {
+            accepted = await form.mutate([
+              { op: 'set', path: ['accounts'], value: [...current, { id: accountId, platform: 'codeup', username }] },
+              { op: 'set', path: ['selectedAccountId'], value: accountId },
+            ], latest.revision)
+          } catch (_error) { accepted = false }
+          if (!accepted) {
+            setBusy(false)
+            setPhase('error')
+            setError(t('accountSaveError'))
+            return
+          }
+        }
+        setBusy(false)
+        setPhase('connected')
+        if (typeof onCompleted === 'function') onCompleted()
+      }
+
+      const pollOAuth = async (accountId, started, runId) => {
+        const deadline = Number(started?.expiresAt) || (Date.now() + 310000)
+        let failures = 0
+        while (Date.now() < deadline) {
+          await new Promise(resolve => setTimeout(resolve, 800))
+          if (runRef.current !== runId || !aliveRef.current) return
+          let status
+          try {
+            status = await callRpc(rpc, 'codeupOAuthStatus', { accountId })
+            failures = 0
+          } catch (_error) {
+            failures += 1
+            if (failures >= 3) {
+              setBusy(false)
+              setPhase('error')
+              setError(t('codeupOAuthStatusError'))
+              return
+            }
+            continue
+          }
+          const attempt = status?.attempt
+          if (!attempt || attempt.id !== started.attemptId) continue
+          if (attempt.state === 'failed') {
+            setBusy(false)
+            setPhase('error')
+            setError(attempt.error || t('codeupOAuthFailed'))
+            return
+          }
+          if (attempt.state === 'cancelled') {
+            setBusy(false)
+            setPhase('idle')
+            setAuthorizeUrl('')
+            return
+          }
+          if (attempt.state === 'authorized') {
+            await finishAuthorized(accountId, runId, status)
+            return
+          }
+        }
+        if (runRef.current === runId) {
+          setBusy(false)
+          setPhase('error')
+          setError(t('codeupOAuthTimeout'))
+        }
+      }
+
+      const startOAuth = () => {
+        if (busy || phase === 'pending' || phase === 'starting') return
+        if (!newAccountIdRef.current && !existingId) newAccountIdRef.current = globalThis.crypto.randomUUID()
+        const accountId = existingId || newAccountIdRef.current
+        const runId = runRef.current + 1
+        runRef.current = runId
+        let popup = null
+        try {
+          if (typeof window !== 'undefined' && typeof window.open === 'function') {
+            popup = window.open('about:blank', '_blank')
+          }
+        } catch (_error) { popup = null }
+        popupRef.current = popup
+        if (popup) { try { popup.opener = null } catch (_error) {} }
+        setPhase('starting')
+        setError('')
+        setAuthorizeUrl('')
+        setBusy(true)
+        void (async () => {
+          try {
+            const started = await callRpc(rpc, 'codeupOAuthLogin', { accountId })
+            if (runRef.current !== runId || !aliveRef.current) return
+            setBusy(false)
+            setPhase('pending')
+            setAuthorizeUrl(started.authorizeUrl || '')
+            if (popup && !popup.closed) {
+              try { popup.location.replace(started.authorizeUrl) } catch (_error) { closePopup() }
+            }
+            await pollOAuth(accountId, started, runId)
+          } catch (_error) {
+            closePopup()
+            if (runRef.current !== runId || !aliveRef.current) return
+            setBusy(false)
+            setPhase('error')
+            setError(codeupOAuthErrorMessage(_error, t('codeupOAuthFailed')))
+          }
+        })()
+      }
+
+      const cancelOAuth = () => {
+        const accountId = existingId || newAccountIdRef.current
+        runRef.current += 1
+        closePopup()
+        setBusy(false)
+        setPhase('idle')
+        setAuthorizeUrl('')
+        setError('')
+        if (accountId) void callRpc(rpc, 'codeupOAuthCancel', { accountId }).catch(() => {})
+      }
+
+      const logoutOAuth = () => {
+        if (!existingId || busy) return
+        setBusy(true)
+        setError('')
+        void (async () => {
+          try {
+            await callRpc(rpc, 'codeupOAuthLogout', { accountId: existingId })
+            if (!aliveRef.current) return
+            setConnected(false)
+            setProfile(null)
+          } catch (_error) {
+            if (aliveRef.current) setError(codeupOAuthErrorMessage(_error, t('codeupOAuthLogoutError')))
+          } finally {
+            if (aliveRef.current) setBusy(false)
+          }
+        })()
+      }
+
+      const pending = phase === 'pending' || phase === 'starting'
+      return h('div', { className: `${CN}__oauthPanel` },
+        h('p', { className: `${CN}__oauthTitle` }, t('codeupOAuthTitle')),
+        h('p', { className: `${CN}__hint` }, t('codeupOAuthDescription')),
+        connected && h('p', { className: `${CN}__oauthConnected`, role: 'status' },
+          t('codeupOAuthConnected') + (profile?.username ? ` · ${profile.username}` : '')),
+        existingId && !connected && phase !== 'pending' && h('p', { className: `${CN}__hint` }, t('codeupOAuthNotConnected')),
+        phase === 'starting' && h('p', { className: `${CN}__hint` }, t('codeupOAuthStarting')),
+        phase === 'pending' && h('div', { className: `${CN}__oauthPending` },
+          h('p', { className: `${CN}__hint` }, t('codeupOAuthPending')),
+          authorizeUrl && h('a', {
+            href: authorizeUrl, target: '_blank', rel: 'noopener noreferrer',
+            className: `${CN}__oauthLink`, 'data-action': 'codeup-oauth-open',
+          }, t('codeupOAuthOpenPage'))),
+        error && h('p', { className: `${CN}__error`, role: 'alert' }, error),
+        h('div', { className: `${CN}__oauthActions` },
+          !pending && h('button', {
+            type: 'button',
+            className: `${CN}__button${connected ? '' : ` ${CN}__buttonPrimary`}`,
+            'data-action': 'codeup-oauth-login',
+            disabled: busy,
+            onClick: startOAuth,
+          }, busy ? t('codeupOAuthStarting') : (existingId ? t('codeupOAuthReauthorize') : t('codeupOAuthLogin'))),
+          phase === 'pending' && h('button', {
+            type: 'button', className: `${CN}__button`, 'data-action': 'codeup-oauth-cancel',
+            onClick: cancelOAuth,
+          }, t('codeupOAuthCancel')),
+          existingId && connected && !pending && h('button', {
+            type: 'button', className: `${CN}__button`, 'data-action': 'codeup-oauth-logout',
+            disabled: busy, onClick: logoutOAuth,
+          }, busy ? t('codeupOAuthLoggingOut') : t('codeupOAuthLogout'))),
+      )
+    }
 
     function AccountFormFields({
       t, formId, busy, error, mode, platform, setPlatform,
       username, setUsername, token, setToken, onSubmit,
+      rpc, form, account, onOAuthCompleted,
     }) {
       const editing = mode === 'edit'
       const platformOptions = PLATFORMS.map(item => ({ value: item.id, label: item.name }))
@@ -27,6 +264,10 @@
             ariaLabel: t('platform'),
             onChange: setPlatform,
           }),
+        ),
+        platform === 'codeup' && h('div', { className: `${CN}__oauthSection` },
+          h(CodeupOAuthPanel, { t, rpc, form, account: account || null, onCompleted: onOAuthCompleted }),
+          h('p', { className: `${CN}__oauthDivider` }, t('codeupOAuthManualDivider')),
         ),
         h('div', { className: `${CN}__field` },
           h('label', { htmlFor: `${formId}-username` }, t('username')),
@@ -436,6 +677,9 @@
                   return
                 }
               }
+              if (target.platform === 'codeup' && platform !== 'codeup') {
+                try { await callRpc(rpc, 'codeupOAuthLogout', { accountId: target.id }) } catch (_error) { /* Best effort. */ }
+              }
               resetFields()
               setModal({ kind: 'list', accountId: '', returnToList: false })
             } catch (_error) {
@@ -510,6 +754,9 @@
               return
             }
             try { await credentials.unset(tokenRef(target.id)) } catch (_error) { /* Best effort. */ }
+            if (target.platform === 'codeup') {
+              try { await callRpc(rpc, 'codeupOAuthLogout', { accountId: target.id }) } catch (_error) { /* Best effort. */ }
+            }
             setDeletingId('')
           } catch (_error) {
             setError('deleteError')
@@ -517,6 +764,16 @@
             setBusy(false)
           }
         })()
+      }
+
+      const completeOAuthAccount = () => {
+        resetFields()
+        setError('')
+        setDeletingId('')
+        const returnToList = modal.kind === 'edit' || modal.returnToList
+        setModal(returnToList
+          ? { kind: 'list', accountId: '', returnToList: false }
+          : { kind: 'closed', accountId: '', returnToList: false })
       }
 
       const selectAccount = (accountId) => {
@@ -672,6 +929,10 @@
               token,
               setToken,
               onSubmit: submitAccountForm,
+              rpc,
+              form,
+              account: editingAccount,
+              onOAuthCompleted: completeOAuthAccount,
             })),
         isPromptModalOpen && h(PromptSettingsModal, {
           t,

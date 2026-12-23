@@ -9,6 +9,7 @@
 | `src/index.js` | 插件入口与 volatile 配置 Schema（账户元数据、默认选中账户、`autoPrompt` 模板与 `specVariants`） |
 | `src/issue-rpc.js` | `/dsh-dev-dashboard` HTTP JSON RPC 总路由、请求参数校验、凭证引用转换与错误脱敏封装 |
 | `src/codeup.js` / `src/github.js` | Codeup（云效）与 GitHub 平台 REST API 适配层（工作项、详情、关联仓库、分支与 MR/PR） |
+| `src/codeup-oauth.js` | 云效 OAuth 2.0 授权码 + PKCE 登录：元数据发现、动态客户端注册、本机回调、令牌刷新与 credentials grant 记录 |
 | `src/rich-text.js` | HTML / JsonML 富文本到 Markdown 的共享规范化管线（Host 与前端 bundle 共用真源） |
 | `src/clone.js` / `src/clone-utils.js` | 仓库克隆、`direct` / `integration` 分支与 Git Worktree 准备、`exp/` 实验项目原地施工例外、`sameBranchName` 分支比较 |
 | `src/workflow-order-store.js` | 单任务/PR 派工单（`.agent-workflows/<workflowId>.json`）的读写、任务关联检索与乐观锁落盘 |
@@ -38,7 +39,7 @@
 
 ## 三、数据源边界与跨仓契约
 
-1. **远端平台数据源**：通过 `codeup.js` 与 `github.js` 访问云效及 GitHub API；访问令牌仅在 Host 侧经 `DSH_GIT_WORKBENCH_*` 凭证引用读取，绝不下发到浏览器端。
+1. **远端平台数据源**：通过 `codeup.js` 与 `github.js` 访问云效及 GitHub API；个人访问令牌来自 `DSH_GIT_WORKBENCH_*` 凭证引用；云效 OAuth 授权保存在 DSH credentials 的 `grant` 记录中，二者都只在 Host 侧读取，绝不下发到浏览器端。
 2. **本地工作流文件真源**：默认位于 `<projectBaseDir>/.agent-workflows/`，与 `git-workflow-mcp` 共享同一目录契约。
 3. **跨仓库真源与 Vendor 关系**：
    - `git-workflow-mcp/prompt-templates.mjs` 是任务与 PR 提示词模板的唯一真源，`workflow-prompts.js` 动态加载该模块。
