@@ -914,34 +914,12 @@ function renderModal() {
           <textarea class="textarea" id="create-description" name="description" placeholder="输入工作项描述"></textarea>
         </div>
         <div class="form-section">
-          <div class="form-section-title">关联代码（可选）</div>
-          <div class="form-grid">
-            <div class="form-row">
-              <label for="create-relation-repo">代码库</label>
-              <select class="select" id="create-relation-repo" name="relationProjectId">${repoSelectOptions(modal.relationProjectId || '', '不关联代码库')}</select>
-            </div>
-            <div class="form-row">
-              <label for="create-relation-category">关联类型</label>
-              <select class="select" id="create-relation-category" name="relationCategory">
-                <option value="codeupBranch"${(modal.relationCategory || 'codeupBranch') === 'codeupBranch' ? ' selected' : ''}>分支</option>
-                <option value="codeupCommit"${modal.relationCategory === 'codeupCommit' ? ' selected' : ''}>提交</option>
-                <option value="codeupMergeRequest"${modal.relationCategory === 'codeupMergeRequest' ? ' selected' : ''}>合并请求</option>
-              </select>
-            </div>
-            <div class="form-row">
-              <label for="create-relation-identifier" id="create-relation-label">${esc(relationMissingHint(modal.relationCategory || 'codeupBranch'))}</label>
-              <div id="create-relation-identifier-wrap">${identifierControlHtml(modal, {
-                id: 'create-relation-identifier',
-                name: 'relationIdentifier',
-                category: modal.relationCategory || 'codeupBranch',
-              })}</div>
-            </div>
-            <div class="form-row">
-              <label for="create-relation-title">资源标题（可选）</label>
-              <input class="input" id="create-relation-title" name="relationTitle" placeholder="例如：feat/login" />
-            </div>
+          <div class="form-section-title">关联代码（可选，可关联多个仓库）</div>
+          <div class="relation-list">${relationRowsHtml(modal, { placeholder: '不关联代码库' })}</div>
+          <div class="actions" style="margin-top:8px">
+            <button type="button" class="btn btn-sm" data-action="add-relation-row">＋ 添加代码关联</button>
           </div>
-          <div class="hint" style="margin-top:6px">云效不支持直接把“仓库”作为外部资源关联；这里通过关联仓库下的分支、提交或合并请求建立工作项与仓库的关联。</div>
+          <div class="hint" style="margin-top:6px">云效不支持直接把“仓库”作为外部资源关联；这里通过关联仓库下的分支、提交或合并请求建立工作项与仓库的关联。可添加多条关联多个仓库。</div>
         </div>
       </div>
     `
@@ -1006,34 +984,15 @@ function renderModal() {
   if (modal.type === 'link-code') {
     const body = `
       <div class="form-grid">
-        <div class="form-row">
-          <label for="link-repo">代码库</label>
-          <select class="select" id="link-repo" name="projectId" required>${repoSelectOptions(modal.projectId || '', '请选择代码库')}</select>
-        </div>
-        <div class="form-row">
-          <label for="link-category">关联类型</label>
-          <select class="select" id="link-category" name="category">
-            <option value="codeupBranch"${(modal.relationCategory || 'codeupBranch') === 'codeupBranch' ? ' selected' : ''}>分支</option>
-            <option value="codeupCommit"${modal.relationCategory === 'codeupCommit' ? ' selected' : ''}>提交</option>
-            <option value="codeupMergeRequest"${modal.relationCategory === 'codeupMergeRequest' ? ' selected' : ''}>合并请求</option>
-          </select>
+        <div class="form-row full">
+          <div class="hint">可以一次关联多个代码库下的分支、提交或合并请求；点击「添加代码关联」继续添加。</div>
         </div>
         <div class="form-row full">
-          <label for="link-identifier" id="link-identifier-label">${esc(relationMissingHint(modal.relationCategory || 'codeupBranch'))}</label>
-          <div id="link-identifier-wrap">${identifierControlHtml(modal, {
-            id: 'link-identifier',
-            name: 'identifier',
-            category: modal.relationCategory || 'codeupBranch',
-          })}</div>
-          <span class="hint">关联记录会显示在云效工作项的关联代码中，并让工作项与该代码库建立可查询的关联。分支请从已加载的分支列表中直接选择。</span>
-        </div>
-        <div class="form-row">
-          <label for="link-title">资源标题（可选）</label>
-          <input class="input" id="link-title" name="title" placeholder="例如：feat/login" />
-        </div>
-        <div class="form-row">
-          <label for="link-url">直达链接（可选）</label>
-          <input class="input" id="link-url" name="url" placeholder="https://codeup.aliyun.com/..." />
+          <div class="relation-list">${relationRowsHtml(modal, { placeholder: '请选择代码库' })}</div>
+          <div class="actions" style="margin-top:8px">
+            <button type="button" class="btn btn-sm" data-action="add-relation-row">＋ 添加代码关联</button>
+          </div>
+          <span class="hint">关联记录会显示在云效工作项的关联代码中，并让工作项与对应代码库建立可查询的关联。分支请从已加载的分支列表中直接选择。</span>
         </div>
       </div>
     `
@@ -1347,13 +1306,7 @@ function openCreateModal() {
     selections: { assignedTo: null, participants: [], trackers: [] },
     members: [],
     membersLoading: false,
-    relationCategory: 'codeupBranch',
-    relationProjectId: '',
-    branches: [],
-    branchesLoading: false,
-    branchesHasMore: false,
-    branchError: '',
-    branchRequestId: 0,
+    relations: [createRelationEntry()],
     error: '',
     submitting: false,
   }
@@ -1434,13 +1387,7 @@ function openLinkCodeModal() {
     type: 'link-code',
     workitemId: state.detail.id,
     workitemLabel: state.detail.subject || state.detail.serialNumber || '',
-    projectId: '',
-    relationCategory: 'codeupBranch',
-    branches: [],
-    branchesLoading: false,
-    branchesHasMore: false,
-    branchError: '',
-    branchRequestId: 0,
+    relations: [createRelationEntry()],
     error: '',
     submitting: false,
   }
@@ -1471,81 +1418,183 @@ function isContinueStatus(item) {
   return !/(待处理|待确认|新建|未开始|就绪|todo|new|to do)/.test(name)
 }
 
-function branchOptionsHtml(branches) {
+function branchOptionsHtml(branches, selected = '') {
   const sorted = [...(branches || [])].sort((left, right) => {
     if (Boolean(left.defaultBranch) !== Boolean(right.defaultBranch)) return left.defaultBranch ? -1 : 1
     return String(left.name || '').localeCompare(String(right.name || ''))
   })
   return '<option value="">请选择分支</option>' + sorted.map(branch => (
-    `<option value="${esc(branch.name)}">${esc(branch.name)}${branch.defaultBranch ? '（默认）' : ''}</option>`
+    `<option value="${esc(branch.name)}"${branch.name === selected ? ' selected' : ''}>${esc(branch.name)}${branch.defaultBranch ? '（默认）' : ''}</option>`
   )).join('')
 }
 
-function identifierControlHtml(modal, { id, name, category }) {
-  if (category === 'codeupBranch') {
-    const options = modal.branchesLoading
-      ? '<option value="">加载分支中…</option>'
-      : branchOptionsHtml(modal.branches)
-    const errorHint = modal.branchError
-      ? `<span class="hint" style="color:var(--cw-danger)">${esc(modal.branchError)}</span>`
-      : ''
-    const moreHint = modal.branchesHasMore ? '<span class="hint">仅显示前 100 个分支，请用工具按关键词搜索更多分支。</span>' : ''
-    return `<select class="select" id="${id}" name="${name}" required ${modal.branchesLoading ? 'disabled' : ''}>${options}</select>${errorHint}${moreHint}`
+function createRelationEntry() {
+  return {
+    projectId: '',
+    category: 'codeupBranch',
+    identifier: '',
+    title: '',
+    url: '',
+    branches: [],
+    branchesLoading: false,
+    branchesHasMore: false,
+    branchError: '',
+    branchRequestId: 0,
   }
-  const hint = relationMissingHint(category)
-  return `<input class="input" id="${id}" name="${name}" placeholder="输入${hint}" required />`
 }
 
-async function loadModalBranches(modal, kind) {
-  const repositoryId = kind === 'link' ? modal.projectId : modal.relationProjectId
-  if (!repositoryId) {
-    modal.branches = []
-    modal.branchesHasMore = false
-    modal.branchError = ''
-    modal.branchesLoading = false
-    updateModalIdentifierControl(modal, kind)
+function relationIdentifierControlHtml(entry, index) {
+  const category = entry.category || 'codeupBranch'
+  if (category === 'codeupBranch') {
+    const options = entry.branchesLoading
+      ? '<option value="">加载分支中…</option>'
+      : branchOptionsHtml(entry.branches, entry.identifier || '')
+    const errorHint = entry.branchError
+      ? `<span class="hint" style="color:var(--cw-danger)">${esc(entry.branchError)}</span>`
+      : ''
+    const moreHint = entry.branchesHasMore ? '<span class="hint">仅显示前 100 个分支，请用工具按关键词搜索更多分支。</span>' : ''
+    return `<select class="select" data-relation-field="identifier" data-relation-index="${index}" ${entry.branchesLoading ? 'disabled' : ''}>${options}</select>${errorHint}${moreHint}`
+  }
+  const hint = relationMissingHint(category)
+  return `<input class="input" data-relation-field="identifier" data-relation-index="${index}" value="${esc(entry.identifier || '')}" placeholder="输入${hint}" />`
+}
+
+function relationRowsHtml(modal, { placeholder = '请选择代码库' } = {}) {
+  const entries = Array.isArray(modal.relations) && modal.relations.length ? modal.relations : [createRelationEntry()]
+  return entries.map((entry, index) => {
+    const category = entry.category || 'codeupBranch'
+    const categoryOptions = [
+      ['codeupBranch', '分支'],
+      ['codeupCommit', '提交'],
+      ['codeupMergeRequest', '合并请求'],
+    ].map(([value, label]) => `<option value="${value}"${category === value ? ' selected' : ''}>${label}</option>`).join('')
+    return `
+      <div class="relation-entry" data-relation-index="${index}">
+        <div class="relation-entry-head">
+          <span class="form-section-title">代码关联 ${index + 1}</span>
+          ${entries.length > 1 ? `<button type="button" class="btn btn-sm" data-action="remove-relation-row" data-index="${index}">移除</button>` : ''}
+        </div>
+        <div class="form-grid">
+          <div class="form-row">
+            <label>代码库</label>
+            <select class="select" data-relation-field="projectId" data-relation-index="${index}">${repoSelectOptions(entry.projectId || '', placeholder)}</select>
+          </div>
+          <div class="form-row">
+            <label>关联类型</label>
+            <select class="select" data-relation-field="category" data-relation-index="${index}">${categoryOptions}</select>
+          </div>
+          <div class="form-row">
+            <label data-relation-label="${index}">${esc(relationMissingHint(category))}</label>
+            <div data-relation-identifier-wrap="${index}">${relationIdentifierControlHtml(entry, index)}</div>
+          </div>
+          <div class="form-row">
+            <label>资源标题（可选）</label>
+            <input class="input" data-relation-field="title" data-relation-index="${index}" value="${esc(entry.title || '')}" placeholder="例如：feat/login" />
+          </div>
+          <div class="form-row">
+            <label>直达链接（可选）</label>
+            <input class="input" data-relation-field="url" data-relation-index="${index}" value="${esc(entry.url || '')}" placeholder="https://codeup.aliyun.com/..." />
+          </div>
+        </div>
+      </div>
+    `
+  }).join('')
+}
+
+function updateRelationIdentifier(modal, index) {
+  const entry = modal.relations?.[index]
+  if (!entry) return
+  const wrap = document.querySelector(`[data-relation-identifier-wrap="${index}"]`)
+  if (wrap) wrap.innerHTML = relationIdentifierControlHtml(entry, index)
+  const label = document.querySelector(`[data-relation-label="${index}"]`)
+  if (label) label.textContent = relationMissingHint(entry.category || 'codeupBranch')
+}
+
+async function loadRelationBranches(modal, index) {
+  const entry = modal.relations?.[index]
+  if (!entry) return
+  if (!entry.projectId) {
+    entry.branches = []
+    entry.branchesHasMore = false
+    entry.branchError = ''
+    entry.branchesLoading = false
+    updateRelationIdentifier(modal, index)
     return
   }
-  const requestId = (modal.branchRequestId || 0) + 1
-  modal.branchRequestId = requestId
-  modal.branchesLoading = true
-  modal.branchError = ''
-  updateModalIdentifierControl(modal, kind)
+  const requestId = (entry.branchRequestId || 0) + 1
+  entry.branchRequestId = requestId
+  entry.branchesLoading = true
+  entry.branchError = ''
+  updateRelationIdentifier(modal, index)
   try {
     const result = await callTool('codeup_list_branches', {
       organizationId: state.orgId,
-      repositoryId,
+      repositoryId: entry.projectId,
       page: 1,
       pageSize: 100,
       sort: 'name_asc',
     })
-    if (state.modal !== modal || modal.branchRequestId !== requestId) return
-    modal.branches = result.items || []
-    modal.branchesHasMore = Boolean(result.hasMore)
+    if (state.modal !== modal || modal.relations?.[index] !== entry || entry.branchRequestId !== requestId) return
+    entry.branches = result.items || []
+    entry.branchesHasMore = Boolean(result.hasMore)
+    entry.branchesLoading = false
   } catch (error) {
-    if (state.modal !== modal || modal.branchRequestId !== requestId) return
-    modal.branches = []
-    modal.branchesHasMore = false
-    modal.branchError = `加载分支失败：${error.message}`
-  } finally {
-    if (state.modal === modal && modal.branchRequestId === requestId) {
-      modal.branchesLoading = false
-      updateModalIdentifierControl(modal, kind)
-    }
+    if (state.modal !== modal || modal.relations?.[index] !== entry || entry.branchRequestId !== requestId) return
+    entry.branches = []
+    entry.branchesHasMore = false
+    entry.branchesLoading = false
+    entry.branchError = `加载分支失败：${error.message}`
+  }
+  updateRelationIdentifier(modal, index)
+}
+
+function captureModalFormValues() {
+  const form = document.getElementById('modal-form')
+  if (!form) return {}
+  const values = {}
+  for (const element of form.elements) {
+    if (!element.name || element.closest('.relation-entry')) continue
+    if (element.type === 'checkbox' || element.type === 'radio') values[element.name] = element.checked
+    else if (element.tagName === 'SELECT' && element.multiple) values[element.name] = [...element.selectedOptions].map(option => option.value)
+    else values[element.name] = element.value
+  }
+  return values
+}
+
+function restoreModalFormValues(values) {
+  const form = document.getElementById('modal-form')
+  if (!form) return
+  for (const element of form.elements) {
+    if (!element.name || element.closest('.relation-entry')) continue
+    if (!Object.prototype.hasOwnProperty.call(values, element.name)) continue
+    element.value = values[element.name]
   }
 }
 
-function updateModalIdentifierControl(modal, kind) {
-  const wrap = document.getElementById(kind === 'link' ? 'link-identifier-wrap' : 'create-relation-identifier-wrap')
-  if (!wrap) return
-  const category = modal.relationCategory || 'codeupBranch'
-  wrap.innerHTML = identifierControlHtml(modal, {
-    id: kind === 'link' ? 'link-identifier' : 'create-relation-identifier',
-    name: kind === 'link' ? 'identifier' : 'relationIdentifier',
-    category,
+function collectModalRelations(modal) {
+  const failures = []
+  const relations = []
+  const entries = Array.isArray(modal.relations) ? modal.relations : []
+  entries.forEach((entry, index) => {
+    const position = `第 ${index + 1} 项`
+    const projectId = String(entry.projectId || '').trim()
+    const category = entry.category || 'codeupBranch'
+    const identifier = String(entry.identifier || '').trim()
+    const title = String(entry.title || '').trim()
+    const url = String(entry.url || '').trim()
+    if (!projectId && !identifier && !title && !url) return
+    if (!projectId) failures.push(`${position}缺少 代码库`)
+    if (!identifier) failures.push(`${position}缺少 ${relationMissingHint(category)}`)
+    if (!projectId || !identifier) return
+    const relation = { category, projectId }
+    if (category === 'codeupBranch') relation.branchName = identifier
+    else if (category === 'codeupCommit') relation.commitSha = identifier
+    else relation.mergeRequestId = identifier
+    if (title) relation.title = title
+    if (url) relation.url = url
+    relations.push(relation)
   })
-  const label = document.getElementById(kind === 'link' ? 'link-identifier-label' : 'create-relation-label')
-  if (label) label.textContent = relationMissingHint(category)
+  return { relations, failures }
 }
 
 function buildWorkItemPrompt(isContinue) {
@@ -1596,17 +1645,12 @@ async function submitModal(form) {
     if (!spaceId) missing.push('项目（spaceId）')
     if (!workitemTypeId) missing.push('工作项类型（workitemTypeId）')
     if (!subject) missing.push('标题（subject）')
-    const relationRepoId = get('relationProjectId')
-    const relationCategory = get('relationCategory') || 'codeupBranch'
-    const relationIdentifier = get('relationIdentifier')
-    if (relationRepoId && !relationIdentifier) {
-      missing.push(`关联代码的${relationMissingHint(relationCategory)}（relationIdentifier）`)
-    }
-    if (!relationRepoId && relationIdentifier) {
-      missing.push('关联代码的代码库（relationProjectId）')
-    }
-    if (missing.length > 0) {
-      modal.error = `缺少：${missing.join('、')}。请补充后再提交。`
+    const relationResult = collectModalRelations(modal)
+    if (missing.length > 0 || relationResult.failures.length > 0) {
+      const parts = []
+      if (missing.length > 0) parts.push(`缺少：${missing.join('、')}`)
+      if (relationResult.failures.length > 0) parts.push(`代码关联校验失败：${relationResult.failures.join('；')}`)
+      modal.error = `${parts.join('；')}。请补充后再提交。`
       renderModal()
       return
     }
@@ -1623,16 +1667,8 @@ async function submitModal(form) {
     if (participants.length) args.participants = participants
     const trackers = get('trackers').split(',').map(item => item.trim()).filter(Boolean)
     if (trackers.length) args.trackers = trackers
-    if (relationRepoId && relationIdentifier) {
-      const relation = {
-        category: relationCategory,
-        projectId: relationRepoId,
-      }
-      if (get('relationTitle')) relation.title = get('relationTitle')
-      if (relationCategory === 'codeupBranch') relation.branchName = relationIdentifier
-      else if (relationCategory === 'codeupCommit') relation.commitSha = relationIdentifier
-      else relation.mergeRequestId = relationIdentifier
-      args.codeRelations = [relation]
+    if (relationResult.relations.length > 0) {
+      args.codeRelations = relationResult.relations
     }
     modal.submitting = true
     renderModal()
@@ -1701,30 +1737,24 @@ async function submitModal(form) {
   }
 
   if (modal.type === 'link-code') {
-    const projectId = get('projectId')
-    const category = get('category') || 'codeupBranch'
-    const identifier = get('identifier')
-    const missing = []
-    if (!projectId) missing.push('代码库（projectId）')
-    if (!identifier) missing.push(`${relationMissingHint(category)}（identifier）`)
-    if (missing.length > 0) {
-      modal.error = `缺少：${missing.join('、')}。请补充后再关联。`
+    const relationResult = collectModalRelations(modal)
+    if (relationResult.failures.length > 0) {
+      modal.error = `代码关联校验失败：${relationResult.failures.join('；')}。请补齐后再关联。`
       renderModal()
       return
     }
-    const relation = { category, projectId }
-    if (category === 'codeupBranch') relation.branchName = identifier
-    else if (category === 'codeupCommit') relation.commitSha = identifier
-    else relation.mergeRequestId = identifier
-    if (get('title')) relation.title = get('title')
-    if (get('url')) relation.url = get('url')
+    if (relationResult.relations.length === 0) {
+      modal.error = '缺少：至少一条代码关联（代码库及对应分支/提交/合并请求标识）。'
+      renderModal()
+      return
+    }
     modal.submitting = true
     renderModal()
     try {
       await callTool('codeup_update_work_item', {
         organizationId: state.orgId,
         workitemId: modal.workitemId,
-        codeRelations: [relation],
+        codeRelations: relationResult.relations,
       })
       modal.submitting = false
       state.modal = null
@@ -1861,6 +1891,27 @@ async function handleAction(action, target) {
         const copied = await copyText(prompt)
         toast(`无法直接发送到对话（${error?.message || '未知原因'}）${copied ? '。提示词已复制到剪贴板，请粘贴到 ZCode 输入框发送。' : '。请手动复制工作项信息后在对话中发起任务。'}`, true)
       }
+      return
+    }
+    case 'add-relation-row': {
+      const modal = state.modal
+      if (!modal || !['create', 'link-code'].includes(modal.type)) return
+      const preserved = captureModalFormValues()
+      modal.relations = Array.isArray(modal.relations) ? [...modal.relations, createRelationEntry()] : [createRelationEntry()]
+      renderModal()
+      restoreModalFormValues(preserved)
+      return
+    }
+    case 'remove-relation-row': {
+      const modal = state.modal
+      if (!modal || !Array.isArray(modal.relations)) return
+      const index = Number(target.dataset.index)
+      if (!Number.isInteger(index) || index < 0 || index >= modal.relations.length) return
+      const preserved = captureModalFormValues()
+      modal.relations.splice(index, 1)
+      if (modal.relations.length === 0) modal.relations.push(createRelationEntry())
+      renderModal()
+      restoreModalFormValues(preserved)
       return
     }
     case 'open-create':
@@ -2034,7 +2085,15 @@ function bindEvents() {
 
   document.addEventListener('input', (event) => {
     const target = event.target
-    if (!target || !target.classList || !target.classList.contains('picker-input')) return
+    if (!target || !target.classList) return
+    if (target.matches && target.matches('[data-relation-field]') && !target.matches('select[data-relation-field]')) {
+      const index = Number(target.dataset.relationIndex)
+      const field = target.dataset.relationField
+      const entry = state.modal?.relations?.[index]
+      if (entry) entry[field] = target.value
+      return
+    }
+    if (!target.classList.contains('picker-input')) return
     const container = target.closest('.people-picker')
     const modal = state.modal
     if (!container || !modal) return
@@ -2117,39 +2176,33 @@ function bindEvents() {
       loadModalTypes()
       return
     }
-    if (target.id === 'create-relation-repo' && state.modal?.type === 'create') {
-      state.modal.relationProjectId = target.value
-      if ((state.modal.relationCategory || 'codeupBranch') === 'codeupBranch') {
-        loadModalBranches(state.modal, 'create')
+    if (target.matches && target.matches('select[data-relation-field]') && state.modal?.relations) {
+      const index = Number(target.dataset.relationIndex)
+      const field = target.dataset.relationField
+      const entry = state.modal.relations[index]
+      if (!entry) return
+      if (field === 'projectId') {
+        entry.projectId = target.value
+        entry.identifier = ''
+        entry.branches = []
+        entry.branchesHasMore = false
+        entry.branchError = ''
+        if ((entry.category || 'codeupBranch') === 'codeupBranch') loadRelationBranches(state.modal, index)
+        else updateRelationIdentifier(state.modal, index)
+        return
       }
-      return
-    }
-    if (target.id === 'create-relation-category' && state.modal?.type === 'create') {
-      state.modal.relationCategory = target.value
-      updateModalIdentifierControl(state.modal, 'create')
-      if (state.modal.relationCategory === 'codeupBranch'
-        && state.modal.relationProjectId
-        && state.modal.branches.length === 0
-        && !state.modal.branchesLoading) {
-        loadModalBranches(state.modal, 'create')
+      if (field === 'category') {
+        entry.category = target.value
+        entry.identifier = ''
+        if ((entry.category || 'codeupBranch') === 'codeupBranch' && entry.projectId) {
+          loadRelationBranches(state.modal, index)
+        } else {
+          updateRelationIdentifier(state.modal, index)
+        }
+        return
       }
-      return
-    }
-    if (target.id === 'link-repo' && state.modal?.type === 'link-code') {
-      state.modal.projectId = target.value
-      if ((state.modal.relationCategory || 'codeupBranch') === 'codeupBranch') {
-        loadModalBranches(state.modal, 'link')
-      }
-      return
-    }
-    if (target.id === 'link-category' && state.modal?.type === 'link-code') {
-      state.modal.relationCategory = target.value
-      updateModalIdentifierControl(state.modal, 'link')
-      if (state.modal.relationCategory === 'codeupBranch'
-        && state.modal.projectId
-        && state.modal.branches.length === 0
-        && !state.modal.branchesLoading) {
-        loadModalBranches(state.modal, 'link')
+      if (field === 'identifier') {
+        entry.identifier = target.value
       }
       return
     }

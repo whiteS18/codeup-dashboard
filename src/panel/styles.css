@@ -294,6 +294,19 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .form-row .input, .form-row .select, .form-row .textarea { width: 100%; max-width: none; }
 .form-section { grid-column: 1 / -1; border-top: 1px solid var(--cw-border); margin-top: 4px; padding-top: 10px; }
 .form-section-title { font-weight: 650; font-size: 12.5px; margin-bottom: 6px; }
+.relation-entry + .relation-entry {
+  border-top: 1px solid var(--cw-border);
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.relation-entry-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.relation-entry-head .form-section-title { margin: 0; }
 .people-picker { position: relative; }
 .picker-menu {
   position: absolute;

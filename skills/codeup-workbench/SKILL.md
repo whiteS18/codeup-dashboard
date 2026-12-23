@@ -34,7 +34,7 @@ description: 使用云效 Codeup 工作台工具查询、创建和修改云效�
 
 因此实现工作项与仓库关联时：
 
-- 通过 `codeup_link_work_item_code` 或 `codeup_update_work_item` 的 `codeRelations`，给工作项关联**该仓库下的分支 / 提交 / 合并请求**（必须提供 `projectId` 及 `branchName` / `commitSha` / `mergeRequestId`）。这会在云效工作项的关联代码中生效，并可通过 `codeup_get_work_item_repositories` 反查到仓库。
+- 通过 `codeup_link_work_item_code` 或 `codeup_update_work_item` 的 `codeRelations`（数组，可一次传多条，支持跨多个仓库），给工作项关联**该仓库下的分支 / 提交 / 合并请求**（必须提供 `projectId` 及 `branchName` / `commitSha` / `mergeRequestId`）。这会在云效工作项的关联代码中生效，并可通过 `codeup_get_work_item_repositories` 反查到仓库。
 - 若项目配置了名称包含「仓库 / 代码库」的自定义文本字段，可把仓库 URL 写入 `customFieldValues`（`codeup_get_workitem_fields` 查看字段 ID）；这只是文本记录，不是结构化仓库关联。
 - 新建合并请求时传入 `workItemIds`，可将工作项关联到该合并请求及其所属代码库。
 - 向用户说明上述限制，不要声称可以直接把仓库作为工作项的外部资源关联。

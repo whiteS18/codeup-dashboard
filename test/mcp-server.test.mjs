@@ -302,18 +302,26 @@ test('MCP server routes tool calls against the Codeup API and validates create/u
         subject: '新标题',
         participants: ['user-1'],
         trackers: ['user-2'],
-        codeRelations: [{ category: 'codeupMergeRequest', projectId: 'repo-1', mergeRequestId: '7' }],
+        codeRelations: [
+          { category: 'codeupMergeRequest', projectId: 'repo-1', mergeRequestId: '7' },
+          { category: 'codeupBranch', projectId: 'repo-2', branchName: 'feat/multi' },
+        ],
       },
     })
     assert.equal(update.result.isError, undefined)
     assert.equal(update.result.structuredContent.updated.updatedFields.includes('subject'), true)
+    assert.equal(update.result.structuredContent.codeRelations.length, 2)
     assert.equal(update.result.structuredContent.codeRelations[0].id, 'rel-new')
     const put = mock.calls.find(call => call.pathname.endsWith('/workitems/wi-1') && call.method === 'PUT')
     assert.equal(put.body.subject, '新标题')
     assert.deepEqual(put.body.participants, ['user-1'])
     assert.deepEqual(put.body.trackers, ['user-2'])
-    const relationPost = mock.calls.find(call => call.pathname.endsWith('/extRelationRecords') && call.method === 'POST')
-    assert.equal(relationPost.body.category, 'codeupMergeRequest')
+    const relationPosts = mock.calls.filter(call => call.pathname.endsWith('/extRelationRecords') && call.method === 'POST')
+    assert.equal(relationPosts.length, 2)
+    assert.equal(relationPosts[0].body.category, 'codeupMergeRequest')
+    assert.equal(relationPosts[1].body.category, 'codeupBranch')
+    assert.equal(relationPosts[1].body.projectId, 'repo-2')
+    assert.equal(relationPosts[1].body.branchName, 'feat/multi')
 
     const unsupported = await mcp.request('tools/call', {
       name: 'codeup_link_work_item_code',
