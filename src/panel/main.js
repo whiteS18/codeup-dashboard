@@ -2119,6 +2119,19 @@ function bindEvents() {
     renderPickerMenu(container, multiple ? target.value : '')
   })
 
+  document.addEventListener('focusout', (event) => {
+    const target = event.target
+    if (!target || !target.classList || !target.classList.contains('picker-input')) return
+    const container = target.closest('.people-picker')
+    if (!container) return
+    if (event.relatedTarget && container.contains(event.relatedTarget)) return
+    setTimeout(() => {
+      if (container.contains(document.activeElement)) return
+      const menu = container.querySelector('.picker-menu')
+      if (menu) menu.hidden = true
+    }, 0)
+  })
+
   document.addEventListener('change', (event) => {
     const target = event.target
     if (!target) return
