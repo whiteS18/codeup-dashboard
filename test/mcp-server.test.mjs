@@ -36,6 +36,12 @@ function startMockYunxiao() {
     if (url.pathname === `/oapi/v1/projex/organizations/${ORG}/projects/space-1/workitemTypes`) {
       return send(200, [{ id: 'type-1', name: '任务', categoryId: 'Task', defaultType: true }])
     }
+    if (url.pathname === `/oapi/v1/projex/organizations/${ORG}/projects/space-1/members`) {
+      return send(200, [
+        { userId: 'user-1', userName: '测试用户', roleId: 'project.admin', roleName: '管理员' },
+        { userId: 'user-2', userName: '其他用户', roleId: 'project.member', roleName: '成员' },
+      ])
+    }
     if (url.pathname === `/oapi/v1/projex/organizations/${ORG}/workitems:search`) {
       return send(200, [{
         id: 'wi-1',
@@ -181,7 +187,8 @@ test('MCP server exposes tools and panel resource even without a token', async (
     assert.ok(names.includes('codeup_list_branches'))
     assert.ok(names.includes('codeup_open_external'))
     assert.ok(names.includes('codeup_copy_text'))
-    assert.equal(names.length, 21)
+    assert.ok(names.includes('codeup_list_project_members'))
+    assert.equal(names.length, 22)
     const listTool = tools.result.tools.find(tool => tool.name === 'codeup_list_work_items')
     assert.deepEqual(listTool.inputSchema.properties.cursor.type, ['object', 'null'])
     assert.deepEqual(listTool.inputSchema.properties.scope.enum, ['all', 'related', 'assigned', 'participant'])
@@ -226,6 +233,13 @@ test('MCP server routes tool calls against the Codeup API and validates create/u
 
     const projects = await mcp.request('tools/call', { name: 'codeup_list_projects', arguments: {} })
     assert.equal(projects.result.structuredContent.projects[0].id, 'space-1')
+
+    const members = await mcp.request('tools/call', {
+      name: 'codeup_list_project_members',
+      arguments: { spaceId: 'space-1' },
+    })
+    assert.equal(members.result.structuredContent.items.length, 2)
+    assert.equal(members.result.structuredContent.items[0].userName, '测试用户')
 
     const items = await mcp.request('tools/call', {
       name: 'codeup_list_work_items',

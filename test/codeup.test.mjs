@@ -404,6 +404,43 @@ test('detail derives the Yunxiao work item web URL from space, category and id',
   assert.deepEqual(detail.participants, [{ id: 'user-2', name: '参与人' }])
 })
 
+test('listProjectMembers queries project members with optional filters', async () => {
+  const { fetchImpl, calls } = mockFetch((call) => {
+    if (call.pathname === '/oapi/v1/platform/user') return jsonResponse(USER)
+    if (call.pathname === '/oapi/v1/platform/organizations') return jsonResponse([{ id: ORG, name: '组织一' }])
+    if (call.pathname.endsWith('/members')) {
+      return jsonResponse([
+        { userId: 'user-1', userName: '张三', roleId: 'project.admin', roleName: '管理员' },
+        { userId: 'user-2', userName: '李四', roleId: 'project.member', roleName: '成员' },
+      ])
+    }
+    throw new Error(`Unexpected request: ${call.method} ${call.url}`)
+  })
+  const api = createCodeupApi(fetchImpl)
+  const result = await api.listProjectMembers({
+    token: TOKEN,
+    organizationId: ORG,
+    spaceId: 'space-1',
+    name: '张',
+    roleId: 'project.admin',
+  })
+  assert.deepEqual(result.items[0], {
+    userId: 'user-1',
+    userName: '张三',
+    roleId: 'project.admin',
+    roleName: '管理员',
+    userAvatar: '',
+  })
+  const call = calls.find(entry => entry.pathname.endsWith('/members'))
+  assert.equal(call.pathname, `/oapi/v1/projex/organizations/${ORG}/projects/space-1/members`)
+  assert.equal(call.searchParams.get('name'), '张')
+  assert.equal(call.searchParams.get('roleId'), 'project.admin')
+  await assert.rejects(
+    () => api.listProjectMembers({ token: TOKEN, organizationId: ORG, spaceId: '' }),
+    /缺少：项目（spaceId）/,
+  )
+})
+
 test('http errors include sanitized API message and token is sent as header', async () => {
   const { fetchImpl } = mockFetch((call) => {
     assert.equal(call.headers['x-yunxiao-token'], TOKEN)

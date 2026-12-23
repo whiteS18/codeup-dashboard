@@ -29,6 +29,7 @@ const state = {
   loadingDetail: false,
   repoOptions: null,
   repoOptionsLoading: false,
+  membersCache: {},
   repos: [],
   repoPage: 1,
   repoHasMore: false,
@@ -367,6 +368,131 @@ function personFieldRowHtml(label, value) {
       </div>
     </div>
   `
+}
+
+function selectedPeopleList(modal, field) {
+  const value = modal?.selections?.[field]
+  if (Array.isArray(value)) return value.filter(person => person && person.userId)
+  return value && value.userId ? [value] : []
+}
+
+function peoplePickerHtml(modal, field, { id, multiple = false, placeholder = '搜索姓名并选择' } = {}) {
+  const selected = selectedPeopleList(modal, field)
+  const hiddenValue = multiple ? selected.map(person => person.userId).join(',') : (selected[0]?.userId || '')
+  const displayValue = multiple ? '' : (selected[0]?.userName || '')
+  const chips = multiple
+    ? selected.map(person => `<span class="picker-chip" data-user-id="${esc(person.userId)}"><span>${esc(person.userName || person.userId)}</span><button type="button" class="picker-chip-remove" data-field="${esc(field)}" data-user-id="${esc(person.userId)}" title="移除">×</button></span>`).join('')
+    : ''
+  return `
+    <div class="people-picker" data-people-picker="true" data-field="${esc(field)}" data-multiple="${multiple ? 'true' : 'false'}">
+      ${multiple ? `<div class="picker-chips" data-chips="${esc(field)}">${chips}</div>` : ''}
+      <input class="input picker-input" id="${esc(id)}" type="text" autocomplete="off" value="${esc(displayValue)}" placeholder="${esc(placeholder)}" />
+      <input type="hidden" name="${esc(field)}" value="${esc(hiddenValue)}" />
+      <div class="picker-menu" hidden></div>
+    </div>
+  `
+}
+
+function pickerMembersForModal(modal) {
+  const members = Array.isArray(modal?.members) ? [...modal.members] : []
+  const seen = new Set(members.map(member => member.userId))
+  for (const field of ['assignedTo', 'participants', 'trackers']) {
+    for (const person of selectedPeopleList(modal, field)) {
+      if (seen.has(person.userId)) continue
+      members.push({ userId: person.userId, userName: person.userName || person.userId, roleName: '' })
+      seen.add(person.userId)
+    }
+  }
+  return members
+}
+
+function syncPeoplePicker(container) {
+  const modal = state.modal
+  if (!modal || !container) return
+  const field = container.dataset.field
+  const multiple = container.dataset.multiple === 'true'
+  const input = container.querySelector('.picker-input')
+  const hidden = container.querySelector('input[type="hidden"]')
+  const selected = selectedPeopleList(modal, field)
+  if (multiple) {
+    if (hidden) hidden.value = selected.map(person => person.userId).join(',')
+    if (input) input.value = ''
+    const chips = container.querySelector(`[data-chips="${field}"]`)
+    if (chips) {
+      chips.innerHTML = selected.map(person => `<span class="picker-chip" data-user-id="${esc(person.userId)}"><span>${esc(person.userName || person.userId)}</span><button type="button" class="picker-chip-remove" data-field="${esc(field)}" data-user-id="${esc(person.userId)}" title="移除">×</button></span>`).join('')
+    }
+    return
+  }
+  const person = selected[0] || null
+  if (hidden) hidden.value = person?.userId || ''
+  if (input && person) input.value = person.userName || person.userId
+}
+
+function renderPickerMenu(container, query = '') {
+  const modal = state.modal
+  if (!modal || !container) return
+  const menu = container.querySelector('.picker-menu')
+  if (!menu) return
+  const field = container.dataset.field
+  const multiple = container.dataset.multiple === 'true'
+  const keyword = String(query || '').trim().toLowerCase()
+  const selectedIds = new Set(selectedPeopleList(modal, field).map(person => person.userId))
+  const members = pickerMembersForModal(modal)
+    .filter(member => !(multiple && selectedIds.has(member.userId)))
+    .filter((member) => {
+      if (!keyword) return true
+      return String(member.userName || '').toLowerCase().includes(keyword)
+        || String(member.userId || '').toLowerCase().includes(keyword)
+    })
+  const options = members.slice(0, 100).map(member => `
+    <button type="button" class="picker-option" data-user-id="${esc(member.userId)}" data-user-name="${esc(member.userName || member.userId)}">
+      <span>${esc(member.userName || member.userId)}</span>
+      ${member.roleName ? `<span class="muted small">${esc(member.roleName)}</span>` : ''}
+    </button>
+  `).join('')
+  menu.innerHTML = options || '<div class="picker-empty">无匹配项目成员</div>'
+  menu.hidden = false
+}
+
+function closePickerMenus() {
+  document.querySelectorAll('.picker-menu').forEach((menu) => {
+    menu.hidden = true
+  })
+}
+
+function updateModalMembersHint(text) {
+  const hint = document.getElementById('modal-members-hint')
+  if (hint) hint.textContent = text || ''
+}
+
+async function loadModalMembers(modal) {
+  const spaceId = modal.type === 'edit' ? modal.item?.space?.id : modal.spaceId
+  if (!spaceId) {
+    updateModalMembersHint('')
+    return
+  }
+  if (!state.membersCache || typeof state.membersCache !== 'object') state.membersCache = {}
+  if (Array.isArray(state.membersCache[spaceId])) {
+    modal.members = state.membersCache[spaceId]
+    updateModalMembersHint(`可选项目成员 ${modal.members.length} 人，输入姓名过滤`)
+    return
+  }
+  modal.membersLoading = true
+  updateModalMembersHint('正在加载项目成员…')
+  try {
+    const result = await callTool('codeup_list_project_members', { organizationId: state.orgId, spaceId })
+    const items = Array.isArray(result.items) ? result.items : []
+    state.membersCache[spaceId] = items
+    if (state.modal !== modal) return
+    modal.members = items
+    modal.membersLoading = false
+    updateModalMembersHint(`可选项目成员 ${items.length} 人，输入姓名过滤`)
+  } catch (error) {
+    if (state.modal !== modal) return
+    modal.membersLoading = false
+    modal.members = Array.isArray(modal.members) ? modal.members : []
+    updateModalMembersHint(`加载项目成员失败：${error.message}（可直接输入用户 ID）`)
+  }
 }
 
 function detailCustomFieldsHtml(item) {
@@ -754,16 +880,30 @@ function renderModal() {
           <span class="hint" id="create-type-hint">${modal.typesLoading ? '正在读取项目工作项类型…' : ''}</span>
         </div>
         <div class="form-row">
-          <label for="create-assignee">负责人用户 ID（可选）</label>
-          <input class="input" id="create-assignee" name="assignedTo" placeholder="${esc(currentUserLabel() ? `留空默认：${currentUserLabel()}` : '留空默认当前用户')}" />
+          <label for="create-assignee">负责人（可选，输入过滤项目成员）</label>
+          ${peoplePickerHtml(modal, 'assignedTo', {
+            id: 'create-assignee',
+            placeholder: currentUserLabel() ? `留空默认：${currentUserLabel()}` : '留空默认当前用户',
+          })}
         </div>
         <div class="form-row">
-          <label for="create-participants">参与人用户 ID（可选，逗号分隔）</label>
-          <input class="input" id="create-participants" name="participants" placeholder="多个用户 ID 用逗号分隔" />
+          <label for="create-participants">参与人（可选，输入过滤项目成员）</label>
+          ${peoplePickerHtml(modal, 'participants', {
+            id: 'create-participants',
+            multiple: true,
+            placeholder: '搜索并添加参与人',
+          })}
         </div>
         <div class="form-row">
-          <label for="create-trackers">抄送用户 ID（可选，逗号分隔）</label>
-          <input class="input" id="create-trackers" name="trackers" placeholder="多个用户 ID 用逗号分隔" />
+          <label for="create-trackers">抄送（可选，输入过滤项目成员）</label>
+          ${peoplePickerHtml(modal, 'trackers', {
+            id: 'create-trackers',
+            multiple: true,
+            placeholder: '搜索并添加抄送人',
+          })}
+        </div>
+        <div class="form-row full">
+          <span class="hint" id="modal-members-hint"></span>
         </div>
         <div class="form-row full">
           <label for="create-subject">标题</label>
@@ -826,16 +966,30 @@ function renderModal() {
           </select>
         </div>
         <div class="form-row">
-          <label for="edit-assignee">负责人用户 ID（留空不修改）</label>
-          <input class="input" id="edit-assignee" name="assignedTo" placeholder="${esc(item.assignedTo?.name || '当前未分配')}" />
+          <label for="edit-assignee">负责人（输入过滤项目成员）</label>
+          ${peoplePickerHtml(modal, 'assignedTo', {
+            id: 'edit-assignee',
+            placeholder: item.assignedTo?.name || '搜索姓名并选择',
+          })}
         </div>
         <div class="form-row">
-          <label for="edit-participants">参与人用户 ID（留空不修改，逗号分隔）</label>
-          <input class="input" id="edit-participants" name="participants" placeholder="${esc(peopleNames(item.participants) || '当前无参与人')}" />
+          <label for="edit-participants">参与人（输入过滤项目成员）</label>
+          ${peoplePickerHtml(modal, 'participants', {
+            id: 'edit-participants',
+            multiple: true,
+            placeholder: '搜索并添加参与人',
+          })}
         </div>
         <div class="form-row">
-          <label for="edit-trackers">抄送用户 ID（留空不修改，逗号分隔）</label>
-          <input class="input" id="edit-trackers" name="trackers" placeholder="${esc(peopleNames(item.trackers) || '当前无抄送')}" />
+          <label for="edit-trackers">抄送（输入过滤项目成员）</label>
+          ${peoplePickerHtml(modal, 'trackers', {
+            id: 'edit-trackers',
+            multiple: true,
+            placeholder: '搜索并添加抄送人',
+          })}
+        </div>
+        <div class="form-row full">
+          <span class="hint" id="modal-members-hint"></span>
         </div>
         <div class="form-row full">
           <label for="edit-description">描述（Markdown）</label>
@@ -1190,6 +1344,9 @@ function openCreateModal() {
     workitemTypeId: '',
     types: [],
     typesLoading: true,
+    selections: { assignedTo: null, participants: [], trackers: [] },
+    members: [],
+    membersLoading: false,
     relationCategory: 'codeupBranch',
     relationProjectId: '',
     branches: [],
@@ -1201,6 +1358,7 @@ function openCreateModal() {
     submitting: false,
   }
   renderModal()
+  loadModalMembers(state.modal)
   ensureRepoOptions().then(() => {
     if (!hadRepoOptions && state.modal?.type === 'create') renderModal()
   })
@@ -1210,15 +1368,35 @@ function openCreateModal() {
 function openEditModal() {
   const item = state.detail
   if (!item) return
+  const toPerson = (person) => (person
+    ? {
+        userId: String(person.id || person.userId || '').trim(),
+        userName: String(person.name || person.userName || person.id || '').trim(),
+      }
+    : null)
+  const selections = {
+    assignedTo: toPerson(item.assignedTo),
+    participants: (item.participants || []).map(toPerson).filter(person => person && person.userId),
+    trackers: (item.trackers || []).map(toPerson).filter(person => person && person.userId),
+  }
   state.modal = {
     type: 'edit',
     item,
     statuses: [],
     statusesLoading: true,
+    selections,
+    initialSelectionIds: {
+      assignedTo: selections.assignedTo?.userId || '',
+      participants: selections.participants.map(person => person.userId),
+      trackers: selections.trackers.map(person => person.userId),
+    },
+    members: [],
+    membersLoading: false,
     error: '',
     submitting: false,
   }
   renderModal()
+  loadModalMembers(state.modal)
   const spaceId = item.space?.id || ''
   const workitemTypeId = item.workitemType?.id || ''
   callTool('codeup_get_workitem_workflow', { organizationId: state.orgId, spaceId, workitemTypeId })
@@ -1492,16 +1670,18 @@ async function submitModal(form) {
     const status = get('status')
     if (status && status !== (item.status?.id || '')) args.status = status
     const assignedTo = get('assignedTo')
-    if (assignedTo) args.assignedTo = assignedTo
-    const participantsText = get('participants')
-    if (participantsText) {
-      const participants = participantsText.split(',').map(item => item.trim()).filter(Boolean)
-      if (participants.length) args.participants = participants
+    const initialIds = modal.initialSelectionIds || {}
+    if (assignedTo && assignedTo !== (initialIds.assignedTo || '')) {
+      args.assignedTo = assignedTo
     }
-    const trackersText = get('trackers')
-    if (trackersText) {
-      const trackers = trackersText.split(',').map(item => item.trim()).filter(Boolean)
-      if (trackers.length) args.trackers = trackers
+    const sameIds = (left, right) => left.length === right.length && left.every((value, index) => value === right[index])
+    const participants = get('participants').split(',').map(item => item.trim()).filter(Boolean)
+    if (!sameIds(participants, initialIds.participants || [])) {
+      args.participants = participants
+    }
+    const trackers = get('trackers').split(',').map(item => item.trim()).filter(Boolean)
+    if (!sameIds(trackers, initialIds.trackers || [])) {
+      args.trackers = trackers
     }
     modal.submitting = true
     renderModal()
@@ -1796,6 +1976,53 @@ function bindEvents() {
       }
       return
     }
+    const pickerOption = event.target.closest('.picker-option')
+    if (pickerOption) {
+      const container = pickerOption.closest('.people-picker')
+      const modal = state.modal
+      if (container && modal) {
+        const field = container.dataset.field
+        const multiple = container.dataset.multiple === 'true'
+        const person = {
+          userId: pickerOption.dataset.userId || '',
+          userName: pickerOption.dataset.userName || '',
+        }
+        if (person.userId) {
+          if (multiple) {
+            const list = selectedPeopleList(modal, field).slice()
+            if (!list.some(item => item.userId === person.userId)) list.push(person)
+            modal.selections[field] = list
+            syncPeoplePicker(container)
+            const input = container.querySelector('.picker-input')
+            if (input) {
+              input.value = ''
+              input.focus()
+            }
+            renderPickerMenu(container, '')
+          } else {
+            modal.selections[field] = person
+            syncPeoplePicker(container)
+            closePickerMenus()
+          }
+        }
+      }
+      return
+    }
+    const chipRemove = event.target.closest('.picker-chip-remove')
+    if (chipRemove) {
+      const container = chipRemove.closest('.people-picker')
+      const modal = state.modal
+      if (container && modal) {
+        const field = chipRemove.dataset.field || container.dataset.field
+        const list = selectedPeopleList(modal, field).filter(item => item.userId !== chipRemove.dataset.userId)
+        modal.selections[field] = list
+        syncPeoplePicker(container)
+        const input = container.querySelector('.picker-input')
+        renderPickerMenu(container, input ? input.value : '')
+      }
+      return
+    }
+    if (!event.target.closest('.people-picker')) closePickerMenus()
     const target = event.target.closest('[data-action]')
     if (!target) return
     const action = target.dataset.action
@@ -1805,6 +2032,34 @@ function bindEvents() {
     })
   })
 
+  document.addEventListener('input', (event) => {
+    const target = event.target
+    if (!target || !target.classList || !target.classList.contains('picker-input')) return
+    const container = target.closest('.people-picker')
+    const modal = state.modal
+    if (!container || !modal) return
+    const field = container.dataset.field
+    const multiple = container.dataset.multiple === 'true'
+    if (!multiple) {
+      const selected = selectedPeopleList(modal, field)[0]
+      if (!selected || selected.userName !== target.value) {
+        modal.selections[field] = null
+        const hidden = container.querySelector('input[type="hidden"]')
+        if (hidden) hidden.value = target.value.trim()
+      }
+    }
+    renderPickerMenu(container, target.value)
+  })
+
+  document.addEventListener('focusin', (event) => {
+    const target = event.target
+    if (!target || !target.classList || !target.classList.contains('picker-input')) return
+    const container = target.closest('.people-picker')
+    if (!container) return
+    const multiple = container.dataset.multiple === 'true'
+    renderPickerMenu(container, multiple ? target.value : '')
+  })
+
   document.addEventListener('change', (event) => {
     const target = event.target
     if (!target) return
@@ -1812,6 +2067,7 @@ function bindEvents() {
       state.orgId = target.value
       state.projectId = 'all'
       state.repoOptions = null
+      state.membersCache = {}
       state.selectedId = ''
       state.detail = null
       state.selectedRepoId = ''
@@ -1849,6 +2105,9 @@ function bindEvents() {
     if (target.dataset.modalField === 'spaceId' && state.modal?.type === 'create') {
       state.modal.spaceId = target.value
       state.modal.workitemTypeId = ''
+      state.modal.selections = { assignedTo: null, participants: [], trackers: [] }
+      state.modal.members = []
+      loadModalMembers(state.modal)
       loadModalTypes()
       return
     }

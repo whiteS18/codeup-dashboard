@@ -37,14 +37,14 @@
 
 ## 面板功能
 
-- **工作项**：按项目/范围（与我有关=我负责或我参与并集、全部工作项）/类型/关键词查询；查看详情、自定义字段（含负责人、参与人、抄送）、关联代码资源与推导出的关联仓库；新建工作项；编辑标题/描述/状态/负责人/参与人/抄送；关联/解除分支、提交、合并请求（分支名从代码库分支下拉列表选择）；新建工作项时可直接附带一条代码关联；详情页提供「开始任务 / 继续任务」（把带工作项信息与关联仓库的提示词发送到当前 ZCode 对话）、「在云效中打开」、「复制地址」。
+- **工作项**：按项目/范围（与我有关=我负责或我参与并集、全部工作项）/类型/关键词查询；查看详情、自定义字段（含负责人、参与人、抄送）、关联代码资源与推导出的关联仓库；新建工作项；编辑标题/描述/状态/负责人/参与人/抄送（人员字段支持输入过滤并下拉选择项目成员）；关联/解除分支、提交、合并请求（分支名从代码库分支下拉列表选择）；新建工作项时可直接附带一条代码关联；详情页提供「开始任务 / 继续任务」（把带工作项信息与关联仓库的提示词发送到当前 ZCode 对话）、「在云效中打开」、「复制地址」。
 - **打开链接**：云效工作项、代码库、合并请求及关联代码的「在云效中打开」统一通过 `codeup_open_external` 工具调用系统默认浏览器打开（不走 ZCode 内置浏览器）。
 - **代码库**：搜索、分页、查看详情与 HTTP/SSH 克隆地址、复制地址、跳转云效、查看该仓库合并请求。
 - **合并请求**：按状态/关键词查询、分页、查看详情（分支、评审人、描述）、跳转云效、新建合并请求（支持 `workItemIds` 关联工作项）。
 
 ## MCP 工具列表
 
-`codeup_get_account`、`codeup_list_projects`、`codeup_list_work_items`、`codeup_get_work_item`、`codeup_create_work_item`、`codeup_update_work_item`、`codeup_list_workitem_types`、`codeup_get_workitem_fields`、`codeup_get_workitem_workflow`、`codeup_list_work_item_code_relations`、`codeup_link_work_item_code`、`codeup_unlink_work_item_code`、`codeup_get_work_item_repositories`、`codeup_list_repositories`、`codeup_get_repository`、`codeup_list_branches`、`codeup_list_merge_requests`、`codeup_get_merge_request`、`codeup_create_merge_request`、`codeup_open_external`、`codeup_copy_text`。
+`codeup_get_account`、`codeup_list_projects`、`codeup_list_work_items`、`codeup_get_work_item`、`codeup_create_work_item`、`codeup_update_work_item`、`codeup_list_workitem_types`、`codeup_get_workitem_fields`、`codeup_get_workitem_workflow`、`codeup_list_work_item_code_relations`、`codeup_link_work_item_code`、`codeup_unlink_work_item_code`、`codeup_get_work_item_repositories`、`codeup_list_repositories`、`codeup_get_repository`、`codeup_list_branches`、`codeup_list_merge_requests`、`codeup_get_merge_request`、`codeup_create_merge_request`、`codeup_open_external`、`codeup_copy_text`、`codeup_list_project_members`。
 
 ## 环境变量（开发/调试）
 

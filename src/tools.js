@@ -644,6 +644,26 @@ export function createToolDefinitions(api) {
       },
     },
     {
+      name: 'codeup_list_project_members',
+      title: '查询项目成员列表',
+      description: '查询指定云效项目的成员列表，用于新建/编辑工作项时选择负责人、参与人和抄送人。',
+      inputSchema: jsonSchema({
+        spaceId: { type: 'string', description: '项目 ID（spaceId）。' },
+        name: { type: 'string', description: '按成员姓名过滤的关键词（可选）。' },
+        roleId: { type: 'string', description: '按项目角色 ID 过滤（可选，如 project.admin）。' },
+        organizationId: organizationIdProperty,
+      }, ['spaceId']),
+      async handler(config, args) {
+        requireFields([{ label: '项目', param: 'spaceId', value: args.spaceId }])
+        return api.listProjectMembers({
+          ...organizationArgs(config, args),
+          spaceId: text(args.spaceId),
+          name: text(args.name),
+          roleId: text(args.roleId),
+        })
+      },
+    },
+    {
       name: 'codeup_copy_text',
       title: '复制文本到系统剪贴板',
       description: '把文本写入操作系统剪贴板（用于面板在受限沙箱下复制克隆地址、工作项地址或提示词）。',

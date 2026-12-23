@@ -2409,6 +2409,45 @@ function createCodeupApi(fetchImpl = globalThis.fetch, options = {}) {
       item: normalizeChangeRequest(raw, ctx.selectedOrganizationId)
     };
   }
+  async function listProjectMembers({
+    token,
+    organizationId = "",
+    spaceId,
+    name = "",
+    roleId = "",
+    signal
+  } = {}) {
+    const missing = missingFields([{ label: "\u9879\u76EE", param: "spaceId", value: spaceId }]);
+    if (missing) throw missing;
+    const ctx = await resolveContext({ token, organizationId, signal });
+    if (!ctx.selectedOrganizationId) {
+      throw new CodeupError("bad-request", "\u5F53\u524D\u8D26\u53F7\u6CA1\u6709\u53EF\u7528\u7684\u4E91\u6548\u7EC4\u7EC7\uFF0C\u65E0\u6CD5\u67E5\u8BE2\u9879\u76EE\u6210\u5458\u3002");
+    }
+    const params = new URLSearchParams();
+    if (asString2(name).trim()) params.set("name", asString2(name).trim());
+    if (asString2(roleId).trim()) params.set("roleId", asString2(roleId).trim());
+    const query = params.toString();
+    const result = await request(
+      ctx.accessToken,
+      `/oapi/v1/projex/organizations/${encodeURIComponent(ctx.selectedOrganizationId)}/projects/${encodeURIComponent(asString2(spaceId).trim())}/members${query ? `?${query}` : ""}`,
+      { signal }
+    );
+    const rows = arrayBody(result);
+    const items = rows.map((row) => ({
+      userId: asString2(row?.userId).trim(),
+      userName: asString2(row?.userName).trim(),
+      roleId: asString2(row?.roleId).trim(),
+      roleName: asString2(row?.roleName).trim(),
+      userAvatar: asString2(row?.userAvatar).trim()
+    })).filter((item) => item.userId);
+    return {
+      organizationId: ctx.selectedOrganizationId,
+      spaceId: asString2(spaceId).trim(),
+      name: asString2(name).trim(),
+      roleId: asString2(roleId).trim(),
+      items
+    };
+  }
   async function listBranches({
     token,
     organizationId = "",
@@ -2483,7 +2522,8 @@ function createCodeupApi(fetchImpl = globalThis.fetch, options = {}) {
     linkCodeRelation,
     unlinkCodeRelation,
     createChangeRequest,
-    listBranches
+    listBranches,
+    listProjectMembers
   };
 }
 
@@ -3246,6 +3286,26 @@ function createToolDefinitions(api) {
           search: text(args.search),
           page: validatePositiveInt(args.page, { label: "\u9875\u7801", param: "page", fallback: 1, max: 1e4 }),
           pageSize: validatePositiveInt(args.pageSize, { label: "\u5206\u9875\u5927\u5C0F", param: "pageSize", fallback: 20, max: 100 })
+        });
+      }
+    },
+    {
+      name: "codeup_list_project_members",
+      title: "\u67E5\u8BE2\u9879\u76EE\u6210\u5458\u5217\u8868",
+      description: "\u67E5\u8BE2\u6307\u5B9A\u4E91\u6548\u9879\u76EE\u7684\u6210\u5458\u5217\u8868\uFF0C\u7528\u4E8E\u65B0\u5EFA/\u7F16\u8F91\u5DE5\u4F5C\u9879\u65F6\u9009\u62E9\u8D1F\u8D23\u4EBA\u3001\u53C2\u4E0E\u4EBA\u548C\u6284\u9001\u4EBA\u3002",
+      inputSchema: jsonSchema({
+        spaceId: { type: "string", description: "\u9879\u76EE ID\uFF08spaceId\uFF09\u3002" },
+        name: { type: "string", description: "\u6309\u6210\u5458\u59D3\u540D\u8FC7\u6EE4\u7684\u5173\u952E\u8BCD\uFF08\u53EF\u9009\uFF09\u3002" },
+        roleId: { type: "string", description: "\u6309\u9879\u76EE\u89D2\u8272 ID \u8FC7\u6EE4\uFF08\u53EF\u9009\uFF0C\u5982 project.admin\uFF09\u3002" },
+        organizationId: organizationIdProperty
+      }, ["spaceId"]),
+      async handler(config, args) {
+        requireFields([{ label: "\u9879\u76EE", param: "spaceId", value: args.spaceId }]);
+        return api.listProjectMembers({
+          ...organizationArgs(config, args),
+          spaceId: text(args.spaceId),
+          name: text(args.name),
+          roleId: text(args.roleId)
         });
       }
     },

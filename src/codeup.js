@@ -2126,6 +2126,48 @@ export function createCodeupApi(fetchImpl = globalThis.fetch, options = {}) {
     }
   }
 
+  async function listProjectMembers({
+    token,
+    organizationId = '',
+    spaceId,
+    name = '',
+    roleId = '',
+    signal,
+  } = {}) {
+    const missing = missingFields([{ label: '项目', param: 'spaceId', value: spaceId }])
+    if (missing) throw missing
+    const ctx = await resolveContext({ token, organizationId, signal })
+    if (!ctx.selectedOrganizationId) {
+      throw new CodeupError('bad-request', '当前账号没有可用的云效组织，无法查询项目成员。')
+    }
+    const params = new URLSearchParams()
+    if (asString(name).trim()) params.set('name', asString(name).trim())
+    if (asString(roleId).trim()) params.set('roleId', asString(roleId).trim())
+    const query = params.toString()
+    const result = await request(
+      ctx.accessToken,
+      `/oapi/v1/projex/organizations/${encodeURIComponent(ctx.selectedOrganizationId)}/projects/${encodeURIComponent(asString(spaceId).trim())}/members${query ? `?${query}` : ''}`,
+      { signal },
+    )
+    const rows = arrayBody(result)
+    const items = rows
+      .map(row => ({
+        userId: asString(row?.userId).trim(),
+        userName: asString(row?.userName).trim(),
+        roleId: asString(row?.roleId).trim(),
+        roleName: asString(row?.roleName).trim(),
+        userAvatar: asString(row?.userAvatar).trim(),
+      }))
+      .filter(item => item.userId)
+    return {
+      organizationId: ctx.selectedOrganizationId,
+      spaceId: asString(spaceId).trim(),
+      name: asString(name).trim(),
+      roleId: asString(roleId).trim(),
+      items,
+    }
+  }
+
   async function listBranches({
     token,
     organizationId = '',
@@ -2204,5 +2246,6 @@ export function createCodeupApi(fetchImpl = globalThis.fetch, options = {}) {
     unlinkCodeRelation,
     createChangeRequest,
     listBranches,
+    listProjectMembers,
   }
 }

@@ -22,6 +22,7 @@ description: 使用云效 Codeup 工作台工具查询、创建和修改云效�
 - `codeup_list_merge_requests` / `codeup_get_merge_request` / `codeup_create_merge_request`：查询与创建合并请求；创建时可用 `workItemIds` 关联工作项。
 - `codeup_open_external`：在系统默认浏览器中打开云效链接（仅允许 devops.aliyun.com / codeup.aliyun.com），避免被 ZCode 内置浏览器接管。
 - `codeup_copy_text`：把文本写入系统剪贴板（用于面板复制克隆地址、工作项地址或提示词）。
+- `codeup_list_project_members`：查询项目成员（userId / userName / 角色），新建或编辑工作项时用于选择负责人、参与人和抄送人。
 
 ## 关键约束：工作项如何关联仓库
 
