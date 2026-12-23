@@ -23,6 +23,7 @@ const state = {
   truncated: false,
   loadingItems: false,
   selectedId: '',
+  drawerOpening: false,
   detail: null,
   relations: [],
   itemRepos: [],
@@ -44,6 +45,7 @@ const state = {
   loadingMrs: false,
   selectedMrId: '',
   modal: null,
+  modalOpening: false,
   toast: null,
 }
 
@@ -556,9 +558,26 @@ function detailReposHtml() {
   `
 }
 
+function detailPaneHtml(id, contentHtml) {
+  return `
+    <div class="detail-pane"${id ? ` id="${esc(id)}"` : ''}>
+      <div class="detail-pane-head">
+        <button class="btn btn-sm" data-action="close-detail">← 返回列表</button>
+      </div>
+      <div class="detail-pane-body">${contentHtml}</div>
+    </div>
+  `
+}
+
+function splitClass(detailOpen) {
+  const animate = detailOpen && state.drawerOpening
+  state.drawerOpening = false
+  return `split${detailOpen ? ' detail-open' : ''}${animate ? ' detail-animate' : ''}`
+}
+
 function detailHtml() {
   if (!state.selectedId) {
-    return '<div class="empty"><p>选择左侧工作项查看详情。</p></div>'
+    return '<div class="empty"><p>选择工作项查看详情。</p></div>'
   }
   if (state.loadingDetail && !state.detail) {
     return '<div class="loading"><span class="spinner"></span>正在加载工作项详情…</div>'
@@ -647,9 +666,10 @@ function renderItemsView() {
       <span class="spacer"></span>
       <button class="btn btn-primary btn-sm" data-action="open-create">+ 新建工作项</button>
     </div>
-    <div class="split">
+    <div class="${splitClass(Boolean(state.selectedId))}">
       <div class="list-pane" id="item-list">${workItemListHtml()}</div>
-      <div class="detail-pane" id="item-detail">${detailHtml()}</div>
+      <div class="drawer-backdrop" data-action="close-detail"></div>
+      ${detailPaneHtml('item-detail', detailHtml())}
     </div>
   `
 }
@@ -677,7 +697,7 @@ function repoListHtml() {
 
 function repoDetailHtml() {
   if (!state.selectedRepoId) {
-    return '<div class="empty"><p>选择左侧代码库查看详情。</p></div>'
+    return '<div class="empty"><p>选择代码库查看详情。</p></div>'
   }
   const repo = state.repos.find(item => item.id === state.selectedRepoId)
   if (!repo) return '<div class="empty"><p>未找到所选代码库。</p></div>'
@@ -721,9 +741,10 @@ function renderReposView() {
       <button class="btn btn-sm" data-action="repo-page" data-delta="-1" ${state.repoPage <= 1 ? 'disabled' : ''}>上一页</button>
       <button class="btn btn-sm" data-action="repo-page" data-delta="1" ${state.repoHasMore ? '' : 'disabled'}>下一页</button>
     </div>
-    <div class="split">
+    <div class="${splitClass(Boolean(state.selectedRepoId))}">
       <div class="list-pane">${repoListHtml()}</div>
-      <div class="detail-pane">${repoDetailHtml()}</div>
+      <div class="drawer-backdrop" data-action="close-detail"></div>
+      ${detailPaneHtml('', repoDetailHtml())}
     </div>
   `
 }
@@ -753,7 +774,7 @@ function mrListHtml() {
 
 function mrDetailHtml() {
   if (!state.selectedMrId) {
-    return '<div class="empty"><p>选择左侧合并请求查看详情。</p></div>'
+    return '<div class="empty"><p>选择合并请求查看详情。</p></div>'
   }
   const item = state.mrs.find(entry => entry.id === state.selectedMrId)
   if (!item) return '<div class="empty"><p>未找到所选合并请求。</p></div>'
@@ -811,9 +832,10 @@ function renderMrsView() {
       <button class="btn btn-sm" data-action="mr-page" data-delta="1" ${state.mrHasMore ? '' : 'disabled'}>下一页</button>
       <button class="btn btn-primary btn-sm" data-action="open-mr-create">+ 新建合并请求</button>
     </div>
-    <div class="split">
+    <div class="${splitClass(Boolean(state.selectedMrId))}">
       <div class="list-pane">${mrListHtml()}</div>
-      <div class="detail-pane">${mrDetailHtml()}</div>
+      <div class="drawer-backdrop" data-action="close-detail"></div>
+      ${detailPaneHtml('', mrDetailHtml())}
     </div>
   `
 }
@@ -823,14 +845,19 @@ function modalErrorHtml() {
   return `<div class="form-error" id="modal-error">${esc(state.modal.error)}</div>`
 }
 
-function modalShell(title, bodyHtml, submitLabel, submitDisabled = false) {
+function modalShell(title, bodyHtml, submitLabel, submitDisabled = false, animate = false) {
   return `
-    <div class="modal-backdrop" data-action="backdrop">
+    <div class="modal-backdrop${animate ? ' modal-animate' : ''}" data-action="backdrop">
       <div class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}">
-        <h2>${esc(title)}</h2>
+        <div class="modal-head">
+          <h2>${esc(title)}</h2>
+          <button type="button" class="modal-close" data-action="close-modal" aria-label="关闭" title="关闭">×</button>
+        </div>
         <form id="modal-form" autocomplete="off" novalidate>
-          ${bodyHtml}
-          ${modalErrorHtml()}
+          <div class="modal-body">
+            ${bodyHtml}
+            ${modalErrorHtml()}
+          </div>
           <div class="modal-actions">
             <button type="button" class="btn" data-action="close-modal">取消</button>
             <button type="submit" class="btn btn-primary" ${submitDisabled ? 'disabled' : ''}>${esc(submitLabel)}</button>
@@ -855,9 +882,12 @@ function renderModal() {
   if (!els.modalRoot) return
   const modal = state.modal
   if (!modal) {
+    state.modalOpening = false
     els.modalRoot.innerHTML = ''
     return
   }
+  const animate = state.modalOpening
+  state.modalOpening = false
   if (modal.type === 'create') {
     const typeOptions = (modal.types || []).map(type => `<option value="${esc(type.id)}"${type.id === modal.workitemTypeId ? ' selected' : ''}>${esc(type.name || type.id)}${type.defaultType ? '（默认）' : ''}</option>`).join('')
     const body = `
@@ -923,7 +953,7 @@ function renderModal() {
         </div>
       </div>
     `
-    els.modalRoot.innerHTML = modalShell('新建工作项', body, '创建', Boolean(modal.submitting || modal.typesLoading))
+    els.modalRoot.innerHTML = modalShell('新建工作项', body, '创建', Boolean(modal.submitting || modal.typesLoading), animate)
     return
   }
   if (modal.type === 'edit') {
@@ -978,7 +1008,7 @@ function renderModal() {
         </div>
       </div>
     `
-    els.modalRoot.innerHTML = modalShell('编辑工作项', body, '保存', Boolean(modal.submitting))
+    els.modalRoot.innerHTML = modalShell('编辑工作项', body, '保存', Boolean(modal.submitting), animate)
     return
   }
   if (modal.type === 'link-code') {
@@ -996,7 +1026,7 @@ function renderModal() {
         </div>
       </div>
     `
-    els.modalRoot.innerHTML = modalShell(`关联代码 · ${modal.workitemLabel || ''}`, body, '关联', Boolean(modal.submitting))
+    els.modalRoot.innerHTML = modalShell(`关联代码 · ${modal.workitemLabel || ''}`, body, '关联', Boolean(modal.submitting), animate)
     return
   }
   if (modal.type === 'confirm-unlink') {
@@ -1007,7 +1037,7 @@ function renderModal() {
         </div>
       </div>
     `
-    els.modalRoot.innerHTML = modalShell('解除代码关联', body, '解除关联', Boolean(modal.submitting))
+    els.modalRoot.innerHTML = modalShell('解除代码关联', body, '解除关联', Boolean(modal.submitting), animate)
     return
   }
   if (modal.type === 'mr-create') {
@@ -1043,7 +1073,7 @@ function renderModal() {
         </div>
       </div>
     `
-    els.modalRoot.innerHTML = modalShell('新建合并请求', body, '创建', Boolean(modal.submitting))
+    els.modalRoot.innerHTML = modalShell('新建合并请求', body, '创建', Boolean(modal.submitting), animate)
   }
 }
 
@@ -1137,7 +1167,31 @@ async function loadWorkItems({ append = false } = {}) {
   }
 }
 
+function hasActiveDetail() {
+  if (state.view === 'items') return Boolean(state.selectedId)
+  if (state.view === 'repos') return Boolean(state.selectedRepoId)
+  if (state.view === 'mrs') return Boolean(state.selectedMrId)
+  return false
+}
+
+function closeActiveDetail() {
+  if (state.view === 'items') {
+    state.selectedId = ''
+    state.detail = null
+    state.relations = []
+    state.itemRepos = []
+    state.loadingDetail = false
+  } else if (state.view === 'repos') {
+    state.selectedRepoId = ''
+  } else if (state.view === 'mrs') {
+    state.selectedMrId = ''
+  }
+  state.drawerOpening = false
+  render()
+}
+
 async function selectItem(id) {
+  state.drawerOpening = !state.selectedId && Boolean(id)
   state.selectedId = id
   state.detail = null
   state.relations = []
@@ -1296,6 +1350,7 @@ function openCreateModal() {
     ? state.projectId
     : (state.projects[0]?.id || '')
   const hadRepoOptions = Boolean(state.repoOptions)
+  state.modalOpening = true
   state.modal = {
     type: 'create',
     spaceId: defaultSpace,
@@ -1332,6 +1387,7 @@ function openEditModal() {
     participants: (item.participants || []).map(toPerson).filter(person => person && person.userId),
     trackers: (item.trackers || []).map(toPerson).filter(person => person && person.userId),
   }
+  state.modalOpening = true
   state.modal = {
     type: 'edit',
     item,
@@ -1383,6 +1439,7 @@ function openEditModal() {
 function openLinkCodeModal() {
   if (!state.detail) return
   const hadRepoOptions = Boolean(state.repoOptions)
+  state.modalOpening = true
   state.modal = {
     type: 'link-code',
     workitemId: state.detail.id,
@@ -1399,6 +1456,7 @@ function openLinkCodeModal() {
 
 function openMrCreateModal() {
   const hadRepoOptions = Boolean(state.repoOptions)
+  state.modalOpening = true
   state.modal = { type: 'mr-create', error: '', submitting: false }
   renderModal()
   ensureRepoOptions().then(() => {
@@ -1935,6 +1993,7 @@ async function handleAction(action, target) {
       }
       return
     case 'select-repo':
+      state.drawerOpening = !state.selectedRepoId && Boolean(target.dataset.id)
       state.selectedRepoId = target.dataset.id
       renderReposView()
       return
@@ -1957,8 +2016,12 @@ async function handleAction(action, target) {
       await loadMrs(1)
       return
     case 'select-mr':
+      state.drawerOpening = !state.selectedMrId && Boolean(target.dataset.id)
       state.selectedMrId = target.dataset.id
       renderMrsView()
+      return
+    case 'close-detail':
+      closeActiveDetail()
       return
     case 'search-mrs': {
       const input = document.getElementById('mr-search')
@@ -1977,6 +2040,7 @@ async function handleAction(action, target) {
     case 'remove-relation': {
       const relationRecordId = target.dataset.id
       if (!state.selectedId || !relationRecordId) return
+      state.modalOpening = true
       state.modal = {
         type: 'confirm-unlink',
         workitemId: state.selectedId,
@@ -2225,6 +2289,10 @@ function bindEvents() {
     if (event.key === 'Escape' && state.modal && !state.modal.submitting) {
       state.modal = null
       renderModal()
+      return
+    }
+    if (event.key === 'Escape' && !state.modal && hasActiveDetail() && window.matchMedia?.('(max-width: 720px)').matches) {
+      closeActiveDetail()
       return
     }
     if (event.key !== 'Enter') return
