@@ -351,26 +351,40 @@ function workItemListHtml() {
   return rows + more
 }
 
+function peopleNames(list) {
+  return (Array.isArray(list) ? list : [])
+    .map(person => person?.name || person?.id)
+    .filter(Boolean)
+    .join('、')
+}
+
+function personFieldRowHtml(label, value) {
+  return `
+    <div class="relation-row">
+      <div class="relation-main">
+        <div class="muted small">${esc(label)}</div>
+        <div>${esc(value)}</div>
+      </div>
+    </div>
+  `
+}
+
 function detailCustomFieldsHtml(item) {
   const fields = Array.isArray(item.customFieldValues) ? item.customFieldValues : []
-  if (fields.length === 0) return ''
-  const rows = fields.map((field) => {
+  const rows = [
+    personFieldRowHtml('负责人', item.assignedTo?.name || item.assignedTo?.id || '未分配'),
+    personFieldRowHtml('参与人', peopleNames(item.participants) || '—'),
+    personFieldRowHtml('抄送', peopleNames(item.trackers) || '—'),
+  ]
+  for (const field of fields) {
     const values = (field.values || []).map(value => value.displayValue || value.identifier).filter(Boolean)
-    if (values.length === 0) return ''
-    return `
-      <div class="relation-row">
-        <div class="relation-main">
-          <div class="muted small">${esc(field.fieldName || field.fieldId)}</div>
-          <div>${esc(values.join('、'))}</div>
-        </div>
-      </div>
-    `
-  }).filter(Boolean).join('')
-  if (!rows) return ''
+    if (values.length === 0) continue
+    rows.push(personFieldRowHtml(field.fieldName || field.fieldId, values.join('、')))
+  }
   return `
     <div class="detail-card">
       <h3 class="detail-section-title">自定义字段</h3>
-      ${rows}
+      ${rows.join('')}
     </div>
   `
 }
@@ -430,11 +444,13 @@ function detailHtml() {
   const statusName = item.status?.displayName || item.status?.name || ''
   const webUrl = workitemWebUrl(item)
   const participants = (item.participants || []).map(person => person.name || person.id).filter(Boolean)
+  const trackers = (item.trackers || []).map(person => person.name || person.id).filter(Boolean)
   const labels = (item.labels || []).map(label => label.name).filter(Boolean)
   const meta = [
     ['负责人', item.assignedTo?.name || '未分配'],
     ['创建人', item.creator?.name || ''],
     ['参与人', participants.join('、') || '—'],
+    ['抄送', trackers.join('、') || '—'],
     ['工作项类型', item.workitemType?.name || item.categoryId || ''],
     ['所属项目', item.space?.name || ''],
     ['更新时间', fmtTime(item.gmtModified)],
@@ -741,6 +757,14 @@ function renderModal() {
           <label for="create-assignee">负责人用户 ID（可选）</label>
           <input class="input" id="create-assignee" name="assignedTo" placeholder="${esc(currentUserLabel() ? `留空默认：${currentUserLabel()}` : '留空默认当前用户')}" />
         </div>
+        <div class="form-row">
+          <label for="create-participants">参与人用户 ID（可选，逗号分隔）</label>
+          <input class="input" id="create-participants" name="participants" placeholder="多个用户 ID 用逗号分隔" />
+        </div>
+        <div class="form-row">
+          <label for="create-trackers">抄送用户 ID（可选，逗号分隔）</label>
+          <input class="input" id="create-trackers" name="trackers" placeholder="多个用户 ID 用逗号分隔" />
+        </div>
         <div class="form-row full">
           <label for="create-subject">标题</label>
           <input class="input" id="create-subject" name="subject" placeholder="输入工作项标题" required />
@@ -804,6 +828,14 @@ function renderModal() {
         <div class="form-row">
           <label for="edit-assignee">负责人用户 ID（留空不修改）</label>
           <input class="input" id="edit-assignee" name="assignedTo" placeholder="${esc(item.assignedTo?.name || '当前未分配')}" />
+        </div>
+        <div class="form-row">
+          <label for="edit-participants">参与人用户 ID（留空不修改，逗号分隔）</label>
+          <input class="input" id="edit-participants" name="participants" placeholder="${esc(peopleNames(item.participants) || '当前无参与人')}" />
+        </div>
+        <div class="form-row">
+          <label for="edit-trackers">抄送用户 ID（留空不修改，逗号分隔）</label>
+          <input class="input" id="edit-trackers" name="trackers" placeholder="${esc(peopleNames(item.trackers) || '当前无抄送')}" />
         </div>
         <div class="form-row full">
           <label for="edit-description">描述（Markdown）</label>
@@ -1409,6 +1441,10 @@ async function submitModal(form) {
     }
     const assignedTo = get('assignedTo')
     if (assignedTo) args.assignedTo = assignedTo
+    const participants = get('participants').split(',').map(item => item.trim()).filter(Boolean)
+    if (participants.length) args.participants = participants
+    const trackers = get('trackers').split(',').map(item => item.trim()).filter(Boolean)
+    if (trackers.length) args.trackers = trackers
     if (relationRepoId && relationIdentifier) {
       const relation = {
         category: relationCategory,
@@ -1457,6 +1493,16 @@ async function submitModal(form) {
     if (status && status !== (item.status?.id || '')) args.status = status
     const assignedTo = get('assignedTo')
     if (assignedTo) args.assignedTo = assignedTo
+    const participantsText = get('participants')
+    if (participantsText) {
+      const participants = participantsText.split(',').map(item => item.trim()).filter(Boolean)
+      if (participants.length) args.participants = participants
+    }
+    const trackersText = get('trackers')
+    if (trackersText) {
+      const trackers = trackersText.split(',').map(item => item.trim()).filter(Boolean)
+      if (trackers.length) args.trackers = trackers
+    }
     modal.submitting = true
     renderModal()
     try {

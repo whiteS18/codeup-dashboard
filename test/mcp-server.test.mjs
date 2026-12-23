@@ -286,6 +286,8 @@ test('MCP server routes tool calls against the Codeup API and validates create/u
       arguments: {
         workitemId: 'wi-1',
         subject: '新标题',
+        participants: ['user-1'],
+        trackers: ['user-2'],
         codeRelations: [{ category: 'codeupMergeRequest', projectId: 'repo-1', mergeRequestId: '7' }],
       },
     })
@@ -294,6 +296,8 @@ test('MCP server routes tool calls against the Codeup API and validates create/u
     assert.equal(update.result.structuredContent.codeRelations[0].id, 'rel-new')
     const put = mock.calls.find(call => call.pathname.endsWith('/workitems/wi-1') && call.method === 'PUT')
     assert.equal(put.body.subject, '新标题')
+    assert.deepEqual(put.body.participants, ['user-1'])
+    assert.deepEqual(put.body.trackers, ['user-2'])
     const relationPost = mock.calls.find(call => call.pathname.endsWith('/extRelationRecords') && call.method === 'POST')
     assert.equal(relationPost.body.category, 'codeupMergeRequest')
 

@@ -287,6 +287,7 @@ export function createToolDefinitions(api) {
         formatType: { type: 'string', enum: ['MARKDOWN', 'RICHTEXT'], description: '描述格式，默认 MARKDOWN。' },
         assignedTo: { type: 'string', description: '负责人用户 ID（可选，默认当前用户）。' },
         participants: { type: 'array', items: { type: 'string' }, description: '参与人用户 ID 列表（可选）。' },
+        trackers: { type: 'array', items: { type: 'string' }, description: '抄送人用户 ID 列表（可选）。' },
         labels: { type: 'array', items: { type: 'string' }, description: '标签 ID 列表（可选）。' },
         sprint: { type: 'string', description: '迭代 ID（可选）。' },
         parentId: { type: 'string', description: '父工作项 ID（可选）。' },
@@ -308,6 +309,7 @@ export function createToolDefinitions(api) {
           formatType: text(args.formatType) || 'MARKDOWN',
           assignedTo: text(args.assignedTo),
           participants: args.participants,
+          trackers: args.trackers,
           labels: args.labels,
           sprint: text(args.sprint),
           parentId: text(args.parentId),
@@ -338,11 +340,13 @@ export function createToolDefinitions(api) {
         formatType: { type: 'string', enum: ['MARKDOWN', 'RICHTEXT'], description: '描述格式（修改描述时可选，默认保持 MARKDOWN）。' },
         status: { type: 'string', description: '新的状态 ID；可用 codeup_get_workitem_workflow 查询。' },
         assignedTo: { type: 'string', description: '新的负责人用户 ID。' },
+        verifier: { type: 'string', description: '新的验收人用户 ID。' },
         priority: { type: 'string', description: '新的优先级 ID。' },
         parentId: { type: 'string', description: '父工作项 ID。' },
         sprint: { type: 'string', description: '迭代 ID。' },
         labels: { type: 'array', items: { type: 'string' }, description: '标签 ID 列表。' },
         participants: { type: 'array', items: { type: 'string' }, description: '参与人用户 ID 列表。' },
+        trackers: { type: 'array', items: { type: 'string' }, description: '抄送人用户 ID 列表。' },
         customFieldValues: {
           type: 'object',
           additionalProperties: true,
@@ -365,7 +369,7 @@ export function createToolDefinitions(api) {
         const codeRelations = validateCodeRelations(args.codeRelations)
         const removeRelationIds = validateRelationIds(args.removeRelationIds)
         const fields = {}
-        const directKeys = ['subject', 'description', 'formatType', 'status', 'assignedTo', 'priority', 'parentId', 'sprint', 'labels', 'participants']
+        const directKeys = ['subject', 'description', 'formatType', 'status', 'assignedTo', 'priority', 'parentId', 'sprint', 'labels', 'participants', 'trackers', 'verifier']
         for (const key of directKeys) {
           const value = args[key]
           if (value === undefined || value === null) continue

@@ -810,6 +810,7 @@ function normalizeWorkitem(value, project) {
     statusStageId: asString2(value?.statusStageId) || null,
     assignedTo: person(value?.assignedTo),
     participants: people(value?.participants),
+    trackers: people(value?.trackers),
     space: reference(value?.space) ?? (project ? { id: project.id, name: project.name } : null),
     workitemType: reference(value?.workitemType),
     creator: person(value?.creator),
@@ -2895,6 +2896,7 @@ function createToolDefinitions(api) {
         formatType: { type: "string", enum: ["MARKDOWN", "RICHTEXT"], description: "\u63CF\u8FF0\u683C\u5F0F\uFF0C\u9ED8\u8BA4 MARKDOWN\u3002" },
         assignedTo: { type: "string", description: "\u8D1F\u8D23\u4EBA\u7528\u6237 ID\uFF08\u53EF\u9009\uFF0C\u9ED8\u8BA4\u5F53\u524D\u7528\u6237\uFF09\u3002" },
         participants: { type: "array", items: { type: "string" }, description: "\u53C2\u4E0E\u4EBA\u7528\u6237 ID \u5217\u8868\uFF08\u53EF\u9009\uFF09\u3002" },
+        trackers: { type: "array", items: { type: "string" }, description: "\u6284\u9001\u4EBA\u7528\u6237 ID \u5217\u8868\uFF08\u53EF\u9009\uFF09\u3002" },
         labels: { type: "array", items: { type: "string" }, description: "\u6807\u7B7E ID \u5217\u8868\uFF08\u53EF\u9009\uFF09\u3002" },
         sprint: { type: "string", description: "\u8FED\u4EE3 ID\uFF08\u53EF\u9009\uFF09\u3002" },
         parentId: { type: "string", description: "\u7236\u5DE5\u4F5C\u9879 ID\uFF08\u53EF\u9009\uFF09\u3002" },
@@ -2916,6 +2918,7 @@ function createToolDefinitions(api) {
           formatType: text(args.formatType) || "MARKDOWN",
           assignedTo: text(args.assignedTo),
           participants: args.participants,
+          trackers: args.trackers,
           labels: args.labels,
           sprint: text(args.sprint),
           parentId: text(args.parentId),
@@ -2946,11 +2949,13 @@ function createToolDefinitions(api) {
         formatType: { type: "string", enum: ["MARKDOWN", "RICHTEXT"], description: "\u63CF\u8FF0\u683C\u5F0F\uFF08\u4FEE\u6539\u63CF\u8FF0\u65F6\u53EF\u9009\uFF0C\u9ED8\u8BA4\u4FDD\u6301 MARKDOWN\uFF09\u3002" },
         status: { type: "string", description: "\u65B0\u7684\u72B6\u6001 ID\uFF1B\u53EF\u7528 codeup_get_workitem_workflow \u67E5\u8BE2\u3002" },
         assignedTo: { type: "string", description: "\u65B0\u7684\u8D1F\u8D23\u4EBA\u7528\u6237 ID\u3002" },
+        verifier: { type: "string", description: "\u65B0\u7684\u9A8C\u6536\u4EBA\u7528\u6237 ID\u3002" },
         priority: { type: "string", description: "\u65B0\u7684\u4F18\u5148\u7EA7 ID\u3002" },
         parentId: { type: "string", description: "\u7236\u5DE5\u4F5C\u9879 ID\u3002" },
         sprint: { type: "string", description: "\u8FED\u4EE3 ID\u3002" },
         labels: { type: "array", items: { type: "string" }, description: "\u6807\u7B7E ID \u5217\u8868\u3002" },
         participants: { type: "array", items: { type: "string" }, description: "\u53C2\u4E0E\u4EBA\u7528\u6237 ID \u5217\u8868\u3002" },
+        trackers: { type: "array", items: { type: "string" }, description: "\u6284\u9001\u4EBA\u7528\u6237 ID \u5217\u8868\u3002" },
         customFieldValues: {
           type: "object",
           additionalProperties: true,
@@ -2973,7 +2978,7 @@ function createToolDefinitions(api) {
         const codeRelations = validateCodeRelations(args.codeRelations);
         const removeRelationIds = validateRelationIds(args.removeRelationIds);
         const fields = {};
-        const directKeys = ["subject", "description", "formatType", "status", "assignedTo", "priority", "parentId", "sprint", "labels", "participants"];
+        const directKeys = ["subject", "description", "formatType", "status", "assignedTo", "priority", "parentId", "sprint", "labels", "participants", "trackers", "verifier"];
         for (const key of directKeys) {
           const value = args[key];
           if (value === void 0 || value === null) continue;

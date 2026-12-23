@@ -356,6 +356,7 @@ function normalizeWorkitem(value, project) {
     statusStageId: asString(value?.statusStageId) || null,
     assignedTo: person(value?.assignedTo),
     participants: people(value?.participants),
+    trackers: people(value?.trackers),
     space: reference(value?.space) ?? (project ? { id: project.id, name: project.name } : null),
     workitemType: reference(value?.workitemType),
     creator: person(value?.creator),

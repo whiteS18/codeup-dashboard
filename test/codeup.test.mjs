@@ -390,6 +390,9 @@ test('detail derives the Yunxiao work item web URL from space, category and id',
         categoryId: 'Task',
         space: { id: 'space-1', name: '项目一' },
         workitemType: { id: 'type-1', name: '任务' },
+        assignedTo: { id: 'user-1', name: '负责人' },
+        participants: [{ id: 'user-2', name: '参与人' }],
+        trackers: [{ id: 'user-3', name: '抄送人' }],
       })
     }
     throw new Error(`Unexpected request: ${call.method} ${call.url}`)
@@ -397,6 +400,8 @@ test('detail derives the Yunxiao work item web URL from space, category and id',
   const api = createCodeupApi(fetchImpl)
   const detail = await api.detail({ token: TOKEN, organizationId: ORG, issueId: 'wi-1' })
   assert.equal(detail.webUrl, 'https://devops.aliyun.com/projex/project/space-1/task/wi-1')
+  assert.deepEqual(detail.trackers, [{ id: 'user-3', name: '抄送人' }])
+  assert.deepEqual(detail.participants, [{ id: 'user-2', name: '参与人' }])
 })
 
 test('http errors include sanitized API message and token is sent as header', async () => {
