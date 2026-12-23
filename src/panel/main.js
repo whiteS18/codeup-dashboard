@@ -1,0 +1,1920 @@
+import { App } from '@modelcontextprotocol/ext-apps'
+
+const PANEL_NAME = 'zcode-codeup-workbench'
+const PANEL_VERSION = '0.1.0'
+
+const app = new App({ name: PANEL_NAME, version: PANEL_VERSION }, {}, { autoResize: false })
+
+const state = {
+  connectionError: '',
+  account: null,
+  loadingAccount: true,
+  orgId: '',
+  orgs: [],
+  projects: [],
+  projectId: 'all',
+  scope: 'related',
+  category: 'Req,Task,Bug',
+  keyword: '',
+  view: 'items',
+  items: [],
+  cursor: null,
+  hasMore: false,
+  truncated: false,
+  loadingItems: false,
+  selectedId: '',
+  detail: null,
+  relations: [],
+  itemRepos: [],
+  loadingDetail: false,
+  repoOptions: null,
+  repoOptionsLoading: false,
+  repos: [],
+  repoPage: 1,
+  repoHasMore: false,
+  repoSearch: '',
+  loadingRepos: false,
+  selectedRepoId: '',
+  mrs: [],
+  mrPage: 1,
+  mrHasMore: false,
+  mrState: 'all',
+  mrSearch: '',
+  loadingMrs: false,
+  selectedMrId: '',
+  modal: null,
+  toast: null,
+}
+
+let toastTimer = null
+const els = {}
+
+function esc(value) {
+  return String(value === undefined || value === null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+function fmtTime(value) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return String(value)
+  const now = new Date()
+  const sameYear = date.getFullYear() === now.getFullYear()
+  const pad = (n) => String(n).padStart(2, '0')
+  const base = `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+  return sameYear ? base : `${date.getFullYear()}-${base}`
+}
+
+function statusBadgeClass(statusName) {
+  const name = String(statusName || '').toLowerCase()
+  if (/(完成|done|closed|merged|已合并)/.test(name)) return 'ok'
+  if (/(取消|cancel|未通过|reject)/.test(name)) return 'danger'
+  if (/(处理中|progress|评审|review|进行中)/.test(name)) return 'warn'
+  if (/(待处理|todo|待确认|新建|open|opened)/.test(name)) return 'accent'
+  return ''
+}
+
+function mrStateLabel(item) {
+  if (item.state === 'merged') return '已合并'
+  if (item.state === 'closed') return '已关闭'
+  if (item.draft) return '草稿'
+  return '开放中'
+}
+
+function mrStateClass(item) {
+  if (item.state === 'merged') return 'ok'
+  if (item.state === 'closed') return 'danger'
+  return 'accent'
+}
+
+const WORKITEM_CATEGORY_PATHS = {
+  req: 'req',
+  bug: 'bug',
+  task: 'task',
+  risk: 'risk',
+  request: 'request',
+  topic: 'topic',
+}
+
+function workitemCategoryPath(item) {
+  const category = String(item?.categoryId || '').trim().toLowerCase()
+  if (Object.prototype.hasOwnProperty.call(WORKITEM_CATEGORY_PATHS, category)) return WORKITEM_CATEGORY_PATHS[category]
+  const name = String(item?.workitemType?.name || '').trim().toLowerCase()
+  if (!name) return ''
+  if (name === 'bug' || name === 'defect' || name.includes('缺陷')) return 'bug'
+  if (name === 'task' || name.includes('任务')) return 'task'
+  if (name === 'req' || name === 'requirement' || name.includes('需求')) return 'req'
+  if (name === 'risk' || name.includes('风险')) return 'risk'
+  if (name === 'request' || name.includes('请求')) return 'request'
+  if (name === 'topic' || name.includes('主题')) return 'topic'
+  return ''
+}
+
+function workitemWebUrl(item) {
+  const existing = item?.webUrl || item?.url || item?.detailUrl || ''
+  if (existing) return String(existing)
+  const spaceId = item?.space?.id || ''
+  const id = item?.id || ''
+  const categoryPath = workitemCategoryPath(item)
+  if (!spaceId || !id || !categoryPath) return ''
+  return `https://devops.aliyun.com/projex/project/${encodeURIComponent(spaceId)}/${categoryPath}/${encodeURIComponent(id)}`
+}
+
+async function copyText(value) {
+  const textValue = String(value || '')
+  if (!textValue) return false
+  try {
+    await callTool('codeup_copy_text', { text: textValue })
+    return true
+  } catch {
+    // fall through to browser clipboard fallbacks
+  }
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(textValue)
+      return true
+    }
+  } catch {
+    // fall through to execCommand fallback
+  }
+  try {
+    const textarea = document.createElement('textarea')
+    textarea.value = textValue
+    textarea.setAttribute('readonly', '')
+    textarea.style.position = 'fixed'
+    textarea.style.top = '-1000px'
+    textarea.style.opacity = '0'
+    document.body.appendChild(textarea)
+    textarea.select()
+    const ok = document.execCommand('copy')
+    textarea.remove()
+    return Boolean(ok)
+  } catch {
+    return false
+  }
+}
+
+function repoShortName(repo) {
+  if (!repo) return ''
+  if (repo.name) return String(repo.name)
+  const full = String(repo.fullName || repo.pathWithNamespace || '').replace(/\/+$/, '')
+  const parts = full.split('/').filter(Boolean)
+  return parts[parts.length - 1] || String(repo.id || '')
+}
+
+function relationCategoryLabel(category) {
+  if (category === 'codeupBranch') return '分支'
+  if (category === 'codeupCommit') return '提交'
+  if (category === 'codeupMergeRequest') return '合并请求'
+  if (category === 'ChangeRequest') return '变更单'
+  return category || '资源'
+}
+
+function applyTheme(theme) {
+  if (theme === 'dark' || theme === 'light') {
+    document.documentElement.dataset.theme = theme
+  }
+}
+
+function currentUserLabel() {
+  const user = state.account?.user
+  if (!user) return ''
+  return user.name || user.username || user.id || ''
+}
+
+function selectedProjectName() {
+  if (state.projectId === 'all') return '全部项目'
+  const found = state.projects.find(project => project.id === state.projectId)
+  return found?.name || state.projectId
+}
+
+async function callTool(name, args = {}) {
+  const result = await app.callServerTool({ name, arguments: args })
+  if (result?.isError) {
+    const message = (result.content || [])
+      .map(item => item && item.type === 'text' ? item.text : '')
+      .filter(Boolean)
+      .join('\n')
+    throw new Error(message || `工具 ${name} 调用失败。`)
+  }
+  if (result?.structuredContent && typeof result.structuredContent === 'object') {
+    return result.structuredContent
+  }
+  const text = (result?.content || [])
+    .map(item => item && item.type === 'text' ? item.text : '')
+    .filter(Boolean)
+    .join('\n')
+  if (!text) return {}
+  try {
+    return JSON.parse(text)
+  } catch {
+    return { text }
+  }
+}
+
+function toast(message, isError = false) {
+  state.toast = { message: String(message || ''), isError: Boolean(isError) }
+  if (toastTimer) clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => {
+    state.toast = null
+    renderToast()
+  }, isError ? 6500 : 3500)
+  renderToast()
+}
+
+function renderToast() {
+  if (!els.toast) return
+  if (!state.toast) {
+    els.toast.innerHTML = ''
+    return
+  }
+  els.toast.innerHTML = `<div class="toast${state.toast.isError ? ' error' : ''}">${esc(state.toast.message)}</div>`
+}
+
+function shellHtml() {
+  return `
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <div style="min-width:0">
+          <div class="brand-title">云效 Codeup 工作台</div>
+          <div class="brand-sub" id="brand-sub"></div>
+        </div>
+      </div>
+      <div class="topbar-actions" id="topbar-actions"></div>
+    </header>
+    <nav class="tabs" id="tabs">
+      <button class="tab" data-action="tab" data-view="items">工作项</button>
+      <button class="tab" data-action="tab" data-view="repos">代码库</button>
+      <button class="tab" data-action="tab" data-view="mrs">合并请求</button>
+    </nav>
+    <section class="view" id="view-items"></section>
+    <section class="view" id="view-repos"></section>
+    <section class="view" id="view-mrs"></section>
+    <div id="modal-root"></div>
+    <div id="toast-root"></div>
+  `
+}
+
+function setupHtml() {
+  if (state.connectionError) {
+    return `<div class="empty"><h3>无法连接 ZCode 宿主</h3><p>${esc(state.connectionError)}</p></div>`
+  }
+  if (state.loadingAccount) {
+    return `<div class="loading"><span class="spinner"></span>正在读取云效账号…</div>`
+  }
+  return `
+    <div class="empty">
+      <h3>先配置云效访问令牌</h3>
+      <p>请在 ZCode 的 <strong>设置 → 插件 → 云效 Codeup 工作台</strong> 中填写个人访问令牌（<code>access_token</code>）。</p>
+      <p>令牌仅保存在 ZCode 插件配置中，不会显示在本面板里。</p>
+      <div class="actions" style="justify-content:center">
+        <button class="btn btn-primary" data-action="recheck-account">重新检查</button>
+      </div>
+    </div>
+  `
+}
+
+function renderHeader() {
+  if (!els.brandSub || !els.topbarActions) return
+  const account = state.account
+  if (state.connectionError) {
+    els.brandSub.textContent = '连接失败'
+  } else if (!account) {
+    els.brandSub.textContent = '正在连接…'
+  } else if (!account.configured) {
+    els.brandSub.textContent = '未配置访问令牌'
+  } else {
+    const org = (account.organizations || []).find(item => item.id === state.orgId)
+    const who = account.user?.name || account.user?.username || account.user?.id || ''
+    els.brandSub.textContent = `${who}${org ? ` · ${org.name}` : ''}`
+  }
+  if (!account?.configured) {
+    els.topbarActions.innerHTML = ''
+    return
+  }
+  const options = (account.organizations || [])
+    .map(org => `<option value="${esc(org.id)}"${org.id === state.orgId ? ' selected' : ''}>${esc(org.name || org.id)}</option>`)
+    .join('')
+  els.topbarActions.innerHTML = `
+    <select class="select input-sm" id="org-select" title="切换云效组织">${options}</select>
+    <button class="btn btn-sm" data-action="refresh">刷新</button>
+  `
+}
+
+function renderTabs() {
+  if (!els.tabs) return
+  for (const tab of els.tabs.querySelectorAll('.tab')) {
+    tab.classList.toggle('active', tab.dataset.view === state.view)
+  }
+  for (const view of ['items', 'repos', 'mrs']) {
+    const section = document.getElementById(`view-${view}`)
+    if (section) section.classList.toggle('active', view === state.view)
+  }
+}
+
+function workItemListHtml() {
+  if (state.loadingItems && state.items.length === 0) {
+    return '<div class="loading"><span class="spinner"></span>正在加载工作项…</div>'
+  }
+  if (state.items.length === 0) {
+    return '<div class="empty"><p>没有找到符合条件的工作项。</p><p class="small">可以切换项目、范围或关键词后重试。</p></div>'
+  }
+  const rows = state.items.map((item) => {
+    const relations = (item.relations || [])
+      .map(relation => relation === 'assigned' ? '<span class="badge accent">我负责</span>' : '<span class="badge">我参与</span>')
+      .join('')
+    const statusName = item.status?.displayName || item.status?.name || ''
+    return `
+      <div class="list-item${item.id === state.selectedId ? ' selected' : ''}" data-action="select-item" data-id="${esc(item.id)}">
+        <div class="list-title">${esc(item.subject || item.title || item.id)}</div>
+        <div class="list-meta">
+          ${item.serialNumber ? `<span class="badge">${esc(item.serialNumber)}</span>` : ''}
+          ${item.workitemType?.name ? `<span class="badge">${esc(item.workitemType.name)}</span>` : ''}
+          ${statusName ? `<span class="badge ${statusBadgeClass(statusName)}">${esc(statusName)}</span>` : ''}
+          ${relations}
+          ${item.space?.name ? `<span>${esc(item.space.name)}</span>` : ''}
+          ${item.assignedTo?.name ? `<span>${esc(item.assignedTo.name)}</span>` : ''}
+          <span class="spacer"></span>
+          <span>${esc(fmtTime(item.gmtModified))}</span>
+        </div>
+      </div>
+    `
+  }).join('')
+  const more = state.hasMore
+    ? `<div class="list-footer"><button class="btn btn-sm" data-action="load-more-items" ${state.loadingItems ? 'disabled' : ''}>${state.loadingItems ? '加载中…' : '加载更多'}</button></div>`
+    : (state.truncated ? '<div class="list-footer muted small">结果数量达到安全上限，可能不完整。</div>' : '')
+  return rows + more
+}
+
+function detailCustomFieldsHtml(item) {
+  const fields = Array.isArray(item.customFieldValues) ? item.customFieldValues : []
+  if (fields.length === 0) return ''
+  const rows = fields.map((field) => {
+    const values = (field.values || []).map(value => value.displayValue || value.identifier).filter(Boolean)
+    if (values.length === 0) return ''
+    return `
+      <div class="relation-row">
+        <div class="relation-main">
+          <div class="muted small">${esc(field.fieldName || field.fieldId)}</div>
+          <div>${esc(values.join('、'))}</div>
+        </div>
+      </div>
+    `
+  }).filter(Boolean).join('')
+  if (!rows) return ''
+  return `
+    <div class="detail-card">
+      <h3 class="detail-section-title">自定义字段</h3>
+      ${rows}
+    </div>
+  `
+}
+
+function detailRelationsHtml() {
+  if (state.relations.length === 0) {
+    return '<div class="muted small">暂无关联代码资源。点击「关联代码」把工作项与仓库的分支、提交或合并请求关联起来。</div>'
+  }
+  return state.relations.map((record) => {
+    const repoName = record.repository?.fullName || record.projectId || ''
+    return `
+      <div class="relation-row">
+        <div class="relation-main">
+          <div>
+            <span class="badge accent">${esc(relationCategoryLabel(record.category))}</span>
+            <span class="relation-id">${esc(record.businessId || record.relationRecordId || '')}</span>
+          </div>
+          <div class="muted small">
+            ${repoName ? `代码库：${esc(repoName)}` : '代码库：未知'}
+            ${record.creator ? ` · 关联人：${esc(record.creator)}` : ''}
+            ${record.gmtCreate ? ` · ${esc(fmtTime(record.gmtCreate))}` : ''}
+          </div>
+        </div>
+        <button class="btn btn-sm btn-danger" data-action="remove-relation" data-id="${esc(record.relationRecordId)}">解除</button>
+      </div>
+    `
+  }).join('')
+}
+
+function detailReposHtml() {
+  if (!state.itemRepos.length) return ''
+  const chips = state.itemRepos.map((repo) => `
+    <span class="chip">
+      ${esc(repoShortName(repo))}
+      ${repo.webUrl ? `<button class="btn-link small" data-action="open-url" data-url="${esc(repo.webUrl)}">打开</button>` : ''}
+    </span>
+  `).join('')
+  return `
+    <div class="detail-card">
+      <h3 class="detail-section-title">关联仓库（推导）</h3>
+      <div class="chips">${chips}</div>
+    </div>
+  `
+}
+
+function detailHtml() {
+  if (!state.selectedId) {
+    return '<div class="empty"><p>选择左侧工作项查看详情。</p></div>'
+  }
+  if (state.loadingDetail && !state.detail) {
+    return '<div class="loading"><span class="spinner"></span>正在加载工作项详情…</div>'
+  }
+  const item = state.detail
+  if (!item) {
+    return '<div class="empty"><p>无法加载工作项详情。</p></div>'
+  }
+  const statusName = item.status?.displayName || item.status?.name || ''
+  const webUrl = workitemWebUrl(item)
+  const participants = (item.participants || []).map(person => person.name || person.id).filter(Boolean)
+  const labels = (item.labels || []).map(label => label.name).filter(Boolean)
+  const meta = [
+    ['负责人', item.assignedTo?.name || '未分配'],
+    ['创建人', item.creator?.name || ''],
+    ['参与人', participants.join('、') || '—'],
+    ['工作项类型', item.workitemType?.name || item.categoryId || ''],
+    ['所属项目', item.space?.name || ''],
+    ['更新时间', fmtTime(item.gmtModified)],
+  ].filter(([, value]) => value !== '')
+  return `
+    <div class="detail-card">
+      <h2 class="detail-title">${esc(item.subject || item.title || item.id)}</h2>
+      <div class="list-meta">
+        ${item.serialNumber ? `<span class="badge accent">${esc(item.serialNumber)}</span>` : ''}
+        ${statusName ? `<span class="badge ${statusBadgeClass(statusName)}">${esc(statusName)}</span>` : ''}
+        ${labels.map(label => `<span class="badge">${esc(label)}</span>`).join('')}
+      </div>
+      <div class="meta-grid">
+        ${meta.map(([label, value]) => `<div class="meta-item"><div class="meta-label">${esc(label)}</div><div class="meta-value">${esc(value)}</div></div>`).join('')}
+      </div>
+      <div class="actions">
+        <button class="btn btn-primary btn-sm" data-action="start-workitem-task" ${state.loadingDetail ? 'disabled' : ''}>${isContinueStatus(item) ? '继续任务' : '开始任务'}</button>
+        ${webUrl ? `<button class="btn btn-sm" data-action="open-url" data-url="${esc(webUrl)}">在云效中打开</button>` : ''}
+        ${webUrl ? `<button class="btn btn-sm" data-action="copy" data-text="${esc(webUrl)}">复制地址</button>` : ''}
+        <button class="btn btn-sm" data-action="open-edit" ${state.loadingDetail ? 'disabled' : ''}>编辑工作项</button>
+        <button class="btn btn-sm" data-action="open-link-code" ${state.loadingDetail ? 'disabled' : ''}>关联代码</button>
+        <button class="btn btn-sm" data-action="reload-detail">刷新详情</button>
+      </div>
+    </div>
+    <div class="detail-card">
+      <h3 class="detail-section-title">描述</h3>
+      <div class="description">${esc(item.description || '（无描述）')}</div>
+    </div>
+    ${detailCustomFieldsHtml(item)}
+    <div class="detail-card">
+      <h3 class="detail-section-title">关联代码资源</h3>
+      ${detailRelationsHtml()}
+      <div class="actions">
+        <button class="btn btn-sm" data-action="open-link-code" ${state.loadingDetail ? 'disabled' : ''}>关联代码</button>
+      </div>
+    </div>
+    ${detailReposHtml()}
+  `
+}
+
+function renderItemsView() {
+  if (!els.viewItems) return
+  if (!state.account?.configured) {
+    els.viewItems.innerHTML = setupHtml()
+    return
+  }
+  const projectOptions = [
+    `<option value="all"${state.projectId === 'all' ? ' selected' : ''}>全部项目</option>`,
+    ...state.projects.map(project => `<option value="${esc(project.id)}"${project.id === state.projectId ? ' selected' : ''}>${esc(project.name || project.id)}</option>`),
+  ].join('')
+  const categoryOptions = [
+    ['Req,Task,Bug', '全部类型（需求/任务/缺陷）'],
+    ['Req', '需求'],
+    ['Task', '任务'],
+    ['Bug', '缺陷'],
+  ].map(([value, label]) => `<option value="${value}"${state.category === value ? ' selected' : ''}>${label}</option>`).join('')
+  const scopeButton = (value, label) => `<button class="${state.scope === value ? 'active' : ''}" data-action="set-scope" data-scope="${value}">${label}</button>`
+  els.viewItems.innerHTML = `
+    <div class="toolbar">
+      <select class="select input-sm" id="project-select" title="筛选项目">${projectOptions}</select>
+      <div class="segmented" title="工作项范围：与我有关（我负责或我参与）/ 全部工作项">
+        ${scopeButton('related', '与我有关')}
+        ${scopeButton('all', '全部')}
+      </div>
+      <select class="select input-sm" id="category-select" title="工作项类型">${categoryOptions}</select>
+      <input class="input input-sm" id="keyword-input" style="width:170px" placeholder="搜索标题或编号" value="${esc(state.keyword)}" />
+      <button class="btn btn-sm" data-action="search-items">查询</button>
+      <span class="spacer"></span>
+      <button class="btn btn-primary btn-sm" data-action="open-create">+ 新建工作项</button>
+    </div>
+    <div class="split">
+      <div class="list-pane" id="item-list">${workItemListHtml()}</div>
+      <div class="detail-pane" id="item-detail">${detailHtml()}</div>
+    </div>
+  `
+}
+
+function repoListHtml() {
+  if (state.loadingRepos && state.repos.length === 0) {
+    return '<div class="loading"><span class="spinner"></span>正在加载代码库…</div>'
+  }
+  if (state.repos.length === 0) {
+    return '<div class="empty"><p>没有找到代码库。</p></div>'
+  }
+  return state.repos.map((repo) => `
+    <div class="list-item${repo.id === state.selectedRepoId ? ' selected' : ''}" data-action="select-repo" data-id="${esc(repo.id)}">
+      <div class="list-title">${esc(repoShortName(repo))}</div>
+      <div class="list-meta">
+        ${repo.visibility ? `<span class="badge">${esc(repo.visibility)}</span>` : ''}
+        ${repo.defaultBranch ? `<span class="badge">${esc(repo.defaultBranch)}</span>` : ''}
+        <span>${esc(repo.description || '')}</span>
+        <span class="spacer"></span>
+        <span>${esc(fmtTime(repo.gmtModified))}</span>
+      </div>
+    </div>
+  `).join('')
+}
+
+function repoDetailHtml() {
+  if (!state.selectedRepoId) {
+    return '<div class="empty"><p>选择左侧代码库查看详情。</p></div>'
+  }
+  const repo = state.repos.find(item => item.id === state.selectedRepoId)
+  if (!repo) return '<div class="empty"><p>未找到所选代码库。</p></div>'
+  const rows = [
+    ['完整路径', repo.fullName || ''],
+    ['ID', repo.id || ''],
+    ['可见性', repo.visibility || ''],
+    ['默认分支', repo.defaultBranch || ''],
+    ['描述', repo.description || ''],
+    ['HTTP 克隆地址', repo.httpUrl || ''],
+    ['SSH 克隆地址', repo.sshUrl || ''],
+    ['更新时间', fmtTime(repo.gmtModified)],
+  ].filter(([, value]) => value !== '')
+  return `
+    <div class="detail-card">
+      <h2 class="detail-title">${esc(repoShortName(repo))}</h2>
+      <div class="meta-grid">
+        ${rows.map(([label, value]) => `<div class="meta-item"><div class="meta-label">${esc(label)}</div><div class="meta-value">${label.includes('地址') ? `<span class="relation-id">${esc(value)}</span>` : esc(value)}</div></div>`).join('')}
+      </div>
+      <div class="actions">
+        ${repo.webUrl ? `<button class="btn btn-sm" data-action="open-url" data-url="${esc(repo.webUrl)}">在云效中打开</button>` : ''}
+        ${repo.httpUrl ? `<button class="btn btn-sm" data-action="copy" data-text="${esc(repo.httpUrl)}">复制 HTTP 地址</button>` : ''}
+        <button class="btn btn-sm" data-action="repo-mrs" data-repo-id="${esc(repo.id)}">查看该仓库合并请求</button>
+      </div>
+    </div>
+  `
+}
+
+function renderReposView() {
+  if (!els.viewRepos) return
+  if (!state.account?.configured) {
+    els.viewRepos.innerHTML = setupHtml()
+    return
+  }
+  els.viewRepos.innerHTML = `
+    <div class="toolbar">
+      <input class="input input-sm" id="repo-search" style="width:220px" placeholder="搜索代码库名称或路径" value="${esc(state.repoSearch)}" />
+      <button class="btn btn-sm" data-action="search-repos">搜索</button>
+      <span class="spacer"></span>
+      <span class="muted small">第 ${state.repoPage} 页</span>
+      <button class="btn btn-sm" data-action="repo-page" data-delta="-1" ${state.repoPage <= 1 ? 'disabled' : ''}>上一页</button>
+      <button class="btn btn-sm" data-action="repo-page" data-delta="1" ${state.repoHasMore ? '' : 'disabled'}>下一页</button>
+    </div>
+    <div class="split">
+      <div class="list-pane">${repoListHtml()}</div>
+      <div class="detail-pane">${repoDetailHtml()}</div>
+    </div>
+  `
+}
+
+function mrListHtml() {
+  if (state.loadingMrs && state.mrs.length === 0) {
+    return '<div class="loading"><span class="spinner"></span>正在加载合并请求…</div>'
+  }
+  if (state.mrs.length === 0) {
+    return '<div class="empty"><p>没有找到合并请求。</p></div>'
+  }
+  return state.mrs.map((item) => `
+    <div class="list-item${item.id === state.selectedMrId ? ' selected' : ''}" data-action="select-mr" data-id="${esc(item.id)}">
+      <div class="list-title">${esc(item.title || item.serialNumber || item.id)}</div>
+      <div class="list-meta">
+        <span class="badge">${esc(item.serialNumber || '')}</span>
+        <span class="badge ${mrStateClass(item)}">${esc(mrStateLabel(item))}</span>
+        ${item.repositoryName ? `<span>${esc(item.repositoryName)}</span>` : ''}
+        ${item.author?.name ? `<span>${esc(item.author.name)}</span>` : ''}
+        ${item.sourceBranch ? `<span>${esc(item.sourceBranch)} → ${esc(item.targetBranch || '')}</span>` : ''}
+        <span class="spacer"></span>
+        <span>${esc(fmtTime(item.gmtModified))}</span>
+      </div>
+    </div>
+  `).join('')
+}
+
+function mrDetailHtml() {
+  if (!state.selectedMrId) {
+    return '<div class="empty"><p>选择左侧合并请求查看详情。</p></div>'
+  }
+  const item = state.mrs.find(entry => entry.id === state.selectedMrId)
+  if (!item) return '<div class="empty"><p>未找到所选合并请求。</p></div>'
+  const reviewers = (item.reviewers || []).map(person => person.name || person.id).filter(Boolean).join('、')
+  const rows = [
+    ['代码库', item.repositoryName || item.repositoryId || ''],
+    ['状态', mrStateLabel(item)],
+    ['作者', item.author?.name || ''],
+    ['评审人', reviewers || '—'],
+    ['源分支', item.sourceBranch || ''],
+    ['目标分支', item.targetBranch || ''],
+    ['更新时间', fmtTime(item.gmtModified)],
+  ].filter(([, value]) => value !== '')
+  return `
+    <div class="detail-card">
+      <h2 class="detail-title">${esc(item.title || item.serialNumber || item.id)}</h2>
+      <div class="list-meta">
+        <span class="badge accent">${esc(item.serialNumber || '')}</span>
+        <span class="badge ${mrStateClass(item)}">${esc(mrStateLabel(item))}</span>
+      </div>
+      <div class="meta-grid">
+        ${rows.map(([label, value]) => `<div class="meta-item"><div class="meta-label">${esc(label)}</div><div class="meta-value">${esc(value)}</div></div>`).join('')}
+      </div>
+      <div class="actions">
+        ${item.webUrl ? `<button class="btn btn-sm" data-action="open-url" data-url="${esc(item.webUrl)}">在云效中打开</button>` : ''}
+      </div>
+    </div>
+    <div class="detail-card">
+      <h3 class="detail-section-title">描述</h3>
+      <div class="description">${esc(item.description || '（无描述）')}</div>
+    </div>
+  `
+}
+
+function renderMrsView() {
+  if (!els.viewMrs) return
+  if (!state.account?.configured) {
+    els.viewMrs.innerHTML = setupHtml()
+    return
+  }
+  const stateOptions = [
+    ['all', '全部状态'],
+    ['open', '开放中'],
+    ['merged', '已合并'],
+    ['closed', '已关闭'],
+  ].map(([value, label]) => `<option value="${value}"${state.mrState === value ? ' selected' : ''}>${label}</option>`).join('')
+  els.viewMrs.innerHTML = `
+    <div class="toolbar">
+      <select class="select input-sm" id="mr-state">${stateOptions}</select>
+      <input class="input input-sm" id="mr-search" style="width:200px" placeholder="搜索合并请求标题" value="${esc(state.mrSearch)}" />
+      <button class="btn btn-sm" data-action="search-mrs">搜索</button>
+      <span class="spacer"></span>
+      <span class="muted small">第 ${state.mrPage} 页</span>
+      <button class="btn btn-sm" data-action="mr-page" data-delta="-1" ${state.mrPage <= 1 ? 'disabled' : ''}>上一页</button>
+      <button class="btn btn-sm" data-action="mr-page" data-delta="1" ${state.mrHasMore ? '' : 'disabled'}>下一页</button>
+      <button class="btn btn-primary btn-sm" data-action="open-mr-create">+ 新建合并请求</button>
+    </div>
+    <div class="split">
+      <div class="list-pane">${mrListHtml()}</div>
+      <div class="detail-pane">${mrDetailHtml()}</div>
+    </div>
+  `
+}
+
+function modalErrorHtml() {
+  if (!state.modal?.error) return ''
+  return `<div class="form-error" id="modal-error">${esc(state.modal.error)}</div>`
+}
+
+function modalShell(title, bodyHtml, submitLabel, submitDisabled = false) {
+  return `
+    <div class="modal-backdrop" data-action="backdrop">
+      <div class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+        <h2>${esc(title)}</h2>
+        <form id="modal-form" autocomplete="off" novalidate>
+          ${bodyHtml}
+          ${modalErrorHtml()}
+          <div class="modal-actions">
+            <button type="button" class="btn" data-action="close-modal">取消</button>
+            <button type="submit" class="btn btn-primary" ${submitDisabled ? 'disabled' : ''}>${esc(submitLabel)}</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  `
+}
+
+function repoSelectOptions(selectedValue, emptyLabel) {
+  const options = state.repoOptions || []
+  const empty = emptyLabel === null ? '' : `<option value="">${esc(emptyLabel || '请选择代码库')}</option>`
+  return empty + options.map(repo => `<option value="${esc(repo.id)}"${String(repo.id) === String(selectedValue || '') ? ' selected' : ''}>${esc(repoShortName(repo))}</option>`).join('')
+}
+
+function projectSelectOptions(selectedValue) {
+  return state.projects.map(project => `<option value="${esc(project.id)}"${project.id === selectedValue ? ' selected' : ''}>${esc(project.name || project.id)}</option>`).join('')
+}
+
+function renderModal() {
+  if (!els.modalRoot) return
+  const modal = state.modal
+  if (!modal) {
+    els.modalRoot.innerHTML = ''
+    return
+  }
+  if (modal.type === 'create') {
+    const typeOptions = (modal.types || []).map(type => `<option value="${esc(type.id)}"${type.id === modal.workitemTypeId ? ' selected' : ''}>${esc(type.name || type.id)}${type.defaultType ? '（默认）' : ''}</option>`).join('')
+    const body = `
+      <div class="form-grid">
+        <div class="form-row">
+          <label for="create-space">项目</label>
+          <select class="select" id="create-space" name="spaceId" data-modal-field="spaceId" required>${projectSelectOptions(modal.spaceId)}</select>
+        </div>
+        <div class="form-row">
+          <label for="create-category">工作项大类</label>
+          <select class="select" id="create-category" name="category" data-modal-field="category">
+            <option value="Req"${modal.category === 'Req' ? ' selected' : ''}>需求（Req）</option>
+            <option value="Task"${modal.category === 'Task' ? ' selected' : ''}>任务（Task）</option>
+            <option value="Bug"${modal.category === 'Bug' ? ' selected' : ''}>缺陷（Bug）</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="create-type">工作项类型</label>
+          <select class="select" id="create-type" name="workitemTypeId" required ${modal.typesLoading ? 'disabled' : ''}>${modal.typesLoading ? '<option value="">加载中…</option>' : typeOptions || '<option value="">暂无可用类型</option>'}</select>
+          <span class="hint" id="create-type-hint">${modal.typesLoading ? '正在读取项目工作项类型…' : ''}</span>
+        </div>
+        <div class="form-row">
+          <label for="create-assignee">负责人用户 ID（可选）</label>
+          <input class="input" id="create-assignee" name="assignedTo" placeholder="${esc(currentUserLabel() ? `留空默认：${currentUserLabel()}` : '留空默认当前用户')}" />
+        </div>
+        <div class="form-row full">
+          <label for="create-subject">标题</label>
+          <input class="input" id="create-subject" name="subject" placeholder="输入工作项标题" required />
+        </div>
+        <div class="form-row full">
+          <label for="create-description">描述（Markdown）</label>
+          <textarea class="textarea" id="create-description" name="description" placeholder="输入工作项描述"></textarea>
+        </div>
+        <div class="form-section">
+          <div class="form-section-title">关联代码（可选）</div>
+          <div class="form-grid">
+            <div class="form-row">
+              <label for="create-relation-repo">代码库</label>
+              <select class="select" id="create-relation-repo" name="relationProjectId">${repoSelectOptions(modal.relationProjectId || '', '不关联代码库')}</select>
+            </div>
+            <div class="form-row">
+              <label for="create-relation-category">关联类型</label>
+              <select class="select" id="create-relation-category" name="relationCategory">
+                <option value="codeupBranch"${(modal.relationCategory || 'codeupBranch') === 'codeupBranch' ? ' selected' : ''}>分支</option>
+                <option value="codeupCommit"${modal.relationCategory === 'codeupCommit' ? ' selected' : ''}>提交</option>
+                <option value="codeupMergeRequest"${modal.relationCategory === 'codeupMergeRequest' ? ' selected' : ''}>合并请求</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label for="create-relation-identifier" id="create-relation-label">${esc(relationMissingHint(modal.relationCategory || 'codeupBranch'))}</label>
+              <div id="create-relation-identifier-wrap">${identifierControlHtml(modal, {
+                id: 'create-relation-identifier',
+                name: 'relationIdentifier',
+                category: modal.relationCategory || 'codeupBranch',
+              })}</div>
+            </div>
+            <div class="form-row">
+              <label for="create-relation-title">资源标题（可选）</label>
+              <input class="input" id="create-relation-title" name="relationTitle" placeholder="例如：feat/login" />
+            </div>
+          </div>
+          <div class="hint" style="margin-top:6px">云效不支持直接把“仓库”作为外部资源关联；这里通过关联仓库下的分支、提交或合并请求建立工作项与仓库的关联。</div>
+        </div>
+      </div>
+    `
+    els.modalRoot.innerHTML = modalShell('新建工作项', body, '创建', Boolean(modal.submitting || modal.typesLoading))
+    return
+  }
+  if (modal.type === 'edit') {
+    const item = modal.item || {}
+    const statuses = modal.statuses || []
+    const currentStatusId = item.status?.id || ''
+    const options = statuses.map(status => `<option value="${esc(status.id)}"${status.id === currentStatusId ? ' selected' : ''}>${esc(status.displayName || status.name || status.id)}</option>`).join('')
+    const body = `
+      <div class="form-grid">
+        <div class="form-row full">
+          <label for="edit-subject">标题</label>
+          <input class="input" id="edit-subject" name="subject" value="${esc(item.subject || '')}" required />
+        </div>
+        <div class="form-row">
+          <label for="edit-status">状态</label>
+          <select class="select" id="edit-status" name="status" ${modal.statusesLoading ? 'disabled' : ''}>
+            ${modal.statusesLoading ? '<option value="">加载中…</option>' : options || `<option value="${esc(currentStatusId)}">${esc(item.status?.displayName || item.status?.name || '当前状态')}</option>`}
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="edit-assignee">负责人用户 ID（留空不修改）</label>
+          <input class="input" id="edit-assignee" name="assignedTo" placeholder="${esc(item.assignedTo?.name || '当前未分配')}" />
+        </div>
+        <div class="form-row full">
+          <label for="edit-description">描述（Markdown）</label>
+          <textarea class="textarea" id="edit-description" name="description">${esc(item.description || '')}</textarea>
+        </div>
+        <div class="form-section">
+          <div class="hint">要关联或解除仓库下的代码资源，请关闭本窗口后使用「关联代码」操作。</div>
+        </div>
+      </div>
+    `
+    els.modalRoot.innerHTML = modalShell('编辑工作项', body, '保存', Boolean(modal.submitting))
+    return
+  }
+  if (modal.type === 'link-code') {
+    const body = `
+      <div class="form-grid">
+        <div class="form-row">
+          <label for="link-repo">代码库</label>
+          <select class="select" id="link-repo" name="projectId" required>${repoSelectOptions(modal.projectId || '', '请选择代码库')}</select>
+        </div>
+        <div class="form-row">
+          <label for="link-category">关联类型</label>
+          <select class="select" id="link-category" name="category">
+            <option value="codeupBranch"${(modal.relationCategory || 'codeupBranch') === 'codeupBranch' ? ' selected' : ''}>分支</option>
+            <option value="codeupCommit"${modal.relationCategory === 'codeupCommit' ? ' selected' : ''}>提交</option>
+            <option value="codeupMergeRequest"${modal.relationCategory === 'codeupMergeRequest' ? ' selected' : ''}>合并请求</option>
+          </select>
+        </div>
+        <div class="form-row full">
+          <label for="link-identifier" id="link-identifier-label">${esc(relationMissingHint(modal.relationCategory || 'codeupBranch'))}</label>
+          <div id="link-identifier-wrap">${identifierControlHtml(modal, {
+            id: 'link-identifier',
+            name: 'identifier',
+            category: modal.relationCategory || 'codeupBranch',
+          })}</div>
+          <span class="hint">关联记录会显示在云效工作项的关联代码中，并让工作项与该代码库建立可查询的关联。分支请从已加载的分支列表中直接选择。</span>
+        </div>
+        <div class="form-row">
+          <label for="link-title">资源标题（可选）</label>
+          <input class="input" id="link-title" name="title" placeholder="例如：feat/login" />
+        </div>
+        <div class="form-row">
+          <label for="link-url">直达链接（可选）</label>
+          <input class="input" id="link-url" name="url" placeholder="https://codeup.aliyun.com/..." />
+        </div>
+      </div>
+    `
+    els.modalRoot.innerHTML = modalShell(`关联代码 · ${modal.workitemLabel || ''}`, body, '关联', Boolean(modal.submitting))
+    return
+  }
+  if (modal.type === 'confirm-unlink') {
+    const body = `
+      <div class="form-grid">
+        <div class="form-row full">
+          <div>确认解除工作项「${esc(modal.workitemLabel || '')}」的这条代码关联吗？解除后该工作项将不再与该代码资源关联。</div>
+        </div>
+      </div>
+    `
+    els.modalRoot.innerHTML = modalShell('解除代码关联', body, '解除关联', Boolean(modal.submitting))
+    return
+  }
+  if (modal.type === 'mr-create') {
+    const body = `
+      <div class="form-grid">
+        <div class="form-row full">
+          <label for="mr-repo">代码库</label>
+          <select class="select" id="mr-repo" name="repositoryId" required>${repoSelectOptions('', '请选择代码库')}</select>
+        </div>
+        <div class="form-row full">
+          <label for="mr-title">标题</label>
+          <input class="input" id="mr-title" name="title" required placeholder="合并请求标题" />
+        </div>
+        <div class="form-row">
+          <label for="mr-source">源分支</label>
+          <input class="input" id="mr-source" name="sourceBranch" required placeholder="feature/xxx" />
+        </div>
+        <div class="form-row">
+          <label for="mr-target">目标分支</label>
+          <input class="input" id="mr-target" name="targetBranch" required placeholder="master" />
+        </div>
+        <div class="form-row full">
+          <label for="mr-description">描述（可选）</label>
+          <textarea class="textarea" id="mr-description" name="description"></textarea>
+        </div>
+        <div class="form-row">
+          <label for="mr-workitems">关联工作项 ID（可选）</label>
+          <input class="input" id="mr-workitems" name="workItemIds" placeholder="逗号分隔的工作项 ID" />
+        </div>
+        <div class="form-row">
+          <label for="mr-reviewers">评审人用户 ID（可选）</label>
+          <input class="input" id="mr-reviewers" name="reviewerUserIds" placeholder="逗号分隔的用户 ID" />
+        </div>
+      </div>
+    `
+    els.modalRoot.innerHTML = modalShell('新建合并请求', body, '创建', Boolean(modal.submitting))
+  }
+}
+
+function render() {
+  renderHeader()
+  renderTabs()
+  if (state.view === 'items') renderItemsView()
+  else if (state.view === 'repos') renderReposView()
+  else if (state.view === 'mrs') renderMrsView()
+  renderModal()
+  renderToast()
+}
+
+function applyHostTheme() {
+  try {
+    const context = app.getHostContext?.()
+    if (context?.theme) applyTheme(context.theme)
+  } catch {
+    // ignore host context lookup failures
+  }
+}
+
+async function loadAccount() {
+  state.loadingAccount = true
+  state.connectionError = ''
+  render()
+  try {
+    const account = await callTool('codeup_get_account', {})
+    state.account = account
+    if (account?.configured) {
+      state.orgs = account.organizations || []
+      state.orgId = account.selectedOrganizationId || state.orgs[0]?.id || ''
+      await loadProjects()
+      await ensureRepoOptions().catch(() => {})
+      await loadWorkItems()
+    }
+  } catch (error) {
+    state.connectionError = error?.message || String(error)
+  } finally {
+    state.loadingAccount = false
+    render()
+  }
+}
+
+async function loadProjects() {
+  if (!state.orgId) {
+    state.projects = []
+    return
+  }
+  try {
+    const result = await callTool('codeup_list_projects', { organizationId: state.orgId, pageSize: 200 })
+    state.projects = result.projects || []
+    if (state.projectId !== 'all' && !state.projects.some(project => project.id === state.projectId)) {
+      state.projectId = 'all'
+    }
+  } catch (error) {
+    toast(`加载项目失败：${error.message}`, true)
+  }
+}
+
+async function loadWorkItems({ append = false } = {}) {
+  if (!state.account?.configured) return
+  state.loadingItems = true
+  if (!append) {
+    state.items = []
+    state.cursor = null
+    state.hasMore = false
+  }
+  render()
+  try {
+    const args = {
+      organizationId: state.orgId,
+      projectId: state.projectId,
+      scope: state.scope,
+      keyword: state.keyword,
+      category: state.category,
+      pageSize: 20,
+    }
+    if (append && state.cursor) args.cursor = state.cursor
+    const result = await callTool('codeup_list_work_items', args)
+    const incoming = result.items || []
+    state.items = append ? [...state.items, ...incoming] : incoming
+    state.cursor = result.nextCursor || null
+    state.hasMore = Boolean(result.hasMore)
+    state.truncated = Boolean(result.truncated)
+  } catch (error) {
+    toast(`加载工作项失败：${error.message}`, true)
+  } finally {
+    state.loadingItems = false
+    render()
+  }
+}
+
+async function selectItem(id) {
+  state.selectedId = id
+  state.detail = null
+  state.relations = []
+  state.itemRepos = []
+  state.loadingDetail = true
+  render()
+  let detail
+  try {
+    detail = await callTool('codeup_get_work_item', { workitemId: id, organizationId: state.orgId })
+  } catch (error) {
+    if (state.selectedId === id) {
+      state.loadingDetail = false
+      toast(`加载工作项详情失败：${error.message}`, true)
+      render()
+    }
+    return
+  }
+  if (state.selectedId !== id) return
+  state.detail = detail
+  state.loadingDetail = false
+  render()
+  const [relationsResult, reposResult] = await Promise.allSettled([
+    callTool('codeup_list_work_item_code_relations', { workitemId: id, organizationId: state.orgId }),
+    callTool('codeup_get_work_item_repositories', { workitemId: id, organizationId: state.orgId }),
+  ])
+  if (state.selectedId !== id) return
+  if (relationsResult.status === 'fulfilled') {
+    state.relations = relationsResult.value.records || []
+  }
+  if (reposResult.status === 'fulfilled') {
+    state.itemRepos = reposResult.value.repositories || []
+  }
+  render()
+}
+
+async function ensureRepoOptions(force = false) {
+  if (state.repoOptions && !force) return state.repoOptions
+  if (state.repoOptionsLoading) return state.repoOptions || []
+  state.repoOptionsLoading = true
+  try {
+    const result = await callTool('codeup_list_repositories', {
+      organizationId: state.orgId,
+      page: 1,
+      pageSize: 100,
+    })
+    state.repoOptions = result.items || []
+  } catch (error) {
+    toast(`加载代码库列表失败：${error.message}`, true)
+    state.repoOptions = state.repoOptions || []
+  } finally {
+    state.repoOptionsLoading = false
+  }
+  return state.repoOptions
+}
+
+async function loadRepos(page = 1) {
+  if (!state.account?.configured) return
+  state.loadingRepos = true
+  state.repoPage = page
+  render()
+  try {
+    const result = await callTool('codeup_list_repositories', {
+      organizationId: state.orgId,
+      search: state.repoSearch,
+      page,
+      pageSize: 20,
+    })
+    state.repos = result.items || []
+    state.repoHasMore = Boolean(result.hasMore)
+    if (state.selectedRepoId && !state.repos.some(repo => repo.id === state.selectedRepoId)) {
+      state.selectedRepoId = ''
+    }
+  } catch (error) {
+    toast(`加载代码库失败：${error.message}`, true)
+  } finally {
+    state.loadingRepos = false
+    render()
+  }
+}
+
+async function loadMrs(page = 1) {
+  if (!state.account?.configured) return
+  state.loadingMrs = true
+  state.mrPage = page
+  render()
+  try {
+    const result = await callTool('codeup_list_merge_requests', {
+      organizationId: state.orgId,
+      repositoryId: state.mrRepoFilter || 'all',
+      state: state.mrState,
+      search: state.mrSearch,
+      page,
+      pageSize: 20,
+    })
+    state.mrs = result.items || []
+    state.mrHasMore = Boolean(result.hasMore)
+    if (state.selectedMrId && !state.mrs.some(item => item.id === state.selectedMrId)) {
+      state.selectedMrId = ''
+    }
+  } catch (error) {
+    toast(`加载合并请求失败：${error.message}`, true)
+  } finally {
+    state.loadingMrs = false
+    render()
+  }
+}
+
+async function loadModalTypes() {
+  const modal = state.modal
+  if (!modal || modal.type !== 'create') return
+  if (!modal.spaceId) {
+    modal.types = []
+    modal.typesLoading = false
+    modal.workitemTypeId = ''
+    renderModal()
+    return
+  }
+  modal.typesLoading = true
+  modal.error = ''
+  renderModal()
+  try {
+    const result = await callTool('codeup_list_workitem_types', {
+      organizationId: state.orgId,
+      spaceId: modal.spaceId,
+      category: modal.category,
+    })
+    if (state.modal !== modal) return
+    modal.types = result.items || []
+    const preferred = modal.types.find(item => item.defaultType) || modal.types[0]
+    modal.workitemTypeId = preferred?.id || ''
+    modal.typesLoading = false
+    const select = document.getElementById('create-type')
+    if (select && state.modal === modal) {
+      select.disabled = false
+      select.innerHTML = modal.types.length
+        ? modal.types.map(type => `<option value="${esc(type.id)}"${type.id === modal.workitemTypeId ? ' selected' : ''}>${esc(type.name || type.id)}${type.defaultType ? '（默认）' : ''}</option>`).join('')
+        : '<option value="">暂无可用类型</option>'
+      const hint = document.getElementById('create-type-hint')
+      if (hint) hint.textContent = ''
+      const submit = document.querySelector('#modal-form button[type="submit"]')
+      if (submit) submit.disabled = Boolean(modal.submitting)
+    } else {
+      renderModal()
+    }
+  } catch (error) {
+    if (state.modal !== modal) return
+    modal.types = []
+    modal.typesLoading = false
+    modal.error = `加载工作项类型失败：${error.message}`
+    renderModal()
+  }
+}
+
+function openCreateModal() {
+  const defaultSpace = state.projectId !== 'all'
+    ? state.projectId
+    : (state.projects[0]?.id || '')
+  const hadRepoOptions = Boolean(state.repoOptions)
+  state.modal = {
+    type: 'create',
+    spaceId: defaultSpace,
+    category: 'Task',
+    workitemTypeId: '',
+    types: [],
+    typesLoading: true,
+    relationCategory: 'codeupBranch',
+    relationProjectId: '',
+    branches: [],
+    branchesLoading: false,
+    branchesHasMore: false,
+    branchError: '',
+    branchRequestId: 0,
+    error: '',
+    submitting: false,
+  }
+  renderModal()
+  ensureRepoOptions().then(() => {
+    if (!hadRepoOptions && state.modal?.type === 'create') renderModal()
+  })
+  loadModalTypes()
+}
+
+function openEditModal() {
+  const item = state.detail
+  if (!item) return
+  state.modal = {
+    type: 'edit',
+    item,
+    statuses: [],
+    statusesLoading: true,
+    error: '',
+    submitting: false,
+  }
+  renderModal()
+  const spaceId = item.space?.id || ''
+  const workitemTypeId = item.workitemType?.id || ''
+  callTool('codeup_get_workitem_workflow', { organizationId: state.orgId, spaceId, workitemTypeId })
+    .then((result) => {
+      if (state.modal?.type !== 'edit') return
+      state.modal.statuses = result.statuses || []
+      state.modal.statusesLoading = false
+      const select = document.getElementById('edit-status')
+      if (select) {
+        const currentStatusId = item.status?.id || ''
+        select.disabled = false
+        select.innerHTML = state.modal.statuses.length
+          ? state.modal.statuses.map(status => `<option value="${esc(status.id)}"${status.id === currentStatusId ? ' selected' : ''}>${esc(status.displayName || status.name || status.id)}</option>`).join('')
+          : `<option value="${esc(currentStatusId)}">${esc(item.status?.displayName || item.status?.name || '当前状态')}</option>`
+        if (state.modal.error) {
+          const errorBox = document.getElementById('modal-error')
+          if (errorBox) errorBox.remove()
+        }
+      } else {
+        renderModal()
+      }
+    })
+    .catch((error) => {
+      if (state.modal?.type !== 'edit') return
+      state.modal.statusesLoading = false
+      state.modal.error = `加载工作流状态失败：${error.message}`
+      renderModal()
+    })
+}
+
+function openLinkCodeModal() {
+  if (!state.detail) return
+  const hadRepoOptions = Boolean(state.repoOptions)
+  state.modal = {
+    type: 'link-code',
+    workitemId: state.detail.id,
+    workitemLabel: state.detail.subject || state.detail.serialNumber || '',
+    projectId: '',
+    relationCategory: 'codeupBranch',
+    branches: [],
+    branchesLoading: false,
+    branchesHasMore: false,
+    branchError: '',
+    branchRequestId: 0,
+    error: '',
+    submitting: false,
+  }
+  renderModal()
+  ensureRepoOptions().then(() => {
+    if (!hadRepoOptions && state.modal?.type === 'link-code') renderModal()
+  })
+}
+
+function openMrCreateModal() {
+  const hadRepoOptions = Boolean(state.repoOptions)
+  state.modal = { type: 'mr-create', error: '', submitting: false }
+  renderModal()
+  ensureRepoOptions().then(() => {
+    if (!hadRepoOptions && state.modal?.type === 'mr-create') renderModal()
+  })
+}
+
+function relationMissingHint(category) {
+  if (category === 'codeupCommit') return '提交 SHA'
+  if (category === 'codeupMergeRequest') return '合并请求局部 ID'
+  return '分支名'
+}
+
+function isContinueStatus(item) {
+  const name = String(item?.status?.displayName || item?.status?.name || '').toLowerCase()
+  if (!name) return false
+  return !/(待处理|待确认|新建|未开始|就绪|todo|new|to do)/.test(name)
+}
+
+function branchOptionsHtml(branches) {
+  const sorted = [...(branches || [])].sort((left, right) => {
+    if (Boolean(left.defaultBranch) !== Boolean(right.defaultBranch)) return left.defaultBranch ? -1 : 1
+    return String(left.name || '').localeCompare(String(right.name || ''))
+  })
+  return '<option value="">请选择分支</option>' + sorted.map(branch => (
+    `<option value="${esc(branch.name)}">${esc(branch.name)}${branch.defaultBranch ? '（默认）' : ''}</option>`
+  )).join('')
+}
+
+function identifierControlHtml(modal, { id, name, category }) {
+  if (category === 'codeupBranch') {
+    const options = modal.branchesLoading
+      ? '<option value="">加载分支中…</option>'
+      : branchOptionsHtml(modal.branches)
+    const errorHint = modal.branchError
+      ? `<span class="hint" style="color:var(--cw-danger)">${esc(modal.branchError)}</span>`
+      : ''
+    const moreHint = modal.branchesHasMore ? '<span class="hint">仅显示前 100 个分支，请用工具按关键词搜索更多分支。</span>' : ''
+    return `<select class="select" id="${id}" name="${name}" required ${modal.branchesLoading ? 'disabled' : ''}>${options}</select>${errorHint}${moreHint}`
+  }
+  const hint = relationMissingHint(category)
+  return `<input class="input" id="${id}" name="${name}" placeholder="输入${hint}" required />`
+}
+
+async function loadModalBranches(modal, kind) {
+  const repositoryId = kind === 'link' ? modal.projectId : modal.relationProjectId
+  if (!repositoryId) {
+    modal.branches = []
+    modal.branchesHasMore = false
+    modal.branchError = ''
+    modal.branchesLoading = false
+    updateModalIdentifierControl(modal, kind)
+    return
+  }
+  const requestId = (modal.branchRequestId || 0) + 1
+  modal.branchRequestId = requestId
+  modal.branchesLoading = true
+  modal.branchError = ''
+  updateModalIdentifierControl(modal, kind)
+  try {
+    const result = await callTool('codeup_list_branches', {
+      organizationId: state.orgId,
+      repositoryId,
+      page: 1,
+      pageSize: 100,
+      sort: 'name_asc',
+    })
+    if (state.modal !== modal || modal.branchRequestId !== requestId) return
+    modal.branches = result.items || []
+    modal.branchesHasMore = Boolean(result.hasMore)
+  } catch (error) {
+    if (state.modal !== modal || modal.branchRequestId !== requestId) return
+    modal.branches = []
+    modal.branchesHasMore = false
+    modal.branchError = `加载分支失败：${error.message}`
+  } finally {
+    if (state.modal === modal && modal.branchRequestId === requestId) {
+      modal.branchesLoading = false
+      updateModalIdentifierControl(modal, kind)
+    }
+  }
+}
+
+function updateModalIdentifierControl(modal, kind) {
+  const wrap = document.getElementById(kind === 'link' ? 'link-identifier-wrap' : 'create-relation-identifier-wrap')
+  if (!wrap) return
+  const category = modal.relationCategory || 'codeupBranch'
+  wrap.innerHTML = identifierControlHtml(modal, {
+    id: kind === 'link' ? 'link-identifier' : 'create-relation-identifier',
+    name: kind === 'link' ? 'identifier' : 'relationIdentifier',
+    category,
+  })
+  const label = document.getElementById(kind === 'link' ? 'link-identifier-label' : 'create-relation-label')
+  if (label) label.textContent = relationMissingHint(category)
+}
+
+function buildWorkItemPrompt(isContinue) {
+  const item = state.detail
+  if (!item) return ''
+  const serial = item.serialNumber || item.id
+  const lines = []
+  lines.push(`请${isContinue ? '继续' : '开始'}处理云效工作项 ${serial}「${item.subject || ''}」。`)
+  lines.push('')
+  lines.push(`- 工作项 ID：${item.id}`)
+  if (item.space?.name) lines.push(`- 项目：${item.space.name}${item.space.id ? `（${item.space.id}）` : ''}`)
+  if (item.workitemType?.name) lines.push(`- 类型：${item.workitemType.name}`)
+  const statusName = item.status?.displayName || item.status?.name
+  if (statusName) lines.push(`- 状态：${statusName}`)
+  if (item.assignedTo?.name) lines.push(`- 负责人：${item.assignedTo.name}`)
+  const branchRelations = state.relations.filter(record => record.category === 'codeupBranch')
+  const otherRelations = state.relations.filter(record => record.category !== 'codeupBranch')
+  if (branchRelations.length) {
+    lines.push(`- 关联分支：${branchRelations.map(record => `${record.repository?.fullName || record.projectId || '未知仓库'}:${record.businessId || ''}`).join('、')}`)
+  }
+  if (otherRelations.length) {
+    lines.push(`- 其他代码关联：${otherRelations.map(record => `${relationCategoryLabel(record.category)} ${record.repository?.fullName || record.projectId || '未知仓库'}#${record.businessId || ''}`).join('、')}`)
+  }
+  if (state.itemRepos.length) {
+    lines.push(`- 关联仓库：${state.itemRepos.map(repo => repo.fullName || repo.name || repo.id).join('、')}`)
+  }
+  lines.push('')
+  const description = String(item.description || '').trim()
+  lines.push('工作项描述：')
+  lines.push(description ? description.slice(0, 6000) : '（无描述）')
+  lines.push('')
+  lines.push('请先调用 codeup_get_work_item 获取最新详情并核对关联仓库/分支；如需改动代码，请确认本机仓库路径（必要时克隆），完成实现与验证后汇报结果。')
+  return lines.join('\n')
+}
+
+async function submitModal(form) {
+  const modal = state.modal
+  if (!modal || modal.submitting) return
+  const data = new FormData(form)
+  const get = (key) => String(data.get(key) || '').trim()
+  modal.error = ''
+
+  if (modal.type === 'create') {
+    const spaceId = get('spaceId')
+    const workitemTypeId = get('workitemTypeId')
+    const subject = get('subject')
+    const missing = []
+    if (!spaceId) missing.push('项目（spaceId）')
+    if (!workitemTypeId) missing.push('工作项类型（workitemTypeId）')
+    if (!subject) missing.push('标题（subject）')
+    const relationRepoId = get('relationProjectId')
+    const relationCategory = get('relationCategory') || 'codeupBranch'
+    const relationIdentifier = get('relationIdentifier')
+    if (relationRepoId && !relationIdentifier) {
+      missing.push(`关联代码的${relationMissingHint(relationCategory)}（relationIdentifier）`)
+    }
+    if (!relationRepoId && relationIdentifier) {
+      missing.push('关联代码的代码库（relationProjectId）')
+    }
+    if (missing.length > 0) {
+      modal.error = `缺少：${missing.join('、')}。请补充后再提交。`
+      renderModal()
+      return
+    }
+    const args = {
+      organizationId: state.orgId,
+      spaceId,
+      workitemTypeId,
+      subject,
+      description: get('description'),
+    }
+    const assignedTo = get('assignedTo')
+    if (assignedTo) args.assignedTo = assignedTo
+    if (relationRepoId && relationIdentifier) {
+      const relation = {
+        category: relationCategory,
+        projectId: relationRepoId,
+      }
+      if (get('relationTitle')) relation.title = get('relationTitle')
+      if (relationCategory === 'codeupBranch') relation.branchName = relationIdentifier
+      else if (relationCategory === 'codeupCommit') relation.commitSha = relationIdentifier
+      else relation.mergeRequestId = relationIdentifier
+      args.codeRelations = [relation]
+    }
+    modal.submitting = true
+    renderModal()
+    try {
+      const result = await callTool('codeup_create_work_item', args)
+      modal.submitting = false
+      state.modal = null
+      if (result.warning) toast(result.warning, true)
+      else toast('工作项创建成功。')
+      await loadWorkItems()
+      const createdId = result.created?.id
+      if (createdId) await selectItem(createdId)
+    } catch (error) {
+      modal.submitting = false
+      modal.error = error.message
+      renderModal()
+    }
+    return
+  }
+
+  if (modal.type === 'edit') {
+    const item = modal.item
+    const subject = get('subject')
+    if (!subject) {
+      modal.error = '缺少：标题（subject）。请补充后再保存。'
+      renderModal()
+      return
+    }
+    const args = {
+      organizationId: state.orgId,
+      workitemId: item.id,
+      subject,
+      description: get('description'),
+    }
+    const status = get('status')
+    if (status && status !== (item.status?.id || '')) args.status = status
+    const assignedTo = get('assignedTo')
+    if (assignedTo) args.assignedTo = assignedTo
+    modal.submitting = true
+    renderModal()
+    try {
+      await callTool('codeup_update_work_item', args)
+      modal.submitting = false
+      state.modal = null
+      toast('工作项已更新。')
+      await loadWorkItems()
+      await selectItem(item.id)
+    } catch (error) {
+      modal.submitting = false
+      modal.error = error.message
+      renderModal()
+    }
+    return
+  }
+
+  if (modal.type === 'link-code') {
+    const projectId = get('projectId')
+    const category = get('category') || 'codeupBranch'
+    const identifier = get('identifier')
+    const missing = []
+    if (!projectId) missing.push('代码库（projectId）')
+    if (!identifier) missing.push(`${relationMissingHint(category)}（identifier）`)
+    if (missing.length > 0) {
+      modal.error = `缺少：${missing.join('、')}。请补充后再关联。`
+      renderModal()
+      return
+    }
+    const relation = { category, projectId }
+    if (category === 'codeupBranch') relation.branchName = identifier
+    else if (category === 'codeupCommit') relation.commitSha = identifier
+    else relation.mergeRequestId = identifier
+    if (get('title')) relation.title = get('title')
+    if (get('url')) relation.url = get('url')
+    modal.submitting = true
+    renderModal()
+    try {
+      await callTool('codeup_update_work_item', {
+        organizationId: state.orgId,
+        workitemId: modal.workitemId,
+        codeRelations: [relation],
+      })
+      modal.submitting = false
+      state.modal = null
+      toast('代码关联已添加。')
+      await selectItem(modal.workitemId)
+    } catch (error) {
+      modal.submitting = false
+      modal.error = error.message
+      renderModal()
+    }
+    return
+  }
+
+  if (modal.type === 'confirm-unlink') {
+    modal.submitting = true
+    renderModal()
+    try {
+      await callTool('codeup_update_work_item', {
+        organizationId: state.orgId,
+        workitemId: modal.workitemId,
+        removeRelationIds: [modal.relationRecordId],
+      })
+      modal.submitting = false
+      state.modal = null
+      toast('代码关联已解除。')
+      await selectItem(modal.workitemId)
+    } catch (error) {
+      modal.submitting = false
+      modal.error = error.message
+      renderModal()
+    }
+    return
+  }
+
+  if (modal.type === 'mr-create') {
+    const repositoryId = get('repositoryId')
+    const title = get('title')
+    const sourceBranch = get('sourceBranch')
+    const targetBranch = get('targetBranch')
+    const missing = []
+    if (!repositoryId) missing.push('代码库（repositoryId）')
+    if (!title) missing.push('标题（title）')
+    if (!sourceBranch) missing.push('源分支（sourceBranch）')
+    if (!targetBranch) missing.push('目标分支（targetBranch）')
+    if (missing.length > 0) {
+      modal.error = `缺少：${missing.join('、')}。请补充后再创建。`
+      renderModal()
+      return
+    }
+    const args = {
+      organizationId: state.orgId,
+      repositoryId,
+      title,
+      sourceBranch,
+      targetBranch,
+      description: get('description'),
+    }
+    if (get('workItemIds')) args.workItemIds = get('workItemIds')
+    const reviewers = get('reviewerUserIds').split(',').map(item => item.trim()).filter(Boolean)
+    if (reviewers.length) args.reviewerUserIds = reviewers
+    modal.submitting = true
+    renderModal()
+    try {
+      await callTool('codeup_create_merge_request', args)
+      modal.submitting = false
+      state.modal = null
+      toast('合并请求已创建。')
+      state.view = 'mrs'
+      await loadMrs(1)
+    } catch (error) {
+      modal.submitting = false
+      modal.error = error.message
+      renderModal()
+    }
+  }
+}
+
+async function handleAction(action, target) {
+  switch (action) {
+    case 'tab':
+      state.view = target.dataset.view
+      if (state.view === 'mrs' && state.mrRepoFilter) {
+        state.mrRepoFilter = ''
+        state.mrs = []
+        state.selectedMrId = ''
+      }
+      render()
+      if (state.view === 'repos' && state.repos.length === 0) await loadRepos(1)
+      if (state.view === 'mrs' && state.mrs.length === 0) await loadMrs(1)
+      return
+    case 'refresh':
+      await loadProjects()
+      if (state.view === 'items') await loadWorkItems()
+      else if (state.view === 'repos') await loadRepos(state.repoPage)
+      else await loadMrs(state.mrPage)
+      return
+    case 'recheck-account':
+      await loadAccount()
+      return
+    case 'set-scope':
+      state.scope = target.dataset.scope
+      await loadWorkItems()
+      return
+    case 'search-items': {
+      const input = document.getElementById('keyword-input')
+      state.keyword = input ? input.value.trim() : ''
+      await loadWorkItems()
+      return
+    }
+    case 'load-more-items':
+      await loadWorkItems({ append: true })
+      return
+    case 'select-item':
+      await selectItem(target.dataset.id)
+      return
+    case 'reload-detail':
+      if (state.selectedId) await selectItem(state.selectedId)
+      return
+    case 'start-workitem-task': {
+      const item = state.detail
+      if (!item) return
+      const prompt = buildWorkItemPrompt(isContinueStatus(item))
+      try {
+        if (typeof app.sendMessage !== 'function') {
+          throw new Error('当前宿主不支持发送消息')
+        }
+        const result = await app.sendMessage({
+          role: 'user',
+          content: [{ type: 'text', text: prompt }],
+        }, { timeout: 15000 })
+        if (result?.isError) throw new Error('宿主拒绝了该消息')
+        toast('任务提示词已发送到当前 ZCode 对话，Agent 将开始处理该工作项。')
+      } catch (error) {
+        const copied = await copyText(prompt)
+        toast(`无法直接发送到对话（${error?.message || '未知原因'}）${copied ? '。提示词已复制到剪贴板，请粘贴到 ZCode 输入框发送。' : '。请手动复制工作项信息后在对话中发起任务。'}`, true)
+      }
+      return
+    }
+    case 'open-create':
+      openCreateModal()
+      return
+    case 'open-edit':
+      openEditModal()
+      return
+    case 'open-link-code':
+      openLinkCodeModal()
+      return
+    case 'close-modal':
+      if (state.modal?.submitting) return
+      state.modal = null
+      renderModal()
+      return
+    case 'backdrop':
+      if (eventTargetIsBackdrop(target) && !state.modal?.submitting) {
+        state.modal = null
+        renderModal()
+      }
+      return
+    case 'select-repo':
+      state.selectedRepoId = target.dataset.id
+      renderReposView()
+      return
+    case 'search-repos': {
+      const input = document.getElementById('repo-search')
+      state.repoSearch = input ? input.value.trim() : ''
+      await loadRepos(1)
+      return
+    }
+    case 'repo-page': {
+      const delta = Number(target.dataset.delta || 0)
+      await loadRepos(Math.max(1, state.repoPage + delta))
+      return
+    }
+    case 'repo-mrs':
+      state.mrRepoFilter = target.dataset.repoId || ''
+      state.mrPage = 1
+      state.selectedMrId = ''
+      state.view = 'mrs'
+      await loadMrs(1)
+      return
+    case 'select-mr':
+      state.selectedMrId = target.dataset.id
+      renderMrsView()
+      return
+    case 'search-mrs': {
+      const input = document.getElementById('mr-search')
+      state.mrSearch = input ? input.value.trim() : ''
+      await loadMrs(1)
+      return
+    }
+    case 'mr-page': {
+      const delta = Number(target.dataset.delta || 0)
+      await loadMrs(Math.max(1, state.mrPage + delta))
+      return
+    }
+    case 'open-mr-create':
+      openMrCreateModal()
+      return
+    case 'remove-relation': {
+      const relationRecordId = target.dataset.id
+      if (!state.selectedId || !relationRecordId) return
+      state.modal = {
+        type: 'confirm-unlink',
+        workitemId: state.selectedId,
+        workitemLabel: state.detail?.subject || state.detail?.serialNumber || '',
+        relationRecordId,
+        error: '',
+        submitting: false,
+      }
+      renderModal()
+      return
+    }
+    case 'open-url': {
+      const url = target.dataset.url
+      if (!url) return
+      try {
+        // 通过插件工具在系统默认浏览器打开，避免 MCP App 的 ui/open-link
+        // 在 ZCode 侧边栏场景下被路由到内置浏览器。
+        await callTool('codeup_open_external', { url })
+      } catch (error) {
+        toast(`无法在系统默认浏览器中打开：${error?.message || '未知原因'}。可先使用「复制地址」手动打开。`, true)
+      }
+      return
+    }
+    case 'copy': {
+      const value = target.dataset.text || ''
+      if (!value) return
+      const copied = await copyText(value)
+      if (copied) toast('已复制到剪贴板。')
+      else toast('复制失败，请手动选择文本复制。', true)
+      return
+    }
+    default:
+      return
+  }
+}
+
+function eventTargetIsBackdrop(target) {
+  return target.classList && target.classList.contains('modal-backdrop')
+}
+
+function bindEvents() {
+  document.addEventListener('click', (event) => {
+    const modalBackdrop = event.target && event.target.classList && event.target.classList.contains('modal-backdrop')
+    if (modalBackdrop) {
+      if (!state.modal?.submitting) {
+        state.modal = null
+        renderModal()
+      }
+      return
+    }
+    const target = event.target.closest('[data-action]')
+    if (!target) return
+    const action = target.dataset.action
+    if (action === 'backdrop') return
+    Promise.resolve(handleAction(action, target)).catch((error) => {
+      toast(error?.message || String(error), true)
+    })
+  })
+
+  document.addEventListener('change', (event) => {
+    const target = event.target
+    if (!target) return
+    if (target.id === 'org-select') {
+      state.orgId = target.value
+      state.projectId = 'all'
+      state.repoOptions = null
+      state.selectedId = ''
+      state.detail = null
+      state.selectedRepoId = ''
+      state.selectedMrId = ''
+      state.repos = []
+      state.mrs = []
+      loadProjects().then(() => {
+        if (state.view === 'items') loadWorkItems()
+        else if (state.view === 'repos') loadRepos(1)
+        else loadMrs(1)
+        renderHeader()
+      })
+      return
+    }
+    if (target.id === 'project-select') {
+      state.projectId = target.value
+      state.selectedId = ''
+      state.detail = null
+      loadWorkItems()
+      return
+    }
+    if (target.id === 'category-select') {
+      state.category = target.value
+      state.selectedId = ''
+      state.detail = null
+      loadWorkItems()
+      return
+    }
+    if (target.id === 'mr-state') {
+      state.mrState = target.value
+      state.selectedMrId = ''
+      loadMrs(1)
+      return
+    }
+    if (target.dataset.modalField === 'spaceId' && state.modal?.type === 'create') {
+      state.modal.spaceId = target.value
+      state.modal.workitemTypeId = ''
+      loadModalTypes()
+      return
+    }
+    if (target.dataset.modalField === 'category' && state.modal?.type === 'create') {
+      state.modal.category = target.value
+      state.modal.workitemTypeId = ''
+      loadModalTypes()
+      return
+    }
+    if (target.id === 'create-relation-repo' && state.modal?.type === 'create') {
+      state.modal.relationProjectId = target.value
+      if ((state.modal.relationCategory || 'codeupBranch') === 'codeupBranch') {
+        loadModalBranches(state.modal, 'create')
+      }
+      return
+    }
+    if (target.id === 'create-relation-category' && state.modal?.type === 'create') {
+      state.modal.relationCategory = target.value
+      updateModalIdentifierControl(state.modal, 'create')
+      if (state.modal.relationCategory === 'codeupBranch'
+        && state.modal.relationProjectId
+        && state.modal.branches.length === 0
+        && !state.modal.branchesLoading) {
+        loadModalBranches(state.modal, 'create')
+      }
+      return
+    }
+    if (target.id === 'link-repo' && state.modal?.type === 'link-code') {
+      state.modal.projectId = target.value
+      if ((state.modal.relationCategory || 'codeupBranch') === 'codeupBranch') {
+        loadModalBranches(state.modal, 'link')
+      }
+      return
+    }
+    if (target.id === 'link-category' && state.modal?.type === 'link-code') {
+      state.modal.relationCategory = target.value
+      updateModalIdentifierControl(state.modal, 'link')
+      if (state.modal.relationCategory === 'codeupBranch'
+        && state.modal.projectId
+        && state.modal.branches.length === 0
+        && !state.modal.branchesLoading) {
+        loadModalBranches(state.modal, 'link')
+      }
+      return
+    }
+  })
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && state.modal && !state.modal.submitting) {
+      state.modal = null
+      renderModal()
+      return
+    }
+    if (event.key !== 'Enter') return
+    const target = event.target
+    if (!target) return
+    if (target.id === 'keyword-input') {
+      event.preventDefault()
+      state.keyword = target.value.trim()
+      loadWorkItems()
+    } else if (target.id === 'repo-search') {
+      event.preventDefault()
+      state.repoSearch = target.value.trim()
+      loadRepos(1)
+    } else if (target.id === 'mr-search') {
+      event.preventDefault()
+      state.mrSearch = target.value.trim()
+      loadMrs(1)
+    }
+  })
+
+  document.addEventListener('submit', (event) => {
+    const form = event.target
+    if (!form || form.id !== 'modal-form') return
+    event.preventDefault()
+    Promise.resolve(submitModal(form)).catch((error) => {
+      if (state.modal) {
+        state.modal.submitting = false
+        state.modal.error = error?.message || String(error)
+        renderModal()
+      }
+    })
+  })
+}
+
+async function boot() {
+  if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+    document.documentElement.dataset.theme = 'dark'
+  }
+  document.getElementById('app').innerHTML = shellHtml()
+  els.brandSub = document.getElementById('brand-sub')
+  els.topbarActions = document.getElementById('topbar-actions')
+  els.tabs = document.getElementById('tabs')
+  els.viewItems = document.getElementById('view-items')
+  els.viewRepos = document.getElementById('view-repos')
+  els.viewMrs = document.getElementById('view-mrs')
+  els.modalRoot = document.getElementById('modal-root')
+  els.toast = document.getElementById('toast-root')
+  bindEvents()
+  render()
+  try {
+    app.onhostcontextchanged = (context) => {
+      if (context?.theme) applyTheme(context.theme)
+    }
+    await app.connect()
+    applyHostTheme()
+    await loadAccount()
+  } catch (error) {
+    state.connectionError = error?.message || String(error)
+    state.loadingAccount = false
+    render()
+  }
+}
+
+boot()

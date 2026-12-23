@@ -1,0 +1,57 @@
+{
+  "name": "zcode-codeup-workbench",
+  "version": "0.1.7",
+  "description": "云效 Codeup 工作台：在 ZCode 中查看、创建和修改工作项，关联分支/提交/合并请求与代码库，并浏览代码库和合并请求。",
+  "description_i18n": {
+    "zh-CN": "云效 Codeup 工作台：在 ZCode 中查看、创建和修改工作项，关联分支/提交/合并请求与代码库，并浏览代码库和合并请求。",
+    "en": "Codeup Workbench for ZCode: browse, create and update Yunxiao work items, link them to repositories through branch/commit/merge-request relations, and browse repositories and merge requests."
+  },
+  "author": {
+    "name": "scw"
+  },
+  "license": "MIT",
+  "skills": "./skills",
+  "mcpServers": {
+    "codeup-workbench": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/dist/mcp/server.mjs"
+      ],
+      "cwd": "${ZCODE_PROJECT_DIR}",
+      "env": {
+        "CODEUP_ACCESS_TOKEN": "${user_config.access_token}",
+        "CODEUP_ORGANIZATION_ID": "${user_config.organization_id}"
+      }
+    }
+  },
+  "userConfig": {
+    "access_token": {
+      "type": "string",
+      "sensitive": true,
+      "default": "",
+      "title": "云效访问令牌",
+      "description": "云效个人访问令牌（x-yunxiao-token，pt- 开头；也支持 oat- 开头的 OAuth 令牌）。在云效「个人设置 → 个人访问令牌」中创建。"
+    },
+    "organization_id": {
+      "type": "string",
+      "default": "",
+      "title": "云效组织 ID",
+      "description": "可选。留空自动使用账号最近使用的组织，也可在面板顶部切换组织。"
+    }
+  },
+  "ui": {
+    "surfaces": [
+      {
+        "id": "codeup-workbench",
+        "title": {
+          "zh-CN": "云效 Codeup 工作台",
+          "en": "Codeup Workbench"
+        },
+        "icon": "git-branch",
+        "server": "codeup-workbench",
+        "resourceUri": "ui://zcode-codeup-workbench/panel.html",
+        "availability": "session"
+      }
+    ]
+  }
+}

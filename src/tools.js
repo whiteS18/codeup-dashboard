@@ -1,0 +1,853 @@
+import {
+  CODE_RELATION_CATEGORIES,
+  NOT_CONFIGURED_MESSAGE,
+  WORKITEM_CATEGORIES,
+} from './config.js'
+import { openInSystemBrowser } from './open-url.js'
+import { copyTextToClipboard } from './clipboard.js'
+
+const SCOPES = ['all', 'related', 'assigned', 'participant']
+const PR_STATES = ['all', 'open', 'merged', 'closed']
+const CATEGORY_LABELS = {
+  codeupBranch: '分支',
+  codeupCommit: '提交',
+  codeupMergeRequest: '合并请求',
+}
+
+export class ToolError extends Error {
+  constructor(code, message, details = {}) {
+    super(message)
+    this.name = 'ToolError'
+    this.code = code
+    this.details = details
+  }
+}
+
+function text(value) {
+  return typeof value === 'string' ? value.trim() : (value === undefined || value === null ? '' : String(value).trim())
+}
+
+function requireToken(config) {
+  if (!config?.token) throw new ToolError('not-configured', NOT_CONFIGURED_MESSAGE)
+  return config.token
+}
+
+function organizationArgs(config, args) {
+  return {
+    token: requireToken(config),
+    organizationId: text(args.organizationId) || config.organizationId || '',
+  }
+}
+
+function missingMessage(entries) {
+  const missing = entries.filter(entry => !text(entry.value))
+  if (missing.length === 0) return ''
+  return missing.map(entry => `${entry.label}（${entry.param}）`).join('、')
+}
+
+function requireFields(entries, prefix = '缺少') {
+  const missing = missingMessage(entries)
+  if (missing) throw new ToolError('bad-request', `${prefix}：${missing}。请补充后再操作。`)
+}
+
+function validateEnum(value, allowed, { label, param, fallback }) {
+  const raw = text(value) || fallback
+  if (!allowed.includes(raw)) {
+    throw new ToolError(
+      'bad-request',
+      `${label}取值无效（${param}=${raw}）：仅支持 ${allowed.join('、')}。`,
+    )
+  }
+  return raw
+}
+
+function validatePositiveInt(value, { label, param, fallback, max }) {
+  if (value === undefined || value === null || value === '') return fallback
+  const number = Number(value)
+  if (!Number.isInteger(number) || number < 1 || number > max) {
+    throw new ToolError('bad-request', `${label}无效（${param}=${value}）：需要 1–${max} 之间的整数。`)
+  }
+  return number
+}
+
+function validateCategoryList(value) {
+  const raw = text(value) || 'Req,Task,Bug'
+  const parts = raw.split(',').map(item => item.trim()).filter(Boolean)
+  if (parts.length === 0) {
+    throw new ToolError('bad-request', '缺少：工作项类型（category）。')
+  }
+  const invalid = parts.filter(item => !WORKITEM_CATEGORIES.includes(item))
+  if (invalid.length > 0) {
+    throw new ToolError(
+      'bad-request',
+      `工作项类型无效（category）：${invalid.join('、')} 不在支持范围内，仅支持 ${WORKITEM_CATEGORIES.join('、')}。`,
+    )
+  }
+  return parts.join(',')
+}
+
+function validateCodeRelations(value) {
+  if (value === undefined || value === null) return []
+  if (!Array.isArray(value)) {
+    throw new ToolError('bad-request', '代码关联格式无效（codeRelations）：需要提供数组。')
+  }
+  const failures = []
+  value.forEach((item, index) => {
+    const position = `第 ${index + 1} 项`
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      failures.push(`${position}需要是对象`)
+      return
+    }
+    const category = text(item.category)
+    if (!category) {
+      failures.push(`${position}缺少 关联类型（category）`)
+      return
+    }
+    if (!CODE_RELATION_CATEGORIES.includes(category)) {
+      failures.push(`${position}关联类型无效（category=${category}）：仅支持 ${CODE_RELATION_CATEGORIES.join('、')}`)
+      return
+    }
+    const required = [{ label: '代码库', param: 'projectId', value: item.projectId }]
+    if (category === 'codeupBranch') required.push({ label: '分支名', param: 'branchName', value: item.branchName })
+    if (category === 'codeupCommit') required.push({ label: '提交 SHA', param: 'commitSha', value: item.commitSha })
+    if (category === 'codeupMergeRequest') required.push({ label: '合并请求 ID', param: 'mergeRequestId', value: item.mergeRequestId })
+    const missing = missingMessage(required)
+    if (missing) failures.push(`${position}缺少 ${missing}`)
+  })
+  if (failures.length > 0) {
+    throw new ToolError('bad-request', `代码关联校验失败：${failures.join('；')}。请补齐后再操作。`)
+  }
+  return value
+}
+
+function validateRelationIds(value) {
+  if (value === undefined || value === null) return []
+  if (!Array.isArray(value)) {
+    throw new ToolError('bad-request', '关联记录 ID 格式无效（removeRelationIds）：需要提供数组。')
+  }
+  const ids = value.map(item => text(item))
+  const invalidCount = ids.filter(id => !id).length
+  if (invalidCount > 0) {
+    throw new ToolError('bad-request', `关联记录 ID 无效（removeRelationIds）：有 ${invalidCount} 项为空。`)
+  }
+  return ids
+}
+
+async function linkRelations(api, config, args, workitemId, relations) {
+  const results = []
+  const errors = []
+  for (let i = 0; i < relations.length; i += 1) {
+    const relation = relations[i]
+    try {
+      const result = await api.linkCodeRelation({
+        ...organizationArgs(config, args),
+        workitemId,
+        category: text(relation.category),
+        projectId: text(relation.projectId),
+        branchName: text(relation.branchName),
+        commitSha: text(relation.commitSha),
+        mergeRequestId: text(relation.mergeRequestId),
+        sourceBranch: text(relation.sourceBranch),
+        targetBranch: text(relation.targetBranch),
+        title: text(relation.title),
+        url: text(relation.url),
+      })
+      results.push(result)
+    } catch (error) {
+      errors.push(`第 ${i + 1} 项（${CATEGORY_LABELS[text(relation.category)] || text(relation.category) || '未知类型'}）：${error.message}`)
+    }
+  }
+  return { results, errors }
+}
+
+function jsonSchema(properties, required = []) {
+  return {
+    type: 'object',
+    properties,
+    ...(required.length ? { required } : {}),
+  }
+}
+
+const organizationIdProperty = {
+  type: 'string',
+  description: '云效组织 ID；留空时使用当前账号最近使用的组织或插件配置的组织 ID。',
+}
+
+const codeRelationItemSchema = {
+  type: 'object',
+  description: '要关联到工作项的代码资源；需提交所属代码库及对应标识。',
+  properties: {
+    category: {
+      type: 'string',
+      enum: CODE_RELATION_CATEGORIES,
+      description: '关联类型：codeupBranch（分支）、codeupCommit（提交）、codeupMergeRequest（合并请求）。',
+    },
+    projectId: { type: 'string', description: '代码库 ID 或完整路径（仓库标识）。' },
+    branchName: { type: 'string', description: '分支名（category=codeupBranch 时必填）。' },
+    commitSha: { type: 'string', description: '提交 SHA（category=codeupCommit 时必填）。' },
+    mergeRequestId: { type: 'string', description: '合并请求局部 ID（category=codeupMergeRequest 时必填）。' },
+    title: { type: 'string', description: '关联资源的标题说明（可选）。' },
+    url: { type: 'string', description: '关联资源的直达链接（可选）。' },
+    sourceBranch: { type: 'string', description: '合并请求源分支（可选）。' },
+    targetBranch: { type: 'string', description: '合并请求目标分支（可选）。' },
+  },
+  required: ['category', 'projectId'],
+}
+
+export function createToolDefinitions(api) {
+  const tools = [
+    {
+      name: 'codeup_get_account',
+      title: '查看云效账号与配置状态',
+      description: '查看当前云效账号信息、可访问的组织列表和配置状态。未配置令牌时返回明确的配置指引。',
+      inputSchema: jsonSchema({}),
+      async handler(_config, args) {
+        const token = requireToken(_config)
+        const ctx = await api.resolveContext({
+          token,
+          organizationId: text(args.organizationId) || _config.organizationId || '',
+        })
+        return {
+          configured: true,
+          user: ctx.user,
+          organizations: ctx.organizations,
+          selectedOrganizationId: ctx.selectedOrganizationId,
+        }
+      },
+    },
+    {
+      name: 'codeup_list_projects',
+      title: '查询云效项目列表',
+      description: '分页查询当前云效组织下可访问的项目。创建工作项前可用它获取项目 ID（spaceId）。',
+      inputSchema: jsonSchema({
+        organizationId: organizationIdProperty,
+        page: { type: 'integer', minimum: 1, description: '页码，从 1 开始，默认 1。' },
+        pageSize: { type: 'integer', minimum: 1, maximum: 200, description: '每页条数，默认 100。' },
+      }),
+      async handler(config, args) {
+        return api.listProjects({
+          ...organizationArgs(config, args),
+          page: validatePositiveInt(args.page, { label: '页码', param: 'page', fallback: 1, max: 10000 }),
+          pageSize: validatePositiveInt(args.pageSize, { label: '分页大小', param: 'pageSize', fallback: 100, max: 200 }),
+        })
+      },
+    },
+    {
+      name: 'codeup_list_work_items',
+      title: '查询 Codeup 工作项',
+      description: '按项目、范围（全部 / 我负责 / 我参与）和关键词查询云效项目协作工作项（需求、任务、缺陷）。',
+      inputSchema: jsonSchema({
+        organizationId: organizationIdProperty,
+        projectId: { type: 'string', description: '项目 ID；默认 all（扫描组织内全部项目）。' },
+        scope: { type: 'string', enum: SCOPES, description: '范围：related（与我有关：我负责或我参与的并集，默认）、all（全部工作项，不限负责人/参与人）、assigned（我负责）、participant（我参与）。' },
+        keyword: { type: 'string', description: '按标题或编号过滤的关键词（可选）。' },
+        category: { type: 'string', description: '工作项类型，逗号分隔，默认 Req,Task,Bug。可选 Req、Risk、Bug、Task、Request、Topic。' },
+        pageSize: { type: 'integer', minimum: 1, maximum: 200, description: '每页条数，默认 20。' },
+        cursor: { type: ['object', 'null'], description: '上一页返回的 nextCursor；首次查询不传或传 null。' },
+      }),
+      async handler(config, args) {
+        const scope = validateEnum(args.scope, SCOPES, { label: '工作项范围', param: 'scope', fallback: 'related' })
+        const category = validateCategoryList(args.category)
+        const pageSize = validatePositiveInt(args.pageSize, { label: '分页大小', param: 'pageSize', fallback: 20, max: 200 })
+        const result = await api.load({
+          ...organizationArgs(config, args),
+          projectId: text(args.projectId) || 'all',
+          scope,
+          keyword: text(args.keyword),
+          pageSize,
+          cursor: args.cursor && typeof args.cursor === 'object' ? args.cursor : null,
+        })
+        return result
+      },
+    },
+    {
+      name: 'codeup_get_work_item',
+      title: '获取工作项详情',
+      description: '获取单个云效工作项的完整描述、状态、负责人、参与人、标签和自定义字段。',
+      inputSchema: jsonSchema({
+        workitemId: { type: 'string', description: '工作项唯一标识。' },
+        organizationId: organizationIdProperty,
+      }, ['workitemId']),
+      async handler(config, args) {
+        requireFields([{ label: '工作项', param: 'workitemId', value: args.workitemId }])
+        const { token, organizationId } = organizationArgs(config, args)
+        return api.detail({ token, organizationId, issueId: text(args.workitemId) })
+      },
+    },
+    {
+      name: 'codeup_create_work_item',
+      title: '创建工作项',
+      description: '创建云效工作项（需求 / 任务 / 缺陷）。网络接口本身不支持在创建时直接写入仓库关联；可在创建后通过 codeRelations 关联该仓库的分支、提交或合并请求，或把仓库地址写入项目的自定义文本字段。',
+      inputSchema: jsonSchema({
+        organizationId: organizationIdProperty,
+        spaceId: { type: 'string', description: '项目 ID（spaceId）。' },
+        workitemTypeId: { type: 'string', description: '工作项类型 ID；可用 codeup_list_workitem_types 查询。' },
+        subject: { type: 'string', description: '工作项标题。' },
+        description: { type: 'string', description: '工作项描述（可选）。' },
+        formatType: { type: 'string', enum: ['MARKDOWN', 'RICHTEXT'], description: '描述格式，默认 MARKDOWN。' },
+        assignedTo: { type: 'string', description: '负责人用户 ID（可选，默认当前用户）。' },
+        participants: { type: 'array', items: { type: 'string' }, description: '参与人用户 ID 列表（可选）。' },
+        labels: { type: 'array', items: { type: 'string' }, description: '标签 ID 列表（可选）。' },
+        sprint: { type: 'string', description: '迭代 ID（可选）。' },
+        parentId: { type: 'string', description: '父工作项 ID（可选）。' },
+        customFieldValues: {
+          type: 'object',
+          additionalProperties: true,
+          description: '自定义字段映射 { fieldId: value }（可选）；多值字段支持数组。',
+        },
+        codeRelations: { type: 'array', items: codeRelationItemSchema, description: '创建后要关联的代码资源列表（可选）。' },
+      }, ['spaceId', 'workitemTypeId', 'subject']),
+      async handler(config, args) {
+        const codeRelations = validateCodeRelations(args.codeRelations)
+        const created = await api.createWorkitem({
+          ...organizationArgs(config, args),
+          spaceId: text(args.spaceId),
+          subject: text(args.subject),
+          workitemTypeId: text(args.workitemTypeId),
+          description: text(args.description),
+          formatType: text(args.formatType) || 'MARKDOWN',
+          assignedTo: text(args.assignedTo),
+          participants: args.participants,
+          labels: args.labels,
+          sprint: text(args.sprint),
+          parentId: text(args.parentId),
+          customFieldValues: args.customFieldValues,
+        })
+        if (codeRelations.length === 0) return { created }
+        const linked = await linkRelations(api, config, args, created.id, codeRelations)
+        if (linked.errors.length > 0) {
+          return {
+            created,
+            codeRelations: linked.results,
+            relationErrors: linked.errors,
+            warning: `工作项已创建，但部分代码关联失败：${linked.errors.join('；')}`,
+          }
+        }
+        return { created, codeRelations: linked.results }
+      },
+    },
+    {
+      name: 'codeup_update_work_item',
+      title: '修改工作项',
+      description: '修改云效工作项的标题、描述、状态、负责人、优先级、自定义字段，并可同时追加或解除代码资源关联（分支 / 提交 / 合并请求）。',
+      inputSchema: jsonSchema({
+        workitemId: { type: 'string', description: '工作项唯一标识。' },
+        organizationId: organizationIdProperty,
+        subject: { type: 'string', description: '新的标题（可选）。' },
+        description: { type: 'string', description: '新的描述（可选）。' },
+        formatType: { type: 'string', enum: ['MARKDOWN', 'RICHTEXT'], description: '描述格式（修改描述时可选，默认保持 MARKDOWN）。' },
+        status: { type: 'string', description: '新的状态 ID；可用 codeup_get_workitem_workflow 查询。' },
+        assignedTo: { type: 'string', description: '新的负责人用户 ID。' },
+        priority: { type: 'string', description: '新的优先级 ID。' },
+        parentId: { type: 'string', description: '父工作项 ID。' },
+        sprint: { type: 'string', description: '迭代 ID。' },
+        labels: { type: 'array', items: { type: 'string' }, description: '标签 ID 列表。' },
+        participants: { type: 'array', items: { type: 'string' }, description: '参与人用户 ID 列表。' },
+        customFieldValues: {
+          type: 'object',
+          additionalProperties: true,
+          description: '自定义字段映射 { fieldId: value }；将扁平合并到更新请求中。',
+        },
+        fields: {
+          type: 'object',
+          additionalProperties: true,
+          description: '直接传给 UpdateWorkitem 的字段映射 { fieldId: value }（可选）。',
+        },
+        codeRelations: { type: 'array', items: codeRelationItemSchema, description: '要追加的代码资源关联（可选）。' },
+        removeRelationIds: {
+          type: 'array',
+          items: { type: 'string' },
+          description: '要解除的外部资源关联记录 ID（relationRecordId）列表（可选）。',
+        },
+      }, ['workitemId']),
+      async handler(config, args) {
+        requireFields([{ label: '工作项', param: 'workitemId', value: args.workitemId }])
+        const codeRelations = validateCodeRelations(args.codeRelations)
+        const removeRelationIds = validateRelationIds(args.removeRelationIds)
+        const fields = {}
+        const directKeys = ['subject', 'description', 'formatType', 'status', 'assignedTo', 'priority', 'parentId', 'sprint', 'labels', 'participants']
+        for (const key of directKeys) {
+          const value = args[key]
+          if (value === undefined || value === null) continue
+          // 允许显式清空描述；其余字段空字符串视为未提交。
+          if (value === '' && key !== 'description') continue
+          fields[key] = value
+        }
+        if (args.fields && typeof args.fields === 'object' && !Array.isArray(args.fields)) {
+          Object.assign(fields, args.fields)
+        }
+        if (args.customFieldValues && typeof args.customFieldValues === 'object' && !Array.isArray(args.customFieldValues)) {
+          fields.customFieldValues = { ...(fields.customFieldValues || {}), ...args.customFieldValues }
+        }
+        if (Object.prototype.hasOwnProperty.call(fields, 'description') && !fields.formatType) {
+          // 工具侧统一按 Markdown 文本提交描述，避免服务端按 RICHTEXT 解析。
+          fields.formatType = 'MARKDOWN'
+        }
+        const hasFields = Object.keys(fields).length > 0
+        if (!hasFields && codeRelations.length === 0 && removeRelationIds.length === 0) {
+          throw new ToolError('bad-request', '缺少：要更新的内容。请至少提供一个字段（标题、描述、状态、负责人等）或一个代码关联操作。')
+        }
+        const workitemId = text(args.workitemId)
+        const result = { workitemId }
+        if (hasFields) {
+          result.updated = await api.updateWorkitem({
+            ...organizationArgs(config, args),
+            workitemId,
+            fields,
+          })
+        }
+        if (codeRelations.length > 0) {
+          const linked = await linkRelations(api, config, args, workitemId, codeRelations)
+          result.codeRelations = linked.results
+          if (linked.errors.length > 0) {
+            result.relationErrors = linked.errors
+            result.warning = `工作项更新已提交，但部分代码关联失败：${linked.errors.join('；')}`
+          }
+        }
+        if (removeRelationIds.length > 0) {
+          const removed = []
+          const unlinkErrors = []
+          for (const relationRecordId of removeRelationIds) {
+            try {
+              removed.push(await api.unlinkCodeRelation({
+                ...organizationArgs(config, args),
+                workitemId,
+                relationRecordId,
+              }))
+            } catch (error) {
+              unlinkErrors.push(`${relationRecordId}：${error.message}`)
+            }
+          }
+          result.removedRelations = removed
+          if (unlinkErrors.length > 0) {
+            result.unlinkErrors = unlinkErrors
+            result.warning = [result.warning, `部分代码关联解除失败：${unlinkErrors.join('；')}`].filter(Boolean).join(' ')
+          }
+        }
+        try {
+          result.item = await api.detail({
+            ...organizationArgs(config, args),
+            issueId: workitemId,
+          })
+        } catch {
+          // 更新本身已成功；详情刷新失败不影响结果返回。
+        }
+        return result
+      },
+    },
+    {
+      name: 'codeup_list_workitem_types',
+      title: '查询工作项类型',
+      description: '查询指定项目下的工作项类型（需求 / 任务 / 缺陷等），创建工作项时需要其中的 workitemTypeId。',
+      inputSchema: jsonSchema({
+        spaceId: { type: 'string', description: '项目 ID（spaceId）。' },
+        category: { type: 'string', description: '工作项大类：Task（默认）、Req、Bug、Risk、Request、Topic。' },
+        organizationId: organizationIdProperty,
+      }, ['spaceId']),
+      async handler(config, args) {
+        requireFields([{ label: '项目', param: 'spaceId', value: args.spaceId }])
+        return api.workitemTypes({
+          ...organizationArgs(config, args),
+          spaceId: text(args.spaceId),
+          category: text(args.category) || 'Task',
+        })
+      },
+    },
+    {
+      name: 'codeup_get_workitem_fields',
+      title: '查询工作项字段配置',
+      description: '查询指定项目与工作项类型的字段配置，用于获取自定义字段 ID（fieldId）及可选值。',
+      inputSchema: jsonSchema({
+        spaceId: { type: 'string', description: '项目 ID（spaceId）。' },
+        workitemTypeId: { type: 'string', description: '工作项类型 ID。' },
+        organizationId: organizationIdProperty,
+      }, ['spaceId', 'workitemTypeId']),
+      async handler(config, args) {
+        requireFields([
+          { label: '项目', param: 'spaceId', value: args.spaceId },
+          { label: '工作项类型', param: 'workitemTypeId', value: args.workitemTypeId },
+        ])
+        return api.workitemTypeFields({
+          ...organizationArgs(config, args),
+          spaceId: text(args.spaceId),
+          workitemTypeId: text(args.workitemTypeId),
+        })
+      },
+    },
+    {
+      name: 'codeup_get_workitem_workflow',
+      title: '查询工作项状态列表',
+      description: '查询指定项目与工作项类型的工作流状态列表，修改工作项状态时需要其中的状态 ID。',
+      inputSchema: jsonSchema({
+        spaceId: { type: 'string', description: '项目 ID（spaceId）。' },
+        workitemTypeId: { type: 'string', description: '工作项类型 ID。' },
+        organizationId: organizationIdProperty,
+      }, ['spaceId', 'workitemTypeId']),
+      async handler(config, args) {
+        requireFields([
+          { label: '项目', param: 'spaceId', value: args.spaceId },
+          { label: '工作项类型', param: 'workitemTypeId', value: args.workitemTypeId },
+        ])
+        return api.workitemWorkflow({
+          ...organizationArgs(config, args),
+          spaceId: text(args.spaceId),
+          workitemTypeId: text(args.workitemTypeId),
+        })
+      },
+    },
+    {
+      name: 'codeup_list_work_item_code_relations',
+      title: '查询工作项关联代码资源',
+      description: '查询工作项已关联的外部代码资源（分支、提交、合并请求），返回关联记录 ID 和所属代码库信息。',
+      inputSchema: jsonSchema({
+        workitemId: { type: 'string', description: '工作项唯一标识。' },
+        categories: {
+          type: 'array',
+          items: { type: 'string', enum: ['codeupBranch', 'codeupCommit', 'codeupMergeRequest', 'ChangeRequest'] },
+          description: '要查询的关联类型（可选，默认分支、提交、合并请求）。',
+        },
+        organizationId: organizationIdProperty,
+      }, ['workitemId']),
+      async handler(config, args) {
+        requireFields([{ label: '工作项', param: 'workitemId', value: args.workitemId }])
+        const result = await api.listCodeRelations({
+          ...organizationArgs(config, args),
+          workitemId: text(args.workitemId),
+          categories: args.categories,
+        })
+        const repositoryCache = new Map()
+        for (const record of result.records) {
+          if (!record.projectId) continue
+          if (!repositoryCache.has(record.projectId)) {
+            try {
+              const repoResult = await api.repository({
+                ...organizationArgs(config, args),
+                repositoryId: record.projectId,
+              })
+              repositoryCache.set(record.projectId, repoResult.repository)
+            } catch {
+              repositoryCache.set(record.projectId, null)
+            }
+          }
+          const repository = repositoryCache.get(record.projectId)
+          if (repository) {
+            record.repository = {
+              id: repository.id,
+              name: repository.name,
+              fullName: repository.fullName,
+              webUrl: repository.webUrl,
+            }
+          }
+        }
+        return result
+      },
+    },
+    {
+      name: 'codeup_link_work_item_code',
+      title: '关联工作项与代码资源',
+      description: '给工作项关联一个代码资源（分支 / 提交 / 合并请求），从而把工作项与该资源所属的代码库关联起来。注意：云效 v5 接口不支持直接关联“仓库”资源类型，请通过分支、提交或合并请求关联。',
+      inputSchema: jsonSchema({
+        workitemId: { type: 'string', description: '工作项唯一标识。' },
+        category: { type: 'string', enum: CODE_RELATION_CATEGORIES, description: '关联类型。' },
+        projectId: { type: 'string', description: '代码库 ID 或完整路径。' },
+        branchName: { type: 'string', description: '分支名（codeupBranch 必填）。' },
+        commitSha: { type: 'string', description: '提交 SHA（codeupCommit 必填）。' },
+        mergeRequestId: { type: 'string', description: '合并请求局部 ID（codeupMergeRequest 必填）。' },
+        sourceBranch: { type: 'string', description: '合并请求源分支（可选）。' },
+        targetBranch: { type: 'string', description: '合并请求目标分支（可选）。' },
+        title: { type: 'string', description: '标题说明（可选）。' },
+        url: { type: 'string', description: '直达链接（可选）。' },
+        organizationId: organizationIdProperty,
+      }, ['workitemId', 'category', 'projectId']),
+      async handler(config, args) {
+        return api.linkCodeRelation({
+          ...organizationArgs(config, args),
+          workitemId: text(args.workitemId),
+          category: text(args.category),
+          projectId: text(args.projectId),
+          branchName: text(args.branchName),
+          commitSha: text(args.commitSha),
+          mergeRequestId: text(args.mergeRequestId),
+          sourceBranch: text(args.sourceBranch),
+          targetBranch: text(args.targetBranch),
+          title: text(args.title),
+          url: text(args.url),
+        })
+      },
+    },
+    {
+      name: 'codeup_unlink_work_item_code',
+      title: '解除工作项代码关联',
+      description: '按关联记录 ID 解除工作项与某个代码资源（分支 / 提交 / 合并请求）的关联。',
+      inputSchema: jsonSchema({
+        workitemId: { type: 'string', description: '工作项唯一标识。' },
+        relationRecordId: { type: 'string', description: '关联记录 ID（relationRecordId）。' },
+        organizationId: organizationIdProperty,
+      }, ['workitemId', 'relationRecordId']),
+      async handler(config, args) {
+        return api.unlinkCodeRelation({
+          ...organizationArgs(config, args),
+          workitemId: text(args.workitemId),
+          relationRecordId: text(args.relationRecordId),
+        })
+      },
+    },
+    {
+      name: 'codeup_get_work_item_repositories',
+      title: '查询工作项关联仓库',
+      description: '根据工作项的代码关联（分支 / 提交 / 合并请求）与名称包含“仓库 / 代码库”的自定义字段，反查并返回关联的代码库列表。',
+      inputSchema: jsonSchema({
+        workitemId: { type: 'string', description: '工作项唯一标识。' },
+        organizationId: organizationIdProperty,
+      }, ['workitemId']),
+      async handler(config, args) {
+        requireFields([{ label: '工作项', param: 'workitemId', value: args.workitemId }])
+        const ctx = await api.resolveContext(organizationArgs(config, args))
+        if (!ctx.selectedOrganizationId) {
+          throw new ToolError('bad-request', '当前账号没有可用的云效组织，无法查询关联仓库。')
+        }
+        const result = await api.repositories({
+          token: requireToken(config),
+          organizationId: ctx.selectedOrganizationId,
+          issueId: text(args.workitemId),
+        })
+        return {
+          organizationId: ctx.selectedOrganizationId,
+          workitemId: text(args.workitemId),
+          user: result.user,
+          repositories: result.repositories,
+          note: '关联仓库由代码关联记录与自定义字段推导得到；云效 v5 接口没有“仓库”类型的直接外部关联。',
+        }
+      },
+    },
+    {
+      name: 'codeup_list_repositories',
+      title: '查询代码库列表',
+      description: '分页查询当前云效组织下的代码库，支持关键词搜索。',
+      inputSchema: jsonSchema({
+        organizationId: organizationIdProperty,
+        search: { type: 'string', description: '按代码库名称或路径搜索的关键词（可选）。' },
+        page: { type: 'integer', minimum: 1, description: '页码，从 1 开始，默认 1。' },
+        pageSize: { type: 'integer', minimum: 1, maximum: 100, description: '每页条数，默认 20。' },
+      }),
+      async handler(config, args) {
+        return api.listRepositories({
+          ...organizationArgs(config, args),
+          search: text(args.search),
+          page: validatePositiveInt(args.page, { label: '页码', param: 'page', fallback: 1, max: 10000 }),
+          pageSize: validatePositiveInt(args.pageSize, { label: '分页大小', param: 'pageSize', fallback: 20, max: 100 }),
+        })
+      },
+    },
+    {
+      name: 'codeup_copy_text',
+      title: '复制文本到系统剪贴板',
+      description: '把文本写入操作系统剪贴板（用于面板在受限沙箱下复制克隆地址、工作项地址或提示词）。',
+      inputSchema: jsonSchema({
+        text: { type: 'string', description: '要复制的文本。' },
+      }, ['text']),
+      async handler(_config, args) {
+        const value = typeof args.text === 'string' ? args.text : String(args.text ?? '')
+        if (!value.trim()) {
+          throw new ToolError('bad-request', '缺少：要复制的文本（text）。')
+        }
+        try {
+          const result = await copyTextToClipboard(value)
+          return { ...result, length: value.length }
+        } catch (error) {
+          throw new ToolError('copy-failed', `复制到系统剪贴板失败：${error?.message || '未知原因'}`)
+        }
+      },
+    },
+    {
+      name: 'codeup_open_external',
+      title: '在系统默认浏览器中打开云效链接',
+      description: '在系统默认浏览器（非 ZCode 内置浏览器）中打开云效链接，仅允许 https://devops.aliyun.com 与 https://codeup.aliyun.com。',
+      inputSchema: jsonSchema({
+        url: { type: 'string', description: '要打开的云效链接（devops.aliyun.com 或 codeup.aliyun.com）。' },
+      }, ['url']),
+      async handler(_config, args) {
+        const raw = text(args.url)
+        requireFields([{ label: '链接地址', param: 'url', value: raw }])
+        let parsed
+        try {
+          parsed = new URL(raw)
+        } catch {
+          throw new ToolError('bad-request', `链接地址无效（url=${raw}）：需要完整的 https 地址。`)
+        }
+        const host = parsed.hostname.toLowerCase()
+        if (parsed.protocol !== 'https:' || !['devops.aliyun.com', 'codeup.aliyun.com'].includes(host)) {
+          throw new ToolError('bad-request', `仅支持在系统浏览器打开云效链接（devops.aliyun.com、codeup.aliyun.com）：当前地址 ${parsed.origin} 不在允许范围内。`)
+        }
+        const result = openInSystemBrowser(parsed.toString())
+        return { ok: true, url: parsed.toString(), platform: process.platform, ...result }
+      },
+    },
+    {
+      name: 'codeup_list_branches',
+      title: '查询代码库分支列表',
+      description: '查询指定代码库的分支列表，用于在关联工作项代码资源时选择已有分支。',
+      inputSchema: jsonSchema({
+        repositoryId: { type: 'string', description: '代码库 ID 或完整路径。' },
+        organizationId: organizationIdProperty,
+        search: { type: 'string', description: '按分支名搜索的关键词（可选）。' },
+        page: { type: 'integer', minimum: 1, description: '页码，默认 1。' },
+        pageSize: { type: 'integer', minimum: 1, maximum: 100, description: '每页条数，默认 100。' },
+        sort: { type: 'string', enum: ['name_asc', 'updated_asc', 'updated_desc'], description: '排序：name_asc（名称升序）、updated_asc、updated_desc。' },
+      }, ['repositoryId']),
+      async handler(config, args) {
+        requireFields([{ label: '代码库', param: 'repositoryId', value: args.repositoryId }])
+        const ctx = await api.resolveContext(organizationArgs(config, args))
+        if (!ctx.selectedOrganizationId) {
+          throw new ToolError('bad-request', '当前账号没有可用的云效组织，无法查询分支列表。')
+        }
+        return api.listBranches({
+          token: requireToken(config),
+          organizationId: ctx.selectedOrganizationId,
+          repositoryId: text(args.repositoryId),
+          search: text(args.search),
+          page: validatePositiveInt(args.page, { label: '页码', param: 'page', fallback: 1, max: 10000 }),
+          pageSize: validatePositiveInt(args.pageSize, { label: '分页大小', param: 'pageSize', fallback: 100, max: 100 }),
+          sort: validateEnum(args.sort, ['name_asc', 'updated_asc', 'updated_desc'], { label: '分支排序', param: 'sort', fallback: 'name_asc' }),
+        })
+      },
+    },
+    {
+      name: 'codeup_get_repository',
+      title: '查询代码库详情',
+      description: '按代码库 ID 或完整路径（例如 org/group/repo）查询单个代码库详情、克隆地址和默认分支。',
+      inputSchema: jsonSchema({
+        repositoryId: { type: 'string', description: '代码库 ID 或完整路径。' },
+        organizationId: organizationIdProperty,
+      }, ['repositoryId']),
+      async handler(config, args) {
+        requireFields([{ label: '代码库', param: 'repositoryId', value: args.repositoryId }])
+        const ctx = await api.resolveContext(organizationArgs(config, args))
+        if (!ctx.selectedOrganizationId) {
+          throw new ToolError('bad-request', '当前账号没有可用的云效组织，无法查询代码库。')
+        }
+        return api.repository({
+          token: requireToken(config),
+          organizationId: ctx.selectedOrganizationId,
+          repositoryId: text(args.repositoryId),
+        })
+      },
+    },
+    {
+      name: 'codeup_list_merge_requests',
+      title: '查询合并请求列表',
+      description: '分页查询代码库合并请求，支持按代码库、状态与关键词筛选。',
+      inputSchema: jsonSchema({
+        organizationId: organizationIdProperty,
+        repositoryId: { type: 'string', description: '代码库 ID 或路径；默认 all（全部代码库）。' },
+        state: { type: 'string', enum: PR_STATES, description: '状态：all、open、merged、closed，默认 all。' },
+        search: { type: 'string', description: '标题关键词（可选）。' },
+        page: { type: 'integer', minimum: 1, description: '页码，默认 1。' },
+        pageSize: { type: 'integer', minimum: 1, maximum: 100, description: '每页条数，默认 20。' },
+      }),
+      async handler(config, args) {
+        return api.listPullRequests({
+          ...organizationArgs(config, args),
+          repositoryId: text(args.repositoryId) || 'all',
+          state: validateEnum(args.state, PR_STATES, { label: '合并请求状态', param: 'state', fallback: 'all' }),
+          search: text(args.search),
+          page: validatePositiveInt(args.page, { label: '页码', param: 'page', fallback: 1, max: 10000 }),
+          pageSize: validatePositiveInt(args.pageSize, { label: '分页大小', param: 'pageSize', fallback: 20, max: 100 }),
+        })
+      },
+    },
+    {
+      name: 'codeup_get_merge_request',
+      title: '获取合并请求详情',
+      description: '获取单个合并请求详情。可传 pullRequestId（格式 “代码库ID#局部ID”），或分别传 repositoryId 与 localId。',
+      inputSchema: jsonSchema({
+        pullRequestId: { type: 'string', description: '合并请求标识，格式为 “代码库ID#局部ID”。' },
+        repositoryId: { type: 'string', description: '代码库 ID（与 localId 搭配使用）。' },
+        localId: { type: 'string', description: '合并请求局部 ID（与 repositoryId 搭配使用）。' },
+        organizationId: organizationIdProperty,
+      }),
+      async handler(config, args) {
+        const pullRequestId = text(args.pullRequestId)
+          || (text(args.repositoryId) && text(args.localId) ? `${text(args.repositoryId)}#${text(args.localId)}` : '')
+        requireFields([{ label: '合并请求标识（pullRequestId 或 repositoryId + localId）', param: 'pullRequestId', value: pullRequestId }])
+        const ctx = await api.resolveContext(organizationArgs(config, args))
+        if (!ctx.selectedOrganizationId) {
+          throw new ToolError('bad-request', '当前账号没有可用的云效组织，无法查询合并请求。')
+        }
+        return api.pullRequestDetail({
+          token: requireToken(config),
+          organizationId: ctx.selectedOrganizationId,
+          pullRequestId,
+        })
+      },
+    },
+    {
+      name: 'codeup_create_merge_request',
+      title: '创建合并请求',
+      description: '创建代码库合并请求，并可通过 workItemIds 把工作项关联到该合并请求（从而关联到代码库）。',
+      inputSchema: jsonSchema({
+        repositoryId: { type: 'string', description: '代码库 ID 或完整路径。' },
+        title: { type: 'string', description: '合并请求标题。' },
+        sourceBranch: { type: 'string', description: '源分支名。' },
+        targetBranch: { type: 'string', description: '目标分支名。' },
+        description: { type: 'string', description: '合并请求描述（可选）。' },
+        sourceProjectId: { type: 'string', description: '源代码库 ID（可选，默认取 repositoryId 对应仓库）。' },
+        targetProjectId: { type: 'string', description: '目标代码库 ID（可选，默认取 repositoryId 对应仓库）。' },
+        reviewerUserIds: { type: 'array', items: { type: 'string' }, description: '评审人用户 ID 列表（可选）。' },
+        workItemIds: { type: 'string', description: '关联工作项 ID 列表，逗号分隔字符串（可选）。' },
+        triggerAIReviewRun: { type: 'boolean', description: '是否触发 AI 评审，默认 false。' },
+        organizationId: organizationIdProperty,
+      }, ['repositoryId', 'title', 'sourceBranch', 'targetBranch']),
+      async handler(config, args) {
+        return api.createChangeRequest({
+          ...organizationArgs(config, args),
+          repositoryId: text(args.repositoryId),
+          title: text(args.title),
+          sourceBranch: text(args.sourceBranch),
+          targetBranch: text(args.targetBranch),
+          description: text(args.description),
+          sourceProjectId: text(args.sourceProjectId),
+          targetProjectId: text(args.targetProjectId),
+          reviewerUserIds: args.reviewerUserIds,
+          workItemIds: args.workItemIds,
+          triggerAIReviewRun: Boolean(args.triggerAIReviewRun),
+        })
+      },
+    },
+  ]
+  return tools
+}
+
+export function createToolRouter({ config, api }) {
+  const definitions = createToolDefinitions(api)
+  const byName = new Map(definitions.map(tool => [tool.name, tool]))
+
+  return {
+    listTools() {
+      return definitions.map(tool => ({
+        name: tool.name,
+        title: tool.title,
+        description: tool.description,
+        inputSchema: tool.inputSchema,
+      }))
+    },
+    async callTool(name, args = {}) {
+      const tool = byName.get(name)
+      if (!tool) throw new ToolError('unknown-tool', `未知工具：${name}。`)
+      if (name === 'codeup_get_account') {
+        if (!config?.token) {
+          return {
+            configured: false,
+            message: NOT_CONFIGURED_MESSAGE,
+          }
+        }
+        return tool.handler(config, args && typeof args === 'object' ? args : {})
+      }
+      if (name === 'codeup_open_external' || name === 'codeup_copy_text') {
+        return tool.handler(config, args && typeof args === 'object' ? args : {})
+      }
+      if (!config?.token) throw new ToolError('not-configured', NOT_CONFIGURED_MESSAGE)
+      return tool.handler(config, args && typeof args === 'object' ? args : {})
+    },
+  }
+}
