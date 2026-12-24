@@ -275,14 +275,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
   font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em;
   color: var(--cw-text-muted); margin: 0 0 8px; font-weight: 650;
 }
-.detail-section-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-.detail-section-head .detail-section-title { margin: 0; }
 .meta-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
@@ -309,12 +301,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
   background: var(--cw-surface-2); border: 1px solid var(--cw-border);
   font-size: 12px;
 }
-.relation-row {
-  display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
-  padding: 8px 0; border-top: 1px solid var(--cw-border);
-}
-.relation-row:first-child { border-top: 0; padding-top: 0; }
-.relation-main { min-width: 0; }
 .code-relation-list { display: flex; flex-direction: column; gap: 8px; }
 .code-relation-item {
   display: flex;
