@@ -903,6 +903,14 @@ function renderModal() {
   }
   const animate = state.modalOpening
   state.modalOpening = false
+  const previousBody = animate ? null : els.modalRoot.querySelector('.modal-body')
+  const previousScrollTop = previousBody ? previousBody.scrollTop : 0
+  const setModalHtml = (html) => {
+    els.modalRoot.innerHTML = html
+    if (!previousBody) return
+    const nextBody = els.modalRoot.querySelector('.modal-body')
+    if (nextBody) nextBody.scrollTop = previousScrollTop
+  }
   if (modal.type === 'create') {
     const typeOptions = (modal.types || []).map(type => `<option value="${esc(type.id)}"${type.id === modal.workitemTypeId ? ' selected' : ''}>${esc(type.name || type.id)}${type.defaultType ? '（默认）' : ''}</option>`).join('')
     const body = `
@@ -968,7 +976,7 @@ function renderModal() {
         <div class="hint" style="margin-top:6px">云效不支持直接把“仓库”作为外部资源关联；这里通过关联仓库下的分支、提交或合并请求建立工作项与仓库的关联。可添加多条关联多个仓库。</div>
       </div>
     `
-    els.modalRoot.innerHTML = modalShell('新建工作项', body, '创建', Boolean(modal.submitting || modal.typesLoading), animate, 'modal-body-fill')
+    setModalHtml(modalShell('新建工作项', body, '创建', Boolean(modal.submitting || modal.typesLoading), animate, 'modal-body-fill'))
     return
   }
   if (modal.type === 'edit') {
@@ -1029,7 +1037,7 @@ function renderModal() {
         </div>
       </div>
     `
-    els.modalRoot.innerHTML = modalShell('编辑工作项', body, '保存', Boolean(modal.submitting), animate, 'modal-body-fill')
+    setModalHtml(modalShell('编辑工作项', body, '保存', Boolean(modal.submitting), animate, 'modal-body-fill'))
     return
   }
   if (modal.type === 'confirm-unlink') {
@@ -1040,7 +1048,7 @@ function renderModal() {
         </div>
       </div>
     `
-    els.modalRoot.innerHTML = modalShell('解除代码关联', body, '解除关联', Boolean(modal.submitting), animate)
+    setModalHtml(modalShell('解除代码关联', body, '解除关联', Boolean(modal.submitting), animate))
     return
   }
   if (modal.type === 'mr-create') {
@@ -1076,7 +1084,7 @@ function renderModal() {
         </div>
       </div>
     `
-    els.modalRoot.innerHTML = modalShell('新建合并请求', body, '创建', Boolean(modal.submitting), animate)
+    setModalHtml(modalShell('新建合并请求', body, '创建', Boolean(modal.submitting), animate))
   }
 }
 
