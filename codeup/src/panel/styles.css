@@ -431,6 +431,15 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .modal-body-fill > * { flex: none; }
 .modal-body-fill > .form-row-grow { flex: 1 1 auto; min-height: 220px; margin-top: 10px; }
 .form-row-grow .textarea { flex: 1 1 auto; }
+.task-prompt-row { margin-top: 10px; }
+.task-prompt-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.task-prompt-head .actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.task-prompt-textarea { min-height: 280px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; white-space: pre; }
+.task-repo-list { display: flex; flex-direction: column; gap: 4px; max-height: 150px; overflow: auto; padding: 6px 8px; border: 1px solid var(--cw-border); border-radius: 6px; }
+.task-repo-option { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; cursor: pointer; }
+.task-check-line { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; cursor: pointer; }
+.task-meta-box { margin-top: 10px; padding: 8px 10px; border: 1px solid var(--cw-border); border-radius: 6px; background: var(--cw-surface-2); font-size: 12px; line-height: 1.6; }
+.task-path-line { word-break: break-all; }
 .modal-backdrop.modal-animate { animation: cw-fade-in 0.16s ease-out; }
 .modal-backdrop.modal-animate .modal { animation: cw-drawer-in 0.2s ease-out; }
 @keyframes cw-fade-in {

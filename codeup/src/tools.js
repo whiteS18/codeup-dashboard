@@ -5,6 +5,7 @@ import {
 } from './config.js'
 import { openInSystemBrowser } from './open-url.js'
 import { copyTextToClipboard } from './clipboard.js'
+import { createTaskWorkflowService } from './task-workflow.js'
 
 const SCOPES = ['all', 'related', 'assigned', 'participant']
 const PR_STATES = ['all', 'open', 'merged', 'closed']
@@ -331,7 +332,7 @@ export function createToolDefinitions(api) {
     {
       name: 'codeup_update_work_item',
       title: '修改工作项',
-      description: '修改云效工作项的标题、描述、状态、负责人、优先级、自定义字段，并可同时追加或解除代码资源关联（分支 / 提交 / 合并请求）。',
+      description: '修改云效工作项的标题、描述、状态、负责人、优先级、自定义字段（对应 DSH 提示词中的 update_work_item：把状态流转为「开发中」时，status 传状态 ID，先用 codeup_get_workitem_workflow 查询「开发中」对应的状态 ID），并可同时追加或解除代码资源关联（分支 / 提交 / 合并请求）。',
       inputSchema: jsonSchema({
         workitemId: { type: 'string', description: '工作项唯一标识。' },
         organizationId: organizationIdProperty,
@@ -874,9 +875,95 @@ export function createToolDefinitions(api) {
       },
     },
   ]
+  const taskWorkflowProps = {
+    workitemId: { type: 'string', description: '工作项唯一标识。' },
+    organizationId: organizationIdProperty,
+    kind: { type: 'string', enum: ['task-start', 'task-continue', 'task-auto'], description: '任务提示词类型；task-auto 按工作项状态阶段自动判断。' },
+    variant: { type: 'string', enum: ['dsh', 'core', 'bot'], description: '规范变体：dsh=独立只读 subagent 评审，core=会话内 /code-review，bot=独立 bot 评审。' },
+    mode: { type: 'string', enum: ['direct', 'integration'], description: '施工模式：direct 单任务 worktree，integration 多切片协同。' },
+    baseBranch: { type: 'string', description: '基线分支（如 origin/master），留空使用派工单或默认 origin/master。' },
+    worktreeBranch: { type: 'string', description: '任务工作分支名；留空按默认规则生成，传空字符串则不建 worktree。' },
+    workspacePath: { type: 'string', description: '已存在的工作目录绝对路径（必须在项目基目录内，可选）。' },
+    suggestedBranch: { type: 'string', description: '面板侧关联分支建议值（可选）。' },
+    integrationRole: { type: 'string', enum: ['slice', 'parent'], description: 'integration 模式角色：slice 切片或 parent 主任务总控。' },
+    featureSlug: { type: 'string', description: 'integration Feature Slug（可选，自动推导）。' },
+    integrationBranch: { type: 'string', description: 'integration 集成分支名（可选）。' },
+    integrationBaseBranch: { type: 'string', description: 'integration 基线分支（可选，默认 origin/master）。' },
+    sliceId: { type: 'string', description: '切片 ID（如 s1，可选）。' },
+    sliceBranch: { type: 'string', description: '切片分支名（可选）。' },
+    triageRole: { type: 'string', description: '切片 triage 角色（默认 ready-for-agent）。' },
+    internalMergeAuthorized: { type: 'boolean', description: '是否已获人工授权 Spec 内部 integration merge。' },
+    repositoryIds: { type: 'array', items: { type: 'string' }, description: '要准备/绑定的代码库 ID 列表（可选，默认使用工作项全部关联仓库）。' },
+    skipWorkspace: { type: 'boolean', description: '仅生成派工单，暂不执行克隆/worktree 准备（默认 false）。' },
+    allowPartialRepos: { type: 'boolean', description: '允许部分代码库准备失败后继续派发（默认 false）。' },
+    customPrompt: { type: 'string', description: '用户在预览弹窗中手动修改后的完整提示词（可选；提供时以其为准并补齐安全门禁）。' },
+  }
+  const taskWorkflowTools = [
+    {
+      name: 'codeup_render_task_prompt',
+      title: '预览任务派发提示词',
+      description: '只读渲染与 DSH 同源的 v3 任务提示词（git-workflow-mcp 真源模板 + 运行边界块 + 安全门禁），不创建工作区也不写派工单，供预览弹窗实时刷新。',
+      inputSchema: jsonSchema(taskWorkflowProps, ['workitemId']),
+      async handler(cfg, args) {
+        return createTaskWorkflowService({ config: cfg, api }).renderPreview(args)
+      },
+    },
+    {
+      name: 'codeup_prepare_task_dispatch',
+      title: '准备任务工作区并生成派工单',
+      description: '确认派发任务：克隆/准备关联仓库的 git worktree（或仅写派工单），写入 .agent-workflows/<workflowId>.json 派工单与 .prompt.md 提示词文件，并返回最终提示词原文。不会自动发送消息，消息发送由面板或调用方完成。',
+      inputSchema: jsonSchema(taskWorkflowProps, ['workitemId']),
+      async handler(cfg, args) {
+        return createTaskWorkflowService({ config: cfg, api }).prepareDispatch(args)
+      },
+    },
+    {
+      name: 'codeup_prompt_render',
+      title: '渲染并落盘派工单提示词（对应 prompt_render）',
+      description: '等同 git-workflow-mcp 的 prompt_render 工具：按真源模板、变体、施工模式与派工单状态渲染提示词，写入派工单并返回 renderedPrompt、workflowId、orderFile。integration 模式下子代理派发也使用本工具。',
+      inputSchema: jsonSchema(taskWorkflowProps, ['workitemId']),
+      async handler(cfg, args) {
+        return createTaskWorkflowService({ config: cfg, api }).promptRender(args)
+      },
+    },
+    {
+      name: 'codeup_workspace_prepare',
+      title: '准备代码库 worktree（对应 workspace_prepare）',
+      description: '等同 git-workflow-mcp 的 workspace_prepare 工具：为指定代码库克隆/复用主仓并准备任务或 integration/slice worktree，返回工作目录绝对路径 workspacePath。',
+      inputSchema: jsonSchema({
+        repositoryId: { type: 'string', description: '代码库 ID 或完整路径。' },
+        organizationId: organizationIdProperty,
+        branch: { type: 'string', description: '分支名。' },
+        baseBranch: { type: 'string', description: '基线分支名。' },
+        worktreeBranch: { type: 'string', description: '要创建的 worktree 任务分支名。' },
+        mode: { type: 'string', enum: ['direct', 'integration'], description: '施工模式。' },
+        integrationRole: { type: 'string', enum: ['slice', 'parent'], description: 'integration 角色。' },
+        featureSlug: { type: 'string', description: 'Feature Slug。' },
+        integrationBranch: { type: 'string', description: 'integration 分支名。' },
+        integrationBaseBranch: { type: 'string', description: 'integration 基线分支。' },
+        sliceId: { type: 'string', description: '切片 ID。' },
+        sliceBranch: { type: 'string', description: '切片分支名。' },
+      }, ['repositoryId']),
+      async handler(cfg, args) {
+        return createTaskWorkflowService({ config: cfg, api }).workspacePrepare(args)
+      },
+    },
+    {
+      name: 'codeup_review_submit',
+      title: '提交质量评审报告（对应 review_submit）',
+      description: '等同 git-workflow-mcp 的 review_submit 工具：校验四级评审报告格式、评审分支与当前 HEAD/git status 一致性，通过后自动推进派工单状态。当提示词要求调用 git-workflow-mcp 的 review_submit 时使用本工具（workflowId 用派工单 ID，reportText 用评审报告原文）。',
+      inputSchema: jsonSchema({
+        workflowId: { type: 'string', description: '派工单 ID（workflowId）。' },
+        reportText: { type: 'string', description: '四级结论评审报告完整原文。' },
+      }, ['workflowId', 'reportText']),
+      async handler(cfg, args) {
+        return createTaskWorkflowService({ config: cfg, api }).reviewSubmit(args)
+      },
+    },
+  ]
+  tools.push(...taskWorkflowTools)
   return tools
 }
-
 export function createToolRouter({ config, api }) {
   const definitions = createToolDefinitions(api)
   const byName = new Map(definitions.map(tool => [tool.name, tool]))

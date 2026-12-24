@@ -197,8 +197,8 @@ function selectedProjectName() {
   return found?.name || state.projectId
 }
 
-async function callTool(name, args = {}) {
-  const result = await app.callServerTool({ name, arguments: args })
+async function callTool(name, args = {}, options) {
+  const result = await app.callServerTool({ name, arguments: args }, options)
   if (result?.isError) {
     const message = (result.content || [])
       .map(item => item && item.type === 'text' ? item.text : '')
@@ -1095,6 +1095,14 @@ function renderModal() {
       </div>
     `
     setModalHtml(modalShell('新建合并请求', body, '创建', Boolean(modal.submitting), animate))
+    return
+  }
+  if (modal.type === 'task-dispatch') {
+    const title = `${modal.kind === 'task-continue' ? '继续任务' : '开始任务'} · ${modal.workitemLabel}`
+    const submitLabel = modal.submitting
+      ? (modal.submitStage || '正在处理…')
+      : '确认准备并派发'
+    setModalHtml(modalShell(title, taskPromptPreviewHtml(modal), submitLabel, Boolean(modal.submitting), animate, 'modal-body-fill'))
   }
 }
 
@@ -1690,37 +1698,406 @@ function collectModalRelations(modal) {
   return { relations, failures }
 }
 
-function buildWorkItemPrompt(isContinue) {
+function parseRepoIdsInput(textValue) {
+  return String(textValue || '').split(/[\s,，;；]+/).map(item => item.trim()).filter(Boolean)
+}
+
+function selectedTaskRepoIds(modal) {
+  const fromChecks = (modal.repositories || [])
+    .filter(repo => repo.selected)
+    .map(repo => String(repo.id || repo.path || ''))
+    .filter(Boolean)
+  return [...new Set([...fromChecks, ...parseRepoIdsInput(modal.manualRepoIds)])]
+}
+
+function buildTaskPreviewArgs(modal) {
+  const args = {
+    workitemId: modal.workitemId,
+    organizationId: modal.organizationId,
+    kind: modal.kind,
+    variant: modal.variant,
+    mode: modal.mode,
+    suggestedBranch: modal.suggestedBranch || '',
+  }
+  if (!modal.repoSelectionInitialized) {
+    const manualIds = parseRepoIdsInput(modal.manualRepoIds)
+    if (manualIds.length) args.repositoryIds = manualIds
+  } else {
+    args.repositoryIds = selectedTaskRepoIds(modal)
+  }
+  if (modal.baseBranchManual || modal.baseBranch) args.baseBranch = modal.baseBranch
+  if (modal.worktreeBranchManual || modal.worktreeBranch) args.worktreeBranch = modal.worktreeBranch
+  if (modal.mode === 'integration') {
+    if (modal.integrationRole) args.integrationRole = modal.integrationRole
+    if (modal.featureSlug) args.featureSlug = modal.featureSlug
+    if (modal.integrationBranch) args.integrationBranch = modal.integrationBranch
+    if (modal.sliceId) args.sliceId = modal.sliceId
+    if (modal.sliceBranch) args.sliceBranch = modal.sliceBranch
+  }
+  return args
+}
+
+function openTaskDispatchModal() {
   const item = state.detail
-  if (!item) return ''
-  const serial = item.serialNumber || item.id
-  const lines = []
-  lines.push(`请${isContinue ? '继续' : '开始'}处理云效工作项 ${serial}「${item.subject || ''}」。`)
-  lines.push('')
-  lines.push(`- 工作项 ID：${item.id}`)
-  if (item.space?.name) lines.push(`- 项目：${item.space.name}${item.space.id ? `（${item.space.id}）` : ''}`)
-  if (item.workitemType?.name) lines.push(`- 类型：${item.workitemType.name}`)
-  const statusName = item.status?.displayName || item.status?.name
-  if (statusName) lines.push(`- 状态：${statusName}`)
-  if (item.assignedTo?.name) lines.push(`- 负责人：${item.assignedTo.name}`)
-  const branchRelations = state.relations.filter(record => record.category === 'codeupBranch')
-  const otherRelations = state.relations.filter(record => record.category !== 'codeupBranch')
-  if (branchRelations.length) {
-    lines.push(`- 关联分支：${branchRelations.map(record => `${record.repository?.fullName || record.projectId || '未知仓库'}:${record.businessId || ''}`).join('、')}`)
+  if (!item) return
+  const branchRel = (state.relations || []).find(record => record.category === 'codeupBranch')
+  state.modalOpening = true
+  state.modal = {
+    type: 'task-dispatch',
+    workitemId: item.id,
+    workitemLabel: `${item.serialNumber || item.id} ${item.subject || ''}`.trim(),
+    organizationId: state.orgId,
+    kind: isContinueStatus(item) ? 'task-continue' : 'task-start',
+    variant: 'dsh',
+    mode: 'direct',
+    delivery: 'new-session',
+    baseBranch: '',
+    worktreeBranch: '',
+    baseBranchManual: false,
+    worktreeBranchManual: false,
+    suggestedBranch: branchRel?.businessId || '',
+    integrationRole: 'slice',
+    featureSlug: '',
+    integrationBranch: '',
+    sliceId: '',
+    sliceBranch: '',
+    manualRepoIds: '',
+    repositories: (state.itemRepos || []).map(repo => ({
+      id: repo.id || '',
+      name: repo.name || repo.fullName || repo.id || '',
+      fullName: repo.fullName || repo.name || '',
+      defaultBranch: repo.defaultBranch || '',
+      branch: repo.branch || '',
+      selected: true,
+    })),
+    repoSelectionInitialized: false,
+    promptDraft: '',
+    lastAutoPrompt: '',
+    promptEdited: false,
+    workspacePath: '',
+    orderFile: '',
+    workflowId: '',
+    status: '',
+    loadingPreview: false,
+    previewRequestId: 0,
+    skipWorkspace: false,
+    allowPartialRepos: false,
+    submitStage: '',
+    error: '',
+    submitting: false,
   }
-  if (otherRelations.length) {
-    lines.push(`- 其他代码关联：${otherRelations.map(record => `${relationCategoryLabel(record.category)} ${record.repository?.fullName || record.projectId || '未知仓库'}#${record.businessId || ''}`).join('、')}`)
+  renderModal()
+  refreshTaskPromptPreview(state.modal, { syncFields: true, rerender: true }).catch(() => {})
+}
+
+function updateTaskPreviewDom(modal) {
+  const textarea = document.getElementById('task-prompt-preview')
+  if (textarea && document.activeElement !== textarea) textarea.value = modal.promptDraft
+  const setInputValue = (id, value) => {
+    const el = document.getElementById(id)
+    if (el && document.activeElement !== el) el.value = value
   }
-  if (state.itemRepos.length) {
-    lines.push(`- 关联仓库：${state.itemRepos.map(repo => repo.fullName || repo.name || repo.id).join('、')}`)
+  if (!modal.baseBranchManual) setInputValue('task-base-branch', modal.baseBranch)
+  if (!modal.worktreeBranchManual) setInputValue('task-worktree-branch', modal.worktreeBranch)
+  setInputValue('task-feature-slug', modal.featureSlug)
+  setInputValue('task-integration-branch', modal.integrationBranch)
+  setInputValue('task-slice-id', modal.sliceId)
+  setInputValue('task-slice-branch', modal.sliceBranch)
+  const statusEl = document.getElementById('task-preview-status')
+  if (statusEl) statusEl.textContent = modal.loadingPreview
+    ? '正在根据最新参数生成提示词预览…'
+    : `预览已更新（${modal.promptDraft.length} 字）`
+  const workspaceEl = document.getElementById('task-workspace-path')
+  if (workspaceEl) workspaceEl.textContent = modal.workspacePath || '（确认派发后按实际 worktree 结果写入）'
+  const orderEl = document.getElementById('task-order-summary')
+  if (orderEl) orderEl.textContent = modal.workflowId
+    ? `${modal.workflowId} · 当前状态：${modal.status || '待派发'}`
+    : '加载中…'
+  const errEl = document.getElementById('task-preview-error')
+  if (errEl) {
+    errEl.textContent = modal.previewError || ''
+    errEl.hidden = !modal.previewError
   }
-  lines.push('')
-  const description = String(item.description || '').trim()
-  lines.push('工作项描述：')
-  lines.push(description ? description.slice(0, 6000) : '（无描述）')
-  lines.push('')
-  lines.push('请先调用 codeup_get_work_item 获取最新详情并核对关联仓库/分支；如需改动代码，请确认本机仓库路径（必要时克隆），完成实现与验证后汇报结果。')
-  return lines.join('\n')
+}
+
+async function refreshTaskPromptPreview(modal, { syncFields = false, forcePrompt = false, rerender = false } = {}) {
+  if (!modal || modal.submitting) return
+  const requestId = (modal.previewRequestId || 0) + 1
+  modal.previewRequestId = requestId
+  modal.loadingPreview = true
+  modal.previewError = ''
+  updateTaskPreviewDom(modal)
+  try {
+    const result = await callTool('codeup_render_task_prompt', buildTaskPreviewArgs(modal), { timeout: 120000 })
+    if (state.modal !== modal || modal.previewRequestId !== requestId) return
+    modal.loadingPreview = false
+    modal.workflowId = result.workflowId || ''
+    modal.orderFile = result.orderFile || ''
+    modal.status = result.status || '待派发'
+    modal.workspacePath = result.workspacePath || ''
+    modal.lastAutoPrompt = result.renderedPrompt || ''
+    if (syncFields) {
+      modal.kind = result.kind || modal.kind
+      modal.variant = result.variant || modal.variant
+      modal.mode = result.mode || modal.mode
+      modal.baseBranch = result.baseBranch || ''
+      modal.worktreeBranch = result.worktreeBranch || ''
+      modal.baseBranchManual = false
+      modal.worktreeBranchManual = false
+      const integration = result.integration || {}
+      modal.integrationRole = integration.role || modal.integrationRole
+      modal.featureSlug = integration.featureSlug || ''
+      modal.integrationBranch = integration.integrationBranch || ''
+      modal.sliceId = integration.sliceId || ''
+      modal.sliceBranch = integration.sliceBranch || ''
+    } else {
+      if (!modal.baseBranchManual) modal.baseBranch = result.baseBranch || ''
+      if (!modal.worktreeBranchManual) modal.worktreeBranch = result.worktreeBranch || ''
+      const integration = result.integration || {}
+      if (integration.role) modal.integrationRole = integration.role
+      modal.featureSlug = integration.featureSlug || ''
+      modal.integrationBranch = integration.integrationBranch || ''
+      modal.sliceId = integration.sliceId || ''
+      modal.sliceBranch = integration.sliceBranch || ''
+    }
+    const prevSelected = new Map((modal.repositories || []).map(repo => [String(repo.id || repo.path || ''), repo.selected]))
+    if (Array.isArray(result.repositories)) {
+      const nextRepos = result.repositories.map(repo => {
+        const key = String(repo.id || repo.path || '')
+        return { ...repo, selected: prevSelected.has(key) ? prevSelected.get(key) : repo.selected !== false }
+      })
+      const nextKeys = new Set(nextRepos.map(repo => String(repo.id || repo.path || '')))
+      for (const oldRepo of (modal.repositories || [])) {
+        const oldKey = String(oldRepo.id || oldRepo.path || '')
+        if (oldKey && !nextKeys.has(oldKey)) nextRepos.push({ ...oldRepo, selected: false })
+      }
+      modal.repositories = nextRepos
+    }
+    modal.repoSelectionInitialized = true
+    if (syncFields || forcePrompt || !modal.promptEdited) {
+      modal.promptDraft = result.renderedPrompt || ''
+      modal.promptEdited = false
+    }
+    if (rerender) renderModal()
+    else updateTaskPreviewDom(modal)
+  } catch (error) {
+    if (state.modal !== modal || modal.previewRequestId !== requestId) return
+    modal.loadingPreview = false
+    modal.previewError = error?.message || String(error)
+    if (rerender) renderModal()
+    else updateTaskPreviewDom(modal)
+  }
+}
+
+function scheduleTaskPreview(modal, delay = 400) {
+  if (!modal || modal.submitting) return
+  if (modal.previewTimer) clearTimeout(modal.previewTimer)
+  modal.previewTimer = setTimeout(() => {
+    if (state.modal !== modal) return
+    refreshTaskPromptPreview(modal).catch(() => {})
+  }, delay)
+}
+
+function taskPromptPreviewHtml(modal) {
+  const repos = modal.repositories || []
+  const integrationFields = modal.mode === 'integration' ? `
+      <div class="form-section">
+        <div class="form-section-title">Integration 协同参数</div>
+        <div class="form-grid">
+          <div class="form-row">
+            <label for="task-integration-role">角色</label>
+            <select class="select" id="task-integration-role" data-task-field="integrationRole">
+              <option value="slice"${modal.integrationRole === 'slice' ? ' selected' : ''}>slice 切片任务</option>
+              <option value="parent"${modal.integrationRole === 'parent' ? ' selected' : ''}>parent 主任务（总控）</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label for="task-feature-slug">Feature Slug</label>
+            <input class="input" id="task-feature-slug" data-task-field="featureSlug" value="${esc(modal.featureSlug)}" placeholder="留空自动推导" />
+          </div>
+          <div class="form-row">
+            <label for="task-integration-branch">Integration 分支</label>
+            <input class="input" id="task-integration-branch" data-task-field="integrationBranch" value="${esc(modal.integrationBranch)}" placeholder="feat/slug" />
+          </div>
+          <div class="form-row">
+            <label for="task-slice-id">Slice ID</label>
+            <input class="input" id="task-slice-id" data-task-field="sliceId" value="${esc(modal.sliceId)}" placeholder="如 s1（主任务留空）" ${modal.integrationRole === 'parent' ? 'disabled' : ''} />
+          </div>
+          <div class="form-row full">
+            <label for="task-slice-branch">Slice 分支</label>
+            <input class="input" id="task-slice-branch" data-task-field="sliceBranch" value="${esc(modal.sliceBranch)}" placeholder="留空自动推导" ${modal.integrationRole === 'parent' ? 'disabled' : ''} />
+          </div>
+        </div>
+      </div>` : ''
+  const repoCheckboxes = repos.length
+    ? repos.map(repo => {
+      const key = esc(repo.id || repo.path || '')
+      return `<label class="task-repo-option"><input type="checkbox" data-task-repo="${key}" ${repo.selected ? 'checked' : ''} /> <span>${esc(repo.fullName || repo.name || repo.id)}</span>${repo.defaultBranch ? `<span class="muted small">（默认分支 ${esc(repo.defaultBranch)}）</span>` : ''}</label>`
+    }).join('')
+    : '<div class="muted small">未自动查询到关联仓库，可在下方手动填写代码库 ID，或勾选「暂不准备工作区」。</div>'
+
+  return `
+      <div class="form-grid">
+        <div class="form-row">
+          <label for="task-kind">任务动作</label>
+          <select class="select" id="task-kind" data-task-field="kind">
+            <option value="task-start"${modal.kind === 'task-start' ? ' selected' : ''}>开始任务（task-start）</option>
+            <option value="task-continue"${modal.kind === 'task-continue' ? ' selected' : ''}>继续任务（task-continue）</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="task-variant">规范变体</label>
+          <select class="select" id="task-variant" data-task-field="variant">
+            <option value="dsh"${modal.variant === 'dsh' ? ' selected' : ''}>dsh（独立 subagent 评审）</option>
+            <option value="core"${modal.variant === 'core' ? ' selected' : ''}>core（会话内 /code-review）</option>
+            <option value="bot"${modal.variant === 'bot' ? ' selected' : ''}>bot（独立 bot 评审）</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="task-mode">施工模式</label>
+          <select class="select" id="task-mode" data-task-field="mode">
+            <option value="direct"${modal.mode === 'direct' ? ' selected' : ''}>direct（单任务 worktree）</option>
+            <option value="integration"${modal.mode === 'integration' ? ' selected' : ''}>integration（多切片协同）</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="task-delivery">派发方式</label>
+          <select class="select" id="task-delivery" data-task-field="delivery">
+            <option value="new-session"${modal.delivery === 'new-session' ? ' selected' : ''}>新建会话执行（CreateSession）</option>
+            <option value="current-session"${modal.delivery === 'current-session' ? ' selected' : ''}>当前会话直接执行</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="task-base-branch">基线分支</label>
+          <input class="input" id="task-base-branch" data-task-field="baseBranch" value="${esc(modal.baseBranch)}" placeholder="origin/master" />
+        </div>
+        <div class="form-row">
+          <label for="task-worktree-branch">任务分支（worktree）</label>
+          <input class="input" id="task-worktree-branch" data-task-field="worktreeBranch" value="${esc(modal.worktreeBranch)}" placeholder="留空不建 worktree，直接在主仓切分支" />
+        </div>
+      </div>
+      ${integrationFields}
+      <div class="form-section">
+        <div class="form-section-title">准备哪些代码库工作区</div>
+        <div class="task-repo-list">${repoCheckboxes}</div>
+        <div class="form-grid" style="margin-top:8px">
+          <div class="form-row full">
+            <label for="task-manual-repos">手动补充代码库 ID（可选，逗号或空格分隔）</label>
+            <input class="input" id="task-manual-repos" data-task-field="manualRepoIds" value="${esc(modal.manualRepoIds)}" placeholder="如 1234567, org/repo-name" />
+          </div>
+        </div>
+        <label class="task-check-line"><input type="checkbox" data-task-check="skipWorkspace" ${modal.skipWorkspace ? 'checked' : ''} /> 仅写入派工单与提示词文件，暂不克隆/准备 worktree</label>
+        <label class="task-check-line"><input type="checkbox" data-task-check="allowPartialRepos" ${modal.allowPartialRepos ? 'checked' : ''} /> 允许部分代码库准备失败后继续派发</label>
+      </div>
+      <div class="task-meta-box">
+        <div><strong>派工单：</strong><span id="task-order-summary">${esc(modal.workflowId ? `${modal.workflowId} · 当前状态：${modal.status || '待派发'}` : '加载中…')}</span></div>
+        <div class="task-path-line"><strong>工作目录：</strong><span id="task-workspace-path">${esc(modal.workspacePath || '（确认派发后按实际 worktree 结果写入）')}</span></div>
+      </div>
+      <div class="form-row form-row-grow task-prompt-row">
+        <div class="task-prompt-head">
+          <label for="task-prompt-preview">任务提示词（可直接编辑；修改上方参数会重新生成）</label>
+          <div class="actions">
+            <span class="muted small" id="task-preview-status">${modal.loadingPreview ? '正在生成预览…' : ''}</span>
+            <button type="button" class="btn btn-sm" data-action="refresh-task-prompt" ${modal.submitting || modal.loadingPreview ? 'disabled' : ''}>重新生成</button>
+            <button type="button" class="btn btn-sm" data-action="copy-task-prompt">复制提示词</button>
+          </div>
+        </div>
+        <textarea class="textarea task-prompt-textarea" id="task-prompt-preview" spellcheck="false" placeholder="正在生成提示词预览…">${esc(modal.promptDraft)}</textarea>
+      </div>
+      <div class="hint">确认后插件会先准备 worktree 并写入派工单，再通过 ZCode 宿主发送消息（若宿主弹出二次确认框，确认即可）。提示词与 DSH 同源，由 git-workflow-mcp 真源实时渲染。</div>
+  `
+}
+
+function buildNewSessionDispatchMessage(prepared) {
+  const firstRepo = (prepared.results || []).find(item => item && (item.name || item.path)) || {}
+  const repoHint = firstRepo.name || firstRepo.path || prepared.worktreeBranch || ''
+  return [
+    '【Codeup 工作台派发指令】工作区与派工单已由插件准备就绪。请通过 ZCode 内置会话工具把下面的任务派发到新的会话执行，当前会话不要直接施工：',
+    '',
+    `- 派工单 ID：${prepared.workflowId}`,
+    `- 派工单路径：${prepared.orderFile}`,
+    `- 提示词原文文件：${prepared.promptFile}`,
+    `- 目标工作目录：${prepared.workspacePath}`,
+    `- 任务分支 / 基线分支：${prepared.worktreeBranch || '（主仓当前分支）'} / ${prepared.baseBranch}`,
+    `- 建议项目检索词：${repoHint}`,
+    '',
+    '请依次执行：',
+    `1. 用 Read 工具完整读取「提示词原文文件」（${prepared.promptFile}）的全部内容，这是唯一真源。`,
+    `2. 调用 ListProjects 查找目标工作目录对应的项目（query 可用建议项目检索词或目录名）；若找不到与目标工作目录匹配的项目，则使用当前会话所在项目。`,
+    '3. 调用内置 CreateSession 工具：project 传第 2 步选中的 project 对象（原样透传），prompt 传第 1 步 Read 到的文件完整原文（逐字一致，不要概括、删减或改写）。',
+    '4. CreateSession 创建出会话后，调用 OpenSession 在界面中打开该新会话（sessionId 取 CreateSession 结果返回的会话 ID）。',
+    '5. 用一句话向用户汇报新会话 sessionId、目标工作目录和派工单 ID。若 CreateSession 返回未受理或错误，如实报告原因，不要盲目重复重建。',
+    '',
+    `若当前环境没有 CreateSession / OpenSession 工具，请改为直接用 Read 读取上述提示词原文文件，并在工作目录 ${prepared.workspacePath} 下按原文要求执行。`,
+  ].join('\n')
+}
+
+async function sendTextToChat(textValue, timeoutMs = 300000) {
+  if (typeof app.sendMessage !== 'function') throw new Error('当前宿主不支持发送消息（app.sendMessage 不可用）。')
+  const result = await app.sendMessage({
+    role: 'user',
+    content: [{ type: 'text', text: textValue }],
+  }, { timeout: timeoutMs })
+  if (result?.isError) throw new Error('宿主拒绝了该消息')
+  return true
+}
+
+async function submitTaskDispatch(modal) {
+  if (modal.submitting) return
+  modal.submitting = true
+  modal.error = ''
+  modal.submitStage = modal.skipWorkspace ? '正在写入派工单…' : '正在准备 worktree（首次克隆可能需几分钟）…'
+  renderModal()
+  let prepared = null
+  try {
+    const args = {
+      ...buildTaskPreviewArgs(modal),
+      skipWorkspace: Boolean(modal.skipWorkspace),
+      allowPartialRepos: Boolean(modal.allowPartialRepos),
+      freshDetail: true,
+    }
+    if (modal.promptDraft && modal.promptDraft.trim()) args.customPrompt = modal.promptDraft
+    prepared = await callTool('codeup_prepare_task_dispatch', args, { timeout: 10 * 60 * 1000 })
+  } catch (error) {
+    modal.submitting = false
+    modal.submitStage = ''
+    modal.error = `工作区/派工单准备失败：${error?.message || '未知错误'}`
+    renderModal()
+    return
+  }
+  if (state.modal !== modal) return
+
+  modal.submitStage = '工作区已就绪，正在发送任务提示词…'
+  renderModal()
+  const textToSend = modal.delivery === 'new-session'
+    ? buildNewSessionDispatchMessage(prepared)
+    : prepared.prompt
+  try {
+    await sendTextToChat(textToSend)
+  } catch (error) {
+    modal.submitting = false
+    modal.submitStage = ''
+    const cancelled = /cancel|取消/i.test(String(error?.message || error || ''))
+    if (cancelled) {
+      modal.error = `已在宿主确认框中取消发送。派工单 ${prepared.workflowId} 与 worktree 已准备好，可重新点击「确认准备并派发」发送。`
+      renderModal()
+      return
+    }
+    const copied = await copyText(textToSend)
+    modal.error = `无法直接发送到对话（${error?.message || '未知原因'}）${copied ? '。要发送的内容已复制到剪贴板，可粘贴到 ZCode 新会话中执行。' : `。派工单与提示词文件已写入：${prepared.promptFile}`}`
+    renderModal()
+    return
+  }
+
+  state.modal = null
+  renderModal()
+  if (state.selectedId) selectItem(state.selectedId).catch(() => {})
+  const failedNote = (prepared.failedRepos || []).length
+    ? `；注意有 ${prepared.failedRepos.length} 个仓库未成功准备（${prepared.failedRepos.map(item => item.name).join('、')}）`
+    : ''
+  toast(modal.delivery === 'new-session'
+    ? `已写入派工单 ${prepared.workflowId} 并发起新会话派发（当前会话 Agent 将通过 CreateSession 创建任务会话）${failedNote}。`
+    : `已写入派工单 ${prepared.workflowId}，提示词已发送到当前 ZCode 对话${failedNote}。`, Boolean(prepared.failedRepos?.length))
 }
 
 async function submitModal(form) {
@@ -1729,6 +2106,11 @@ async function submitModal(form) {
   const data = new FormData(form)
   const get = (key) => String(data.get(key) || '').trim()
   modal.error = ''
+
+  if (modal.type === 'task-dispatch') {
+    await submitTaskDispatch(modal)
+    return
+  }
 
   if (modal.type === 'create') {
     const spaceId = get('spaceId')
@@ -1949,23 +2331,25 @@ async function handleAction(action, target) {
       if (state.selectedId) await selectItem(state.selectedId)
       return
     case 'start-workitem-task': {
-      const item = state.detail
-      if (!item) return
-      const prompt = buildWorkItemPrompt(isContinueStatus(item))
-      try {
-        if (typeof app.sendMessage !== 'function') {
-          throw new Error('当前宿主不支持发送消息')
-        }
-        const result = await app.sendMessage({
-          role: 'user',
-          content: [{ type: 'text', text: prompt }],
-        }, { timeout: 15000 })
-        if (result?.isError) throw new Error('宿主拒绝了该消息')
-        toast('任务提示词已发送到当前 ZCode 对话，Agent 将开始处理该工作项。')
-      } catch (error) {
-        const copied = await copyText(prompt)
-        toast(`无法直接发送到对话（${error?.message || '未知原因'}）${copied ? '。提示词已复制到剪贴板，请粘贴到 ZCode 输入框发送。' : '。请手动复制工作项信息后在对话中发起任务。'}`, true)
-      }
+      if (!state.detail) return
+      openTaskDispatchModal()
+      return
+    }
+    case 'refresh-task-prompt': {
+      const modal = state.modal
+      if (!modal || modal.type !== 'task-dispatch' || modal.submitting) return
+      modal.promptEdited = false
+      await refreshTaskPromptPreview(modal, { forcePrompt: true, rerender: true })
+      return
+    }
+    case 'copy-task-prompt': {
+      const modal = state.modal
+      if (!modal || modal.type !== 'task-dispatch') return
+      const textarea = document.getElementById('task-prompt-preview')
+      const textValue = textarea ? textarea.value : modal.promptDraft
+      modal.promptDraft = textValue
+      const copied = await copyText(textValue)
+      toast(copied ? '提示词已复制到剪贴板。' : '复制失败，请手动选择文本复制。', !copied)
       return
     }
     case 'add-relation-row': {
@@ -2179,6 +2563,22 @@ function bindEvents() {
   document.addEventListener('input', (event) => {
     const target = event.target
     if (!target || !target.classList) return
+    if (target.id === 'task-prompt-preview' && state.modal?.type === 'task-dispatch') {
+      state.modal.promptDraft = target.value
+      state.modal.promptEdited = target.value !== state.modal.lastAutoPrompt
+      return
+    }
+    if (target.matches && target.matches('[data-task-field]') && state.modal?.type === 'task-dispatch') {
+      const modal = state.modal
+      const field = target.dataset.taskField
+      if (target.type === 'checkbox' || target.tagName === 'SELECT') return
+      modal[field] = target.value
+      if (field === 'baseBranch') modal.baseBranchManual = true
+      if (field === 'worktreeBranch') modal.worktreeBranchManual = true
+      modal.promptEdited = false
+      scheduleTaskPreview(modal)
+      return
+    }
     if (target.matches && target.matches('[data-relation-field]') && !target.matches('select[data-relation-field]')) {
       const index = Number(target.dataset.relationIndex)
       const field = target.dataset.relationField
@@ -2228,6 +2628,32 @@ function bindEvents() {
   document.addEventListener('change', (event) => {
     const target = event.target
     if (!target) return
+    if (target.dataset && target.dataset.taskRepo !== undefined && state.modal?.type === 'task-dispatch') {
+      const key = target.dataset.taskRepo
+      const repo = (state.modal.repositories || []).find(item => String(item.id || item.path || '') === key)
+      if (repo) repo.selected = target.checked
+      state.modal.promptEdited = false
+      scheduleTaskPreview(state.modal, 200)
+      return
+    }
+    if (target.dataset && target.dataset.taskCheck && state.modal?.type === 'task-dispatch') {
+      state.modal[target.dataset.taskCheck] = target.checked
+      return
+    }
+    if (target.matches && target.matches('select[data-task-field]') && state.modal?.type === 'task-dispatch') {
+      const modal = state.modal
+      const field = target.dataset.taskField
+      modal[field] = target.value
+      if (field === 'delivery') return
+      if (field === 'mode') {
+        modal.worktreeBranchManual = false
+        modal.baseBranchManual = false
+      }
+      modal.promptEdited = false
+      renderModal()
+      refreshTaskPromptPreview(modal).catch(() => {})
+      return
+    }
     if (target.id === 'org-select') {
       state.orgId = target.value
       state.projectId = 'all'

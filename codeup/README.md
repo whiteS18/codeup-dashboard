@@ -37,14 +37,31 @@
 
 ## 面板功能
 
-- **工作项**：按项目/范围（与我有关=我负责或我参与并集、全部工作项）/类型/关键词查询；查看详情、自定义字段、关联代码资源（展示代码库名称与分支/提交/合并请求，可直接打开或解除）；新建工作项；编辑标题/描述/状态/负责人/参与人/抄送（人员字段支持输入过滤并下拉选择项目成员），并在编辑工作项中统一管理分支、提交、合并请求等代码关联（支持一次添加多条并关联多个仓库）；新建工作项时也可附带多条代码关联；详情页提供「开始任务 / 继续任务」（把带工作项信息与关联仓库的提示词发送到当前 ZCode 对话）、「在云效中打开」、「复制地址」。
+- **工作项**：按项目/范围（与我有关=我负责或我参与并集、全部工作项）/类型/关键词查询；查看详情、自定义字段、关联代码资源（展示代码库名称与分支/提交/合并请求，可直接打开或解除）；新建工作项；编辑标题/描述/状态/负责人/参与人/抄送（人员字段支持输入过滤并下拉选择项目成员），并在编辑工作项中统一管理分支、提交、合并请求等代码关联（支持一次添加多条并关联多个仓库）；新建工作项时也可附带多条代码关联；详情页提供「开始任务 / 继续任务」（打开任务派发预览确认弹窗，见下文）、「在云效中打开」、「复制地址」。
 - **打开链接**：云效工作项、代码库、合并请求及关联代码的「在云效中打开」统一通过 `codeup_open_external` 工具调用系统默认浏览器打开（不走 ZCode 内置浏览器）。
 - **代码库**：搜索、分页、查看详情与 HTTP/SSH 克隆地址、复制地址、跳转云效、查看该仓库合并请求。
 - **合并请求**：按状态/关键词查询、分页、查看详情（分支、评审人、描述）、跳转云效、新建合并请求（支持 `workItemIds` 关联工作项）。
 
+### 任务派发流程（与 DSH 流程对齐）
+
+点击「开始任务 / 继续任务」会打开预览确认弹窗，支持选择任务动作（`task-start` / `task-continue`）、规范变体（`dsh` / `core` / `bot`）、施工模式（`direct` / `integration`）、基线分支、任务分支、要准备的代码库和派发方式，并实时渲染提示词预览（预览只读，不写盘）。提示词直接复用 `git-workflow-mcp` 的模板真源（默认 `~/project/git-workflow-mcp/prompt-templates.mjs`），与 DSH 同为「v3 运行边界块 + Matt Pocock 流程模板 + 云效状态流转约束 + 安全门禁」结构。
+
+点击「确认准备并派发」后的执行顺序：
+
+1. 通过 `clone.js` 的 `cloneRepositories` 克隆/复用主仓并准备 git worktree（`exp/` 例外按原逻辑原地准备）。
+2. 写入 `.agent-workflows/<workflowId>.json` 派工单（与 `git-workflow-mcp/workflow-store.mjs` 同一目录与状态机，新建/待派发任务流转为「研发中」，integration 模式同步写入协调记录 `<slug>-integration.json`），并把最终提示词写入同目录 `<workflowId>.prompt.md`。
+3. 发送提示词（若 ZCode 宿主弹出二次确认框，确认即可）：
+   - **新建会话执行（默认）**：ZCode 插件沙箱的 `ui/message` 只支持发往当前会话，因此面板向当前会话发送一条简短派发指令，由当前 Agent 读取 `<workflowId>.prompt.md` 原文，调用 ZCode 内置 `CreateSession` 创建新会话并提交原文、再调 `OpenSession` 打开该会话。若新会话落点不是 `ListProjects` 中的独立项目，会话归属匹配到的项目，实际施工目录由提示词中的「工作目录」边界块指定。若当前环境没有 `CreateSession` 工具，会降级为在当前会话读取原文并在目标工作目录执行。
+   - **当前会话直接执行**：把完整提示词直接发送到当前 ZCode 对话，由当前 Agent 在指定工作目录中施工。
+
+提示词中引用的 DSH 工具在本插件中已有对应实现：
+
+- 云效 `update_work_item` → 本插件 `codeup_update_work_item`（`status` 传状态 ID，先用 `codeup_get_workitem_workflow` 查「开发中」对应的 ID）。
+- `git-workflow-mcp` 的 `review_submit` / `workspace_prepare` / `prompt_render` → 本插件 `codeup_review_submit` / `codeup_workspace_prepare` / `codeup_prompt_render`（`review_submit` 同样做四级报告字段、评审分支与 HEAD 一致性校验并自动推进派工单状态）。
+
 ## MCP 工具列表
 
-`codeup_get_account`、`codeup_list_projects`、`codeup_list_work_items`、`codeup_get_work_item`、`codeup_create_work_item`、`codeup_update_work_item`、`codeup_list_workitem_types`、`codeup_get_workitem_fields`、`codeup_get_workitem_workflow`、`codeup_list_work_item_code_relations`、`codeup_link_work_item_code`、`codeup_unlink_work_item_code`、`codeup_get_work_item_repositories`、`codeup_list_repositories`、`codeup_get_repository`、`codeup_list_branches`、`codeup_list_merge_requests`、`codeup_get_merge_request`、`codeup_create_merge_request`、`codeup_open_external`、`codeup_copy_text`、`codeup_list_project_members`。
+`codeup_get_account`、`codeup_list_projects`、`codeup_list_work_items`、`codeup_get_work_item`、`codeup_create_work_item`、`codeup_update_work_item`、`codeup_list_workitem_types`、`codeup_get_workitem_fields`、`codeup_get_workitem_workflow`、`codeup_list_work_item_code_relations`、`codeup_link_work_item_code`、`codeup_unlink_work_item_code`、`codeup_get_work_item_repositories`、`codeup_list_repositories`、`codeup_get_repository`、`codeup_list_branches`、`codeup_list_merge_requests`、`codeup_get_merge_request`、`codeup_create_merge_request`、`codeup_open_external`、`codeup_copy_text`、`codeup_list_project_members`，以及任务派发与评审闭环工具：`codeup_render_task_prompt`、`codeup_prepare_task_dispatch`、`codeup_prompt_render`、`codeup_workspace_prepare`、`codeup_review_submit`。
 
 ## 环境变量（开发/调试）
 
@@ -55,6 +72,11 @@
 - `CODEUP_API_BASE_URL`（可选，默认 `https://openapi-rdc.aliyuncs.com`）
 
 也兼容 `YUNXIAO_ACCESS_TOKEN` / `YUNXIAO_TOKEN` / `CODEUP_TOKEN` 与 `YUNXIAO_ORGANIZATION_ID` / `YUNXIAO_ORG_ID`。
+
+任务派发相关可选环境变量：
+- `CODEUP_GIT_WORKFLOW_MCP_DIR`：`git-workflow-mcp` 目录（默认 `~/project/git-workflow-mcp`），提供模板真源、状态机、worktree 与评审校验模块。
+- `CODEUP_PROJECT_BASE_DIR`：项目与工作区基目录（默认取 `git-workflow-mcp/config.json` 的 `projectBaseDir`，再回落 `~/project`）。
+- `AGENT_WORKFLOW_DIR` / `WORKFLOW_STATE_DIR`：派工单与协调记录目录（默认 `~/project/.agent-workflows`，由 `workflow-store.mjs` 决定，与 DSH 共用同一份派工单）。
 
 ## 开发
 
@@ -72,6 +94,7 @@ npm test        # 单元测试（mock fetch）与 MCP 协议测试
 - `src/rich-text.js`、`src/clone-utils.js`：从 `dsh-dev-dashboard` 复用。
 - `src/config.js`：配置解析。
 - `src/tools.js`：MCP 工具定义与校验（缺失项会一次性列出业务名称与参数名）。
+- `src/task-workflow.js`：任务提示词真源加载与渲染、派工单/协调记录写入、worktree 准备与评审报告提交（运行时从 `git-workflow-mcp` 动态加载模块，始终读取最新模板）。
 - `src/mcp-server.js`：stdio JSON-RPC 服务端 + UI 资源。
 - `src/panel/`：MCP Apps 面板（`@modelcontextprotocol/ext-apps`，由 esbuild 内联到 `dist/ui/panel.html`）。
 
@@ -80,4 +103,4 @@ npm test        # 单元测试（mock fetch）与 MCP 协议测试
 - 不能直接把「仓库」作为工作项外部资源关联（API 限制，见上）。
 - 工作项列表按参考实现逐项目全量扫描并在本地按用户关系过滤；分页条数达到上限时会提示结果可能不完整。
 - 面板尚未提供自定义字段的可视化编辑（MCP 工具与编辑描述/状态/负责人已支持；自定义字段可通过 `codeup_update_work_item.customFieldValues` 更新）。
-- 未实现的 `dsh-dev-dashboard` 能力：多平台账户（GitHub/GitLab/Gitee）、本地克隆与工作区/派工单/提示词编排、评审交接。
+- 未实现的 `dsh-dev-dashboard` 能力：多平台账户（GitHub/GitLab/Gitee）、GitHub PR 看板、完整 Dashboard 派工单管理页；插件沙箱无法绕过 ZCode 宿主直接在任意目录新建根会话（新会话派发通过 ZCode 内置 `CreateSession` 工具完成）。

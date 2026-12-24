@@ -23,6 +23,20 @@ description: 使用云效 Codeup 工作台工具查询、创建和修改云效�
 - `codeup_open_external`：在系统默认浏览器中打开云效链接（仅允许 devops.aliyun.com / codeup.aliyun.com），避免被 ZCode 内置浏览器接管。
 - `codeup_copy_text`：把文本写入系统剪贴板（用于面板复制克隆地址、工作项地址或提示词）。
 - `codeup_list_project_members`：查询项目成员（userId / userName / 角色），新建或编辑工作项时用于选择负责人、参与人和抄送人。
+- `codeup_render_task_prompt`：只读预览 v3 任务提示词（`git-workflow-mcp` 真源 + 运行边界块 + 安全门禁），不写盘。
+- `codeup_prepare_task_dispatch`：准备关联仓库的 worktree、写入 `.agent-workflows` 派工单与 `.prompt.md` 提示词文件并返回最终提示词；不会自动发送消息。
+- `codeup_prompt_render`：对应 `git-workflow-mcp` 的 `prompt_render`，渲染并保存派工单提示词（支持 `mode: "integration"` 派发切片子任务）。
+- `codeup_workspace_prepare`：对应 `git-workflow-mcp` 的 `workspace_prepare`，按仓库准备 worktree 并返回 `workspacePath`。
+- `codeup_review_submit`：对应 `git-workflow-mcp` 的 `review_submit`，验收四级评审报告并流转派工单状态。
+
+## 任务派发提示词中的工具映射
+
+当用户发来由工作台生成的任务提示词（带「v3 运行边界与派工约束」块，或要求按 Matt Pocock Skills 流程处理云效任务）时，按下面映射调用本插件工具：
+
+1. **云效状态流转**：提示词中的「云效 MCP 的 `update_work_item`」用本插件 `codeup_update_work_item`（`workitemId` 用工作项 `id`，不是编号；`status` 传状态 ID，先用 `codeup_get_workitem_workflow` 查项目工作流中「开发中」对应的 ID）。工作项详情可用 `codeup_get_work_item` 拉取最新版本核对。若工具不可用，按提示词降级条款汇报待人工操作清单。
+2. **评审提交**：提示词要求调用 `git-workflow-mcp` 的 `review_submit` 时，使用本插件 `codeup_review_submit`（`workflowId` 取派工单 ID，`reportText` 传完整评审报告原文），不要退化为让人工手动粘贴。报告被退回（`accepted: false` 或 `invalidated`）时先修正报告或重新只读评审。
+3. **子代理/集成模式辅助工具**：提示词中提到的 `git-workflow-mcp` `workspace_prepare` / `prompt_render` 分别用 `codeup_workspace_prepare` / `codeup_prompt_render`（后者支持 `integrationRole`、`sliceId`、`sliceBranch`、`featureSlug` 等参数）。
+4. **工作目录纪律**：所有代码读写、git 命令、测试都在提示词边界块的「工作目录」下执行（用绝对路径或 `git -C <工作目录>`），不要写到当前会话默认目录或其他仓库里。若收到的是 Codeup 工作台的「派发指令」（要求通过 `CreateSession` 把 `.prompt.md` 文件内容派发到新会话），先 Read 该 `.prompt.md` 文件原文，再用 `ListProjects` / `CreateSession` / `OpenSession` 完成派发，不要自己在当前会话开始改代码。
 
 ## 关键约束：工作项如何关联仓库
 

@@ -188,7 +188,7 @@ test('MCP server exposes tools and panel resource even without a token', async (
     assert.ok(names.includes('codeup_open_external'))
     assert.ok(names.includes('codeup_copy_text'))
     assert.ok(names.includes('codeup_list_project_members'))
-    assert.equal(names.length, 22)
+    assert.equal(names.length, 27)
     const listTool = tools.result.tools.find(tool => tool.name === 'codeup_list_work_items')
     assert.deepEqual(listTool.inputSchema.properties.cursor.type, ['object', 'null'])
     assert.deepEqual(listTool.inputSchema.properties.scope.enum, ['all', 'related', 'assigned', 'participant'])
