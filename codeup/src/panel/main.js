@@ -2004,7 +2004,7 @@ function taskPromptPreviewHtml(modal) {
         </div>
         <textarea class="textarea task-prompt-textarea" id="task-prompt-preview" spellcheck="false" placeholder="正在生成提示词预览…">${esc(modal.promptDraft)}</textarea>
       </div>
-      <div class="hint">确认后插件会先准备 worktree 并写入派工单，再通过 ZCode 宿主发送消息（若宿主弹出二次确认框，确认即可）。提示词与 DSH 同源，由 git-workflow-mcp 真源实时渲染。</div>
+      <div class="task-dispatch-note">确认后插件会先准备 worktree 并写入派工单，再通过 ZCode 宿主发送消息（若宿主弹出二次确认框，确认即可）。提示词与 DSH 同源，由 git-workflow-mcp 真源实时渲染。</div>
   `
 }
 
