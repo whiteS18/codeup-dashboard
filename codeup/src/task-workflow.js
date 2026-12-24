@@ -1,7 +1,9 @@
-import { mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
+import { constants as fsConstants } from 'node:fs'
+import { copyFile, mkdir, readFile, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { defaultLegacyStateDir, ensureSessionProject, resolveWorkflowStateDir } from './agent-project.js'
 
 const TASK_KINDS = new Set(['task-start', 'task-continue'])
 const REQUIRED_TEMPLATE_EXPORTS = [
@@ -153,7 +155,8 @@ function computePredictedWorkspacePath({ baseDir, dirName, worktreeBranch, baseB
   return clean(existingPath) || mainDir
 }
 
-export function createTaskWorkflowService({ config, api, execFile, gitWorkflowDir, baseDir: baseDirOverride } = {}) {
+export function createTaskWorkflowService({ config, api, execFile, gitWorkflowDir, baseDir: baseDirOverride, sessionProjectDbPath, ensureSessionProjectFn = ensureSessionProject, legacyStateDir: legacyStateDirOverride } = {}) {
+  const preparedLegacyDirs = new Set()
   async function runtimeContext() {
     const workflowConfig = await loadWorkflowConfigSafe()
     const baseDir = path.resolve(
@@ -611,6 +614,20 @@ export function createTaskWorkflowService({ config, api, execFile, gitWorkflowDi
   }
 
   async function prepareDispatch(args = {}) {
+    let targetProject = null
+    let targetProjectError = ''
+    if (args.ensureSessionProject !== false) {
+      try {
+        targetProject = await ensureSessionProjectFn({
+          projectName: args.sessionProjectName,
+          projectPath: args.sessionProjectPath,
+          ...(sessionProjectDbPath ? { dbPath: sessionProjectDbPath } : {}),
+        })
+      } catch (error) {
+        targetProjectError = error?.message || String(error)
+      }
+    }
+
     const c = await buildPromptContext({ ...args, forPrepare: true })
     const cloneService = c.mods.cloneMod.createCloneService({
       baseDir: c.baseDir,
@@ -697,6 +714,8 @@ export function createTaskWorkflowService({ config, api, execFile, gitWorkflowDi
       prompt: rendered,
       results,
       failedRepos,
+      targetProject,
+      targetProjectError,
     }
   }
 
@@ -817,5 +836,51 @@ export function createTaskWorkflowService({ config, api, execFile, gitWorkflowDi
     }
   }
 
-  return { renderPreview, promptRender, prepareDispatch, workspacePrepare, reviewSubmit }
+  function pathsEqual(a, b) {
+    const ra = path.resolve(a)
+    const rb = path.resolve(b)
+    return process.platform === 'win32' ? ra.toLowerCase() === rb.toLowerCase() : ra === rb
+  }
+
+  // workflow-store.mjs reads AGENT_WORKFLOW_DIR on every getStateDir() call. MCP stdio
+  // requests are serialized by mcp-server.js, so scoping it per call is race-free and
+  // keeps every store operation (orders, prompts, coordination) on one consistent dir.
+  async function withWorkflowStateDir(fn, args) {
+    const explicitDir = clean(process.env.AGENT_WORKFLOW_DIR) || clean(process.env.WORKFLOW_STATE_DIR)
+    const stateDir = resolveWorkflowStateDir({ sessionProjectPath: args?.sessionProjectPath })
+    if (!explicitDir) {
+      await mkdir(stateDir, { recursive: true })
+      if (!preparedLegacyDirs.has(stateDir)) {
+        const legacyDir = path.resolve(legacyStateDirOverride || defaultLegacyStateDir())
+        if (!pathsEqual(stateDir, legacyDir)) {
+          const names = await readdir(legacyDir).catch(() => [])
+          await Promise.all(names.map(async (name) => {
+            if (!name.endsWith('.json') && !name.endsWith('.prompt.md')) return
+            if (name.includes('.tmp')) return
+            await copyFile(path.join(legacyDir, name), path.join(stateDir, name), fsConstants.COPYFILE_EXCL).catch((error) => {
+              if (error?.code !== 'EEXIST') throw error
+            })
+          }))
+        }
+        preparedLegacyDirs.add(stateDir)
+      }
+    }
+
+    const prev = process.env.AGENT_WORKFLOW_DIR
+    process.env.AGENT_WORKFLOW_DIR = stateDir
+    try {
+      return await fn(args)
+    } finally {
+      if (prev === undefined) delete process.env.AGENT_WORKFLOW_DIR
+      else process.env.AGENT_WORKFLOW_DIR = prev
+    }
+  }
+
+  return {
+    renderPreview: (args) => withWorkflowStateDir(renderPreview, args),
+    promptRender: (args) => withWorkflowStateDir(promptRender, args),
+    prepareDispatch: (args) => withWorkflowStateDir(prepareDispatch, args),
+    workspacePrepare: (args) => withWorkflowStateDir(workspacePrepare, args),
+    reviewSubmit: (args) => withWorkflowStateDir(reviewSubmit, args),
+  }
 }

@@ -76,7 +76,7 @@
 任务派发相关可选环境变量：
 - `CODEUP_GIT_WORKFLOW_MCP_DIR`：`git-workflow-mcp` 目录（默认 `~/project/git-workflow-mcp`），提供模板真源、状态机、worktree 与评审校验模块。
 - `CODEUP_PROJECT_BASE_DIR`：项目与工作区基目录（默认取 `git-workflow-mcp/config.json` 的 `projectBaseDir`，再回落 `~/project`）。
-- `AGENT_WORKFLOW_DIR` / `WORKFLOW_STATE_DIR`：派工单与协调记录目录（默认 `~/project/.agent-workflows`，由 `workflow-store.mjs` 决定，与 DSH 共用同一份派工单）。
+- `AGENT_WORKFLOW_DIR` / `WORKFLOW_STATE_DIR`：显式覆盖派工单、提示词原文（`.prompt.md`）与协调记录目录；未设置时默认写入目标会话项目根目录下的 `.agent-workflows`（默认 `~/agent-home/.agent-workflows`）。未显式设置环境变量时，首次使用会把旧的 `~/project/.agent-workflows` 中同名不存在的 `.json` / `.prompt.md` 非破坏性复制到新目录（不覆盖新文件、不删除旧文件）。
 
 ## 开发
 

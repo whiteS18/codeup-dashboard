@@ -1751,6 +1751,7 @@ function openTaskDispatchModal() {
     variant: 'dsh',
     mode: 'direct',
     delivery: 'new-session',
+    sessionProjectName: 'agent-home',
     baseBranch: '',
     worktreeBranch: '',
     baseBranchManual: false,
@@ -1968,6 +1969,10 @@ function taskPromptPreviewHtml(modal) {
           </select>
         </div>
         <div class="form-row">
+          <label for="task-session-project">目标会话项目（不存在自动创建）</label>
+          <input class="input" id="task-session-project" data-task-field="sessionProjectName" value="${esc(modal.sessionProjectName)}" placeholder="agent-home" />
+        </div>
+        <div class="form-row">
           <label for="task-base-branch">基线分支</label>
           <input class="input" id="task-base-branch" data-task-field="baseBranch" value="${esc(modal.baseBranch)}" placeholder="origin/master" />
         </div>
@@ -2008,27 +2013,44 @@ function taskPromptPreviewHtml(modal) {
   `
 }
 
-function buildNewSessionDispatchMessage(prepared) {
-  const firstRepo = (prepared.results || []).find(item => item && (item.name || item.path)) || {}
-  const repoHint = firstRepo.name || firstRepo.path || prepared.worktreeBranch || ''
+function buildNewSessionDispatchMessage(prepared, fallbackProjectName = 'agent-home') {
+  const project = prepared.targetProject
+  const projectName = project?.name || fallbackProjectName || 'agent-home'
+  const projectHintLines = project
+    ? [
+      `- 目标 ZCode 项目：${projectName}（${project.created ? '本次已由插件新建注册' : '已存在'}）`,
+      `- 目标项目 ID：${project.projectId}`,
+      `- 目标项目根目录：${project.rootPath}`,
+    ]
+    : [
+      `- 目标 ZCode 项目名：${projectName}（插件侧预注册未完成${prepared.targetProjectError ? `：${prepared.targetProjectError}` : ''}，需按下方步骤确保存在）`,
+    ]
+  const resolveProjectStep = project
+    ? [
+      `2. 调用 ListProjects（query 传 "${projectName}"）获取目标项目的 project 对象：优先选 project.projectId === "${project.projectId}" 的项，其次选 title === "${project.name}" 的项；若 ListProjects 暂未返回该项（列表刷新延迟），直接使用 { kind: "app", projectId: "${project.projectId}", sourceServerId: "${project.sourceServerId || 'local'}" }（该 projectId 已在 ZCode 项目注册表中存在）。`,
+    ]
+    : [
+      `2. 确保目标 ZCode 项目 ${projectName} 存在并取得其 project 对象：先调用 ListProjects（query 传 "${projectName}"）并优先选 title === "${projectName}" 的项；若没有匹配项，调用工具列表中名称以 codeup_ensure_session_project 结尾的 MCP 工具（参数 { projectName: "${projectName}" }）自动创建目录并注册项目，取返回的 project（或 { kind: "app", projectId: 返回值.projectId, sourceServerId: "local" }）。若两者都失败，向用户如实报告原因并停止，不要改用其他项目。`,
+    ]
+
   return [
-    '【Codeup 工作台派发指令】工作区与派工单已由插件准备就绪。请通过 ZCode 内置会话工具把下面的任务派发到新的会话执行，当前会话不要直接施工：',
+    '【Codeup 工作台派发指令】工作区与派工单已由插件准备就绪。请通过 ZCode 内置会话工具把下面的任务派发到指定项目（默认 agent-home）的新会话执行，当前会话不要直接施工：',
     '',
     `- 派工单 ID：${prepared.workflowId}`,
     `- 派工单路径：${prepared.orderFile}`,
     `- 提示词原文文件：${prepared.promptFile}`,
-    `- 目标工作目录：${prepared.workspacePath}`,
+    `- 任务施工 worktree：${prepared.workspacePath}`,
+    ...projectHintLines,
     `- 任务分支 / 基线分支：${prepared.worktreeBranch || '（主仓当前分支）'} / ${prepared.baseBranch}`,
-    `- 建议项目检索词：${repoHint}`,
     '',
     '请依次执行：',
     `1. 用 Read 工具完整读取「提示词原文文件」（${prepared.promptFile}）的全部内容，这是唯一真源。`,
-    `2. 调用 ListProjects 查找目标工作目录对应的项目（query 可用建议项目检索词或目录名）；若找不到与目标工作目录匹配的项目，则使用当前会话所在项目。`,
-    '3. 调用内置 CreateSession 工具：project 传第 2 步选中的 project 对象（原样透传），prompt 传第 1 步 Read 到的文件完整原文（逐字一致，不要概括、删减或改写）。',
+    ...resolveProjectStep,
+    '3. 调用内置 CreateSession 工具：project 传第 2 步确定的目标项目对象（必须用该项目，不要用代码仓库对应的项目或当前会话所在项目替代），prompt 传第 1 步 Read 到的文件完整原文（逐字一致，不要概括、删减或改写）。',
     '4. CreateSession 创建出会话后，调用 OpenSession 在界面中打开该新会话（sessionId 取 CreateSession 结果返回的会话 ID）。',
-    '5. 用一句话向用户汇报新会话 sessionId、目标工作目录和派工单 ID。若 CreateSession 返回未受理或错误，如实报告原因，不要盲目重复重建。',
+    `5. 用一句话向用户汇报新会话 sessionId、目标 ZCode 项目（${projectName}）和派工单 ID。若 CreateSession 返回未受理或错误，如实报告原因，不要盲目重复重建。`,
     '',
-    `若当前环境没有 CreateSession / OpenSession 工具，请改为直接用 Read 读取上述提示词原文文件，并在工作目录 ${prepared.workspacePath} 下按原文要求执行。`,
+    `说明：新会话的工作区根目录会是目标项目目录（用于加载 ${projectName} 的全局规则、AGENTS.md、ROUTER.md 等），实际代码施工由提示词原文与派工单引导到上述任务 worktree 中完成。若当前环境没有 CreateSession / OpenSession 工具，请改为直接用 Read 读取提示词原文文件，并在工作目录 ${prepared.workspacePath} 下按原文要求执行。`,
   ].join('\n')
 }
 
@@ -2054,6 +2076,8 @@ async function submitTaskDispatch(modal) {
       ...buildTaskPreviewArgs(modal),
       skipWorkspace: Boolean(modal.skipWorkspace),
       allowPartialRepos: Boolean(modal.allowPartialRepos),
+      ensureSessionProject: modal.delivery === 'new-session',
+      sessionProjectName: (modal.sessionProjectName || '').trim() || 'agent-home',
       freshDetail: true,
     }
     if (modal.promptDraft && modal.promptDraft.trim()) args.customPrompt = modal.promptDraft
@@ -2070,7 +2094,7 @@ async function submitTaskDispatch(modal) {
   modal.submitStage = '工作区已就绪，正在发送任务提示词…'
   renderModal()
   const textToSend = modal.delivery === 'new-session'
-    ? buildNewSessionDispatchMessage(prepared)
+    ? buildNewSessionDispatchMessage(prepared, (modal.sessionProjectName || '').trim() || 'agent-home')
     : prepared.prompt
   try {
     await sendTextToChat(textToSend)
@@ -2096,7 +2120,7 @@ async function submitTaskDispatch(modal) {
     ? `；注意有 ${prepared.failedRepos.length} 个仓库未成功准备（${prepared.failedRepos.map(item => item.name).join('、')}）`
     : ''
   toast(modal.delivery === 'new-session'
-    ? `已写入派工单 ${prepared.workflowId} 并发起新会话派发（当前会话 Agent 将通过 CreateSession 创建任务会话）${failedNote}。`
+    ? `已写入派工单 ${prepared.workflowId} 并发起新会话派发（目标项目：${prepared.targetProject?.name || modal.sessionProjectName || 'agent-home'}，当前会话 Agent 将通过 CreateSession 创建任务会话）${failedNote}。`
     : `已写入派工单 ${prepared.workflowId}，提示词已发送到当前 ZCode 对话${failedNote}。`, Boolean(prepared.failedRepos?.length))
 }
 
@@ -2573,6 +2597,7 @@ function bindEvents() {
       const field = target.dataset.taskField
       if (target.type === 'checkbox' || target.tagName === 'SELECT') return
       modal[field] = target.value
+      if (field === 'sessionProjectName') return
       if (field === 'baseBranch') modal.baseBranchManual = true
       if (field === 'worktreeBranch') modal.worktreeBranchManual = true
       modal.promptEdited = false

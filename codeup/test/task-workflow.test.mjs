@@ -15,6 +15,32 @@ const tmpRoot = await mkdtemp(path.join(os.tmpdir(), 'codeup-task-workflow-test-
 process.env.AGENT_WORKFLOW_DIR = path.join(tmpRoot, 'state')
 process.env.CODEUP_PROJECT_BASE_DIR = path.join(tmpRoot, 'base')
 process.env.CODEUP_GIT_WORKFLOW_MCP_DIR = gitWorkflowDir
+process.env.ZCODE_DATA_BASE_DIR = path.join(tmpRoot, 'zcode-data')
+
+// Seed an isolated ZCode project registry so prepareDispatch's default agent-home
+// project ensure never touches the developer's real ~/.zcode database.
+await (async function seedTasksIndex() {
+  const dir = path.join(process.env.ZCODE_DATA_BASE_DIR, '.zcode', 'v2')
+  await mkdir(dir, { recursive: true })
+  const { DatabaseSync } = await import('node:sqlite')
+  const db = new DatabaseSync(path.join(dir, 'tasks-index.sqlite'))
+  db.exec(`
+    CREATE TABLE hosts (host_id TEXT PRIMARY KEY);
+    INSERT INTO hosts(host_id) VALUES ('local');
+    CREATE TABLE projects (
+      project_id TEXT PRIMARY KEY, host_id TEXT NOT NULL REFERENCES hosts(host_id), name TEXT NOT NULL,
+      name_overridden INTEGER NOT NULL DEFAULT 0, position INTEGER NOT NULL, pinned INTEGER NOT NULL DEFAULT 0,
+      pinned_at INTEGER, deleted INTEGER NOT NULL DEFAULT 0, deleted_at INTEGER,
+      created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE project_roots (
+      project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+      root_path TEXT NOT NULL, position INTEGER NOT NULL, is_primary INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY(project_id, root_path)
+    );
+  `)
+  db.close()
+})()
 
 const { createTaskWorkflowService, extractBodyFromRendered } = await import('../src/task-workflow.js')
 const store = await import(pathToFileURL(path.join(gitWorkflowDir, 'workflow-store.mjs')).href)
@@ -170,6 +196,25 @@ test('prepareDispatch creates real git worktree, writes order and prompt file, a
   assert.equal(savedOrder.prompt.rendered, res.prompt)
   assert.equal((await readFile(res.promptFile, 'utf8')).trim(), res.prompt.trim())
   assert.equal(res.prompt.split('【v3 运行边界').length, 2, 'exactly one boundary block')
+  assert.ok(res.targetProject?.projectId, 'target session project should be ensured')
+  assert.equal(res.targetProject.name, 'agent-home')
+  assert.equal(res.targetProject.rootPath, path.join(os.homedir(), 'agent-home'))
+
+  const customSvc = createTaskWorkflowService({
+    config: { token: 'test-token', organizationId: 'org-1' },
+    api: createMockApi(),
+    execFile: localExecFile,
+    gitWorkflowDir,
+    baseDir: process.env.CODEUP_PROJECT_BASE_DIR,
+  })
+  const resCustom = await customSvc.prepareDispatch({
+    workitemId: 'wi-1',
+    skipWorkspace: true,
+    sessionProjectName: 'custom-agent-home',
+    sessionProjectPath: path.join(tmpRoot, 'custom-agent-home'),
+  })
+  assert.equal(resCustom.targetProject.name, 'custom-agent-home')
+  assert.equal(resCustom.targetProject.rootPath, path.join(tmpRoot, 'custom-agent-home'))
 
   // Second dispatch (continue) transitions 研发中 -> 研发中 and reuses worktree.
   const res2 = await svc.prepareDispatch({ workitemId: 'wi-1', kind: 'task-continue' })
@@ -257,4 +302,41 @@ test('reviewSubmit verifies report and advances order status; rejects wrong bran
   const accepted = await svc.reviewSubmit({ workflowId: prep.workflowId, reportText: goodReport })
   assert.equal(accepted.accepted, true)
   assert.equal(accepted.status, '待确认')
+})
+
+test('prepareDispatch writes orders/prompts under target project .agent-workflows and migrates legacy files non-destructively', async () => {
+  const projectRoot = path.join(tmpRoot, 'home-for-orders')
+  const legacyDir = path.join(tmpRoot, 'legacy-state')
+  await mkdir(legacyDir, { recursive: true })
+  const legacySentinel = path.join(legacyDir, 'codeup-LEGACY-1.json')
+  await writeFile(legacySentinel, '{"workflowId":"codeup-LEGACY-1","status":"待派发"}\n', 'utf8')
+
+  const prevDir = process.env.AGENT_WORKFLOW_DIR
+  delete process.env.AGENT_WORKFLOW_DIR
+  try {
+    const svc = createTaskWorkflowService({
+      config: { token: 'test-token', organizationId: 'org-1' },
+      api: createMockApi(),
+      execFile: localExecFile,
+      gitWorkflowDir,
+      baseDir: process.env.CODEUP_PROJECT_BASE_DIR,
+      legacyStateDir: legacyDir,
+    })
+    const res = await svc.prepareDispatch({
+      workitemId: 'wi-1',
+      skipWorkspace: true,
+      ensureSessionProject: false,
+      sessionProjectPath: projectRoot,
+    })
+    const expectedStateDir = path.join(projectRoot, '.agent-workflows')
+    assert.equal(path.dirname(res.orderFile), expectedStateDir)
+    assert.equal(path.dirname(res.promptFile), expectedStateDir)
+    assert.equal((await stat(res.orderFile)).isFile(), true)
+    assert.equal((await stat(res.promptFile)).isFile(), true)
+    assert.ok(res.prompt.includes(res.orderFile), 'boundary block orderFile should use new stateDir')
+    assert.equal((await stat(path.join(expectedStateDir, 'codeup-LEGACY-1.json'))).isFile(), true)
+    assert.equal((await stat(legacySentinel)).isFile(), true, 'legacy file must remain untouched')
+  } finally {
+    process.env.AGENT_WORKFLOW_DIR = prevDir
+  }
 })

@@ -6,6 +6,7 @@ import {
 import { openInSystemBrowser } from './open-url.js'
 import { copyTextToClipboard } from './clipboard.js'
 import { createTaskWorkflowService } from './task-workflow.js'
+import { ensureSessionProject } from './agent-project.js'
 
 const SCOPES = ['all', 'related', 'assigned', 'participant']
 const PR_STATES = ['all', 'open', 'merged', 'closed']
@@ -897,6 +898,9 @@ export function createToolDefinitions(api) {
     skipWorkspace: { type: 'boolean', description: '仅生成派工单，暂不执行克隆/worktree 准备（默认 false）。' },
     allowPartialRepos: { type: 'boolean', description: '允许部分代码库准备失败后继续派发（默认 false）。' },
     customPrompt: { type: 'string', description: '用户在预览弹窗中手动修改后的完整提示词（可选；提供时以其为准并补齐安全门禁）。' },
+    ensureSessionProject: { type: 'boolean', description: '派发前是否确保目标会话项目（默认 agent-home）目录已存在且已在 ZCode 注册为项目（默认 true；仅当前会话直接执行时可传 false）。' },
+    sessionProjectName: { type: 'string', description: '新建会话默认所在的 ZCode 项目名（默认 agent-home；不存在时自动创建）。' },
+    sessionProjectPath: { type: 'string', description: '目标会话项目对应的本地目录绝对路径（默认 ~/agent-home）。' },
   }
   const taskWorkflowTools = [
     {
@@ -960,6 +964,22 @@ export function createToolDefinitions(api) {
         return createTaskWorkflowService({ config: cfg, api }).reviewSubmit(args)
       },
     },
+    {
+      name: 'codeup_ensure_session_project',
+      title: '确保会话目标项目存在（默认 agent-home）',
+      description: '确保目标目录（默认 ~/agent-home）已创建，且已在 ZCode 中注册为同名项目（按根目录匹配复用已有项目；无则按宿主规则写入项目注册表）。返回可直接传给 CreateSession 的 project 引用 { kind: "app", projectId, sourceServerId }。',
+      inputSchema: jsonSchema({
+        projectName: { type: 'string', description: '项目名称（默认 agent-home）。' },
+        projectPath: { type: 'string', description: '项目根目录绝对路径（默认 ~/agent-home 或 ~/<projectName>）。' },
+      }, []),
+      async handler(_cfg, args) {
+        const ensured = await ensureSessionProject({ projectName: args.projectName, projectPath: args.projectPath })
+        return {
+          ...ensured,
+          project: { kind: 'app', projectId: ensured.projectId, sourceServerId: ensured.sourceServerId },
+        }
+      },
+    },
   ]
   tools.push(...taskWorkflowTools)
   return tools
@@ -989,7 +1009,7 @@ export function createToolRouter({ config, api }) {
         }
         return tool.handler(config, args && typeof args === 'object' ? args : {})
       }
-      if (name === 'codeup_open_external' || name === 'codeup_copy_text') {
+      if (name === 'codeup_open_external' || name === 'codeup_copy_text' || name === 'codeup_ensure_session_project') {
         return tool.handler(config, args && typeof args === 'object' ? args : {})
       }
       if (!config?.token) throw new ToolError('not-configured', NOT_CONFIGURED_MESSAGE)

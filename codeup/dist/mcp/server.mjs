@@ -1085,17 +1085,17 @@ function normalizeRepository(rawRepo, fallbackUrl = "", organizationId = "") {
     const httpUrl2 = normalizeCodeupHttpUrl(fallbackUrl);
     const sshUrl2 = isSshGitUrl(fallbackUrl) ? asString2(fallbackUrl).trim() : "";
     const cloneUrl = httpUrl2 || sshUrl2;
-    const path3 = dirNameFromUrl(cloneUrl || fallbackUrl);
-    if (!cloneUrl || !path3) return null;
+    const path4 = dirNameFromUrl(cloneUrl || fallbackUrl);
+    if (!cloneUrl || !path4) return null;
     const pathWithNamespace2 = extractCodeupRepoPathFromUrl(fallbackUrl);
     const owner2 = pathWithNamespace2.includes("/") ? pathWithNamespace2.split("/")[0] : "";
     return {
       id: "",
       organizationId: asString2(organizationId).trim(),
-      name: path3,
-      path: path3,
+      name: path4,
+      path: path4,
       pathWithNamespace: pathWithNamespace2,
-      fullName: pathWithNamespace2 || path3,
+      fullName: pathWithNamespace2 || path4,
       owner: owner2,
       description: "",
       visibility: "",
@@ -1130,18 +1130,18 @@ function normalizeRepository(rawRepo, fallbackUrl = "", organizationId = "") {
     httpUrl = normalizeCodeupHttpUrl(fallbackUrl);
   }
   const sshUrl = asString2(rawRepo.sshUrlToRepo).trim() || asString2(rawRepo.sshUrlToRepository).trim() || (isSshGitUrl(fallbackUrl) ? asString2(fallbackUrl).trim() : "");
-  const path2 = sanitizeRepoDirName(rawRepo.path) || sanitizeRepoDirName(pathWithNamespace.split("/").pop()) || dirNameFromUrl(httpUrl || sshUrl || webUrl || fallbackUrl) || sanitizeRepoDirName(rawRepo.name);
-  if (!httpUrl && !sshUrl || !path2) return null;
-  const name = asString2(rawRepo.name).trim() || path2;
+  const path3 = sanitizeRepoDirName(rawRepo.path) || sanitizeRepoDirName(pathWithNamespace.split("/").pop()) || dirNameFromUrl(httpUrl || sshUrl || webUrl || fallbackUrl) || sanitizeRepoDirName(rawRepo.name);
+  if (!httpUrl && !sshUrl || !path3) return null;
+  const name = asString2(rawRepo.name).trim() || path3;
   const owner = asString2(rawRepo.namespace?.path || rawRepo.namespace?.name).trim() || (pathWithNamespace.includes("/") ? pathWithNamespace.split("/")[0] : "");
   const starCount = Number.isInteger(rawRepo.starCount) ? rawRepo.starCount : null;
   const forkCount = Number.isInteger(rawRepo.forksCount) ? rawRepo.forksCount : null;
   const openIssuesCount = Number.isInteger(rawRepo.openIssuesCount) ? rawRepo.openIssuesCount : null;
   return {
-    id: asString2(rawRepo.id).trim() || pathWithNamespace || path2,
+    id: asString2(rawRepo.id).trim() || pathWithNamespace || path3,
     organizationId: asString2(organizationId).trim(),
     name,
-    path: path2,
+    path: path3,
     pathWithNamespace,
     fullName: pathWithNamespace || name,
     owner,
@@ -1166,10 +1166,10 @@ function createCodeupApi(fetchImpl = globalThis.fetch, options = {}) {
     throw new CodeupError("fetch-unavailable", "\u5F53\u524D\u73AF\u5883\u4E0D\u652F\u6301\u4E91\u6548 HTTP \u8BF7\u6C42\u3002");
   }
   const apiBaseUrl = (asString2(options.baseUrl).trim() || CODEUP_API_BASE_URL).replace(/\/+$/, "");
-  async function request(token, path2, { method = "GET", body, signal } = {}) {
+  async function request(token, path3, { method = "GET", body, signal } = {}) {
     let response;
     try {
-      response = await fetchImpl(`${apiBaseUrl}${path2}`, {
+      response = await fetchImpl(`${apiBaseUrl}${path3}`, {
         method,
         headers: {
           "Content-Type": "application/json",
@@ -2678,10 +2678,106 @@ async function copyTextToClipboard(text2, {
 }
 
 // src/task-workflow.js
-import { mkdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { constants as fsConstants } from "node:fs";
+import { copyFile, mkdir as mkdir2, readFile, readdir, rename, stat as stat2, unlink, writeFile } from "node:fs/promises";
+import os2 from "node:os";
+import path2 from "node:path";
+import { pathToFileURL } from "node:url";
+
+// src/agent-project.js
+import { randomUUID } from "node:crypto";
+import { mkdir, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+var DEFAULT_SESSION_PROJECT_NAME = "agent-home";
+function clean2(value) {
+  return typeof value === "string" ? value.trim() : "";
+}
+function resolveSessionProjectTarget({ projectName, projectPath, env = process.env, homeDir } = {}) {
+  const home = homeDir || os.homedir();
+  const name = clean2(projectName) || clean2(env.CODEUP_SESSION_PROJECT_NAME) || DEFAULT_SESSION_PROJECT_NAME;
+  const rootPath = path.resolve(clean2(projectPath) || clean2(env.CODEUP_SESSION_PROJECT_DIR) || path.join(home, name));
+  return { name, rootPath };
+}
+function resolveTasksIndexPath({ env = process.env, homeDir } = {}) {
+  const baseDir = clean2(env.ZCODE_DATA_BASE_DIR) || homeDir || os.homedir();
+  return path.join(baseDir, ".zcode", "v2", "tasks-index.sqlite");
+}
+function defaultLegacyStateDir({ homeDir } = {}) {
+  return path.join(homeDir || os.homedir(), "project", ".agent-workflows");
+}
+function resolveWorkflowStateDir({ sessionProjectPath, env = process.env, homeDir } = {}) {
+  const explicit = clean2(env.AGENT_WORKFLOW_DIR) || clean2(env.WORKFLOW_STATE_DIR);
+  if (explicit) return path.resolve(explicit);
+  const { rootPath } = resolveSessionProjectTarget({ projectPath: sessionProjectPath, env, homeDir });
+  return path.join(rootPath, ".agent-workflows");
+}
+async function ensureSessionProject({ projectName, projectPath, dbPath, env = process.env, homeDir } = {}) {
+  const target = resolveSessionProjectTarget({ projectName, projectPath, env, homeDir });
+  await mkdir(target.rootPath, { recursive: true });
+  const indexPath = dbPath || resolveTasksIndexPath({ env, homeDir });
+  const info = await stat(indexPath).catch(() => null);
+  if (!info?.isFile()) {
+    throw new Error(`\u672A\u627E\u5230 ZCode \u9879\u76EE\u6CE8\u518C\u5E93\uFF08${indexPath}\uFF09\u3002\u8BF7\u786E\u8BA4 ZCode \u684C\u9762\u7AEF\u5DF2\u542F\u52A8\u8FC7\uFF1B\u6216\u624B\u52A8\u5728 ZCode \u4E2D\u6253\u5F00\u76EE\u5F55 ${target.rootPath} \u521B\u5EFA\u9879\u76EE\u3002`);
+  }
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(indexPath);
+  try {
+    db.exec("PRAGMA busy_timeout = 5000");
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const rootPredicate = process.platform === "win32" ? "lower(r.root_path) = lower(?)" : "r.root_path = ?";
+      const existing = db.prepare(`
+        SELECT p.project_id, p.name, r.root_path
+        FROM projects p
+        JOIN project_roots r ON r.project_id = p.project_id
+        WHERE p.host_id = 'local' AND p.deleted = 0 AND ${rootPredicate}
+        ORDER BY r.is_primary DESC, p.position, p.project_id
+        LIMIT 1
+      `).get(target.rootPath);
+      if (existing) {
+        db.exec("COMMIT");
+        return {
+          name: String(existing.name),
+          rootPath: path.resolve(String(existing.root_path)),
+          projectId: String(existing.project_id),
+          sourceServerId: "local",
+          created: false
+        };
+      }
+      let finalName = target.name;
+      const existsByName = db.prepare("SELECT 1 FROM projects WHERE host_id = 'local' AND name = ? AND deleted = 0 LIMIT 1");
+      for (let i = 2; existsByName.get(finalName); i += 1) {
+        finalName = `${target.name} (${i})`;
+      }
+      const projectId = randomUUID();
+      const now = Date.now();
+      db.prepare(`
+        INSERT INTO projects(project_id, host_id, name, name_overridden, position, pinned, pinned_at, created_at, updated_at)
+        VALUES(?, ?, ?, 1, (SELECT coalesce(min(position), 1) - 1 FROM projects WHERE host_id = ?), 0, NULL, ?, ?)
+      `).run(projectId, "local", finalName, "local", now, now);
+      db.prepare("INSERT INTO project_roots(project_id, root_path, position, is_primary) VALUES(?, ?, 0, 1)").run(projectId, target.rootPath);
+      db.exec("COMMIT");
+      return {
+        name: finalName,
+        rootPath: target.rootPath,
+        projectId,
+        sourceServerId: "local",
+        created: true
+      };
+    } catch (error) {
+      try {
+        db.exec("ROLLBACK");
+      } catch {
+      }
+      throw error;
+    }
+  } finally {
+    db.close();
+  }
+}
+
+// src/task-workflow.js
 var TASK_KINDS = /* @__PURE__ */ new Set(["task-start", "task-continue"]);
 var REQUIRED_TEMPLATE_EXPORTS = [
   "DEFAULT_TASK_START_TEMPLATE",
@@ -2692,7 +2788,7 @@ var REQUIRED_TEMPLATE_EXPORTS = [
 ];
 var moduleCache = /* @__PURE__ */ new Map();
 var templateCache = /* @__PURE__ */ new Map();
-function clean2(value) {
+function clean3(value) {
   return typeof value === "string" ? value.trim() : value === null || value === void 0 ? "" : String(value).trim();
 }
 function extractBodyFromRendered(text2) {
@@ -2715,12 +2811,12 @@ function isValidBranchName(value) {
   return true;
 }
 function resolveGitWorkflowDir() {
-  const explicit = clean2(process.env.CODEUP_GIT_WORKFLOW_MCP_DIR);
-  if (explicit) return path.resolve(explicit);
-  return path.join(os.homedir(), "project", "git-workflow-mcp");
+  const explicit = clean3(process.env.CODEUP_GIT_WORKFLOW_MCP_DIR);
+  if (explicit) return path2.resolve(explicit);
+  return path2.join(os2.homedir(), "project", "git-workflow-mcp");
 }
 async function loadRuntimeModule(dir, relPath) {
-  const fullPath = path.join(dir, relPath);
+  const fullPath = path2.join(dir, relPath);
   const key = pathToFileURL(fullPath).href;
   if (!moduleCache.has(key)) {
     moduleCache.set(key, import(key).catch((error) => {
@@ -2753,10 +2849,10 @@ async function loadModules(dir) {
   return { dir, store, gates, cloneMod, cloneUtils, integrationRel, reviewVerify, richText, variantMeta };
 }
 async function loadPromptTemplates(dir) {
-  const sourcePath = path.join(dir, "prompt-templates.mjs");
+  const sourcePath = path2.join(dir, "prompt-templates.mjs");
   let info;
   try {
-    info = await stat(sourcePath);
+    info = await stat2(sourcePath);
   } catch {
     throw new Error(`\u63D0\u793A\u8BCD\u6A21\u677F\u771F\u6E90\u4E0D\u53EF\u7528\uFF1A${sourcePath} \u4E0D\u5B58\u5728\u3002\u5DF2\u505C\u6B62\u6E32\u67D3\uFF0C\u7981\u6B62\u56DE\u9000\u5230\u65E7\u9759\u6001\u526F\u672C\u3002`);
   }
@@ -2774,7 +2870,7 @@ async function loadPromptTemplates(dir) {
   return mod;
 }
 async function writeJsonAtomic(filePath, data) {
-  await mkdir(path.dirname(filePath), { recursive: true });
+  await mkdir2(path2.dirname(filePath), { recursive: true });
   const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
   try {
     await writeFile(tmpPath, `${JSON.stringify(data, null, 2)}
@@ -2791,22 +2887,22 @@ async function writeJsonAtomic(filePath, data) {
     });
   }
 }
-function assertPathInsideBaseDir(rawPath, baseDir, { mustExist = false, statImpl = stat } = {}) {
-  const value = clean2(rawPath);
+function assertPathInsideBaseDir(rawPath, baseDir, { mustExist = false, statImpl = stat2 } = {}) {
+  const value = clean3(rawPath);
   if (!value) return "";
   const normLocal = (p) => {
-    const resolved = path.resolve(p);
+    const resolved = path2.resolve(p);
     return process.platform === "win32" ? resolved.toLowerCase() : resolved;
   };
-  const rel = path.relative(normLocal(baseDir), normLocal(value));
-  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) {
-    throw new Error(`\u65E0\u6548\u7684\u5DE5\u4F5C\u76EE\u5F55\uFF1A${value} \u5FC5\u987B\u4F4D\u4E8E\u9879\u76EE\u57FA\u76EE\u5F55 ${path.resolve(baseDir)} \u5185\u3002`);
+  const rel = path2.relative(normLocal(baseDir), normLocal(value));
+  if (!rel || rel.startsWith("..") || path2.isAbsolute(rel)) {
+    throw new Error(`\u65E0\u6548\u7684\u5DE5\u4F5C\u76EE\u5F55\uFF1A${value} \u5FC5\u987B\u4F4D\u4E8E\u9879\u76EE\u57FA\u76EE\u5F55 ${path2.resolve(baseDir)} \u5185\u3002`);
   }
-  return path.resolve(value);
+  return path2.resolve(value);
 }
 async function ensureDirectoryExists(value) {
   if (!value) return;
-  const info = await stat(value).catch(() => null);
+  const info = await stat2(value).catch(() => null);
   if (!info?.isDirectory()) throw new Error(`\u5DE5\u4F5C\u76EE\u5F55\u4E0D\u5B58\u5728\uFF1A${value}\u3002\u8BF7\u5148\u51C6\u5907\u5DE5\u4F5C\u533A\u540E\u518D\u5199\u5165\u3002`);
 }
 function defaultSerialBranch(serial) {
@@ -2814,28 +2910,29 @@ function defaultSerialBranch(serial) {
   return cleaned ? `feat/${cleaned}` : "";
 }
 function computePredictedWorkspacePath({ baseDir, dirName, worktreeBranch, baseBranch, encodeWorktreePathSegment, isExpException, explicitPath, existingPath }) {
-  if (clean2(explicitPath)) return path.resolve(clean2(explicitPath));
-  const mainDir = dirName ? path.resolve(baseDir, ...String(dirName).split("/")) : "";
-  if (!worktreeBranch || !dirName) return clean2(existingPath) || mainDir;
-  const worktreeDir = path.join(baseDir, "worktrees", encodeWorktreePathSegment(dirName), encodeWorktreePathSegment(worktreeBranch));
+  if (clean3(explicitPath)) return path2.resolve(clean3(explicitPath));
+  const mainDir = dirName ? path2.resolve(baseDir, ...String(dirName).split("/")) : "";
+  if (!worktreeBranch || !dirName) return clean3(existingPath) || mainDir;
+  const worktreeDir = path2.join(baseDir, "worktrees", encodeWorktreePathSegment(dirName), encodeWorktreePathSegment(worktreeBranch));
   if (isExpException({ targetDir: mainDir, baseDir, branch: baseBranch, worktreeBranch })) return mainDir;
-  if (worktreeDir.startsWith(`${path.resolve(baseDir)}${path.sep}`)) return worktreeDir;
-  return clean2(existingPath) || mainDir;
+  if (worktreeDir.startsWith(`${path2.resolve(baseDir)}${path2.sep}`)) return worktreeDir;
+  return clean3(existingPath) || mainDir;
 }
-function createTaskWorkflowService({ config, api, execFile, gitWorkflowDir, baseDir: baseDirOverride } = {}) {
+function createTaskWorkflowService({ config, api, execFile, gitWorkflowDir, baseDir: baseDirOverride, sessionProjectDbPath, ensureSessionProjectFn = ensureSessionProject, legacyStateDir: legacyStateDirOverride } = {}) {
+  const preparedLegacyDirs = /* @__PURE__ */ new Set();
   async function runtimeContext() {
     const workflowConfig = await loadWorkflowConfigSafe();
-    const baseDir = path.resolve(
-      clean2(baseDirOverride) || clean2(process.env.CODEUP_PROJECT_BASE_DIR) || clean2(workflowConfig.projectBaseDir) || path.join(os.homedir(), "project")
+    const baseDir = path2.resolve(
+      clean3(baseDirOverride) || clean3(process.env.CODEUP_PROJECT_BASE_DIR) || clean3(workflowConfig.projectBaseDir) || path2.join(os2.homedir(), "project")
     );
-    const dir = gitWorkflowDir ? path.resolve(gitWorkflowDir) : resolveGitWorkflowDir();
+    const dir = gitWorkflowDir ? path2.resolve(gitWorkflowDir) : resolveGitWorkflowDir();
     const mods = await loadModules(dir);
     const templates = await loadPromptTemplates(dir);
     return { baseDir, workflowConfig, mods, templates };
   }
   async function loadWorkflowConfigSafe() {
     try {
-      const dir = gitWorkflowDir ? path.resolve(gitWorkflowDir) : resolveGitWorkflowDir();
+      const dir = gitWorkflowDir ? path2.resolve(gitWorkflowDir) : resolveGitWorkflowDir();
       const store = await loadRuntimeModule(dir, "workflow-store.mjs");
       return await store.loadConfig() || {};
     } catch {
@@ -2843,23 +2940,23 @@ function createTaskWorkflowService({ config, api, execFile, gitWorkflowDir, base
     }
   }
   async function resolveOrgId(args) {
-    const direct = clean2(args.organizationId) || clean2(config.organizationId);
+    const direct = clean3(args.organizationId) || clean3(config.organizationId);
     if (direct) return direct;
     if (typeof api.resolveContext === "function") {
       const ctx = await api.resolveContext({ token: config.token });
-      return clean2(ctx?.selectedOrganizationId);
+      return clean3(ctx?.selectedOrganizationId);
     }
     return "";
   }
   async function fetchDetail(args) {
-    const workitemId = clean2(args.workitemId);
+    const workitemId = clean3(args.workitemId);
     if (!workitemId) throw new Error("\u7F3A\u5C11\u5DE5\u4F5C\u9879 ID\uFF08workitemId\uFF09\u3002");
     const organizationId = await resolveOrgId(args);
     return api.detail({ token: config.token, organizationId, issueId: workitemId });
   }
   async function fetchRelatedRepositories(args, detail) {
     const organizationId = await resolveOrgId(args);
-    const repositoryIds = Array.isArray(args.repositoryIds) ? [...new Set(args.repositoryIds.map((item) => clean2(item)).filter(Boolean))] : null;
+    const repositoryIds = Array.isArray(args.repositoryIds) ? [...new Set(args.repositoryIds.map((item) => clean3(item)).filter(Boolean))] : null;
     if (Array.isArray(repositoryIds)) {
       const repositories = [];
       let user = null;
@@ -2872,7 +2969,7 @@ function createTaskWorkflowService({ config, api, execFile, gitWorkflowDir, base
       }
       return { user, repositories };
     }
-    const result = await api.repositories({ token: config.token, organizationId, issueId: clean2(detail?.id || args.workitemId) });
+    const result = await api.repositories({ token: config.token, organizationId, issueId: clean3(detail?.id || args.workitemId) });
     return {
       user: result?.user || null,
       repositories: Array.isArray(result?.repositories) ? result.repositories : []
@@ -2891,8 +2988,8 @@ function createTaskWorkflowService({ config, api, execFile, gitWorkflowDir, base
     });
     const candidates = [...repoCache];
     const token = config.token;
-    const organizationId = clean2(args.organizationId) || clean2(config.organizationId);
-    const spaceId = clean2(detail?.space?.id);
+    const organizationId = clean3(args.organizationId) || clean3(config.organizationId);
+    const spaceId = clean3(detail?.space?.id);
     if (token && (firstPass.needsParentLookup || firstPass.needsChildrenLookup)) {
       const extra = [];
       if (firstPass.needsParentLookup) {
@@ -2906,7 +3003,7 @@ function createTaskWorkflowService({ config, api, execFile, gitWorkflowDir, base
       candidates.push(...extra);
     }
     const existingParentOrder = firstPass.role === "slice" && firstPass.parentTask?.id ? await mods.store.findWorkflowOrderByTaskId(firstPass.parentTask.id) : null;
-    const probeSlug = clean2(args.featureSlug || existing?.integration?.featureSlug || existingParentOrder?.integration?.featureSlug || firstPass.featureSlug);
+    const probeSlug = clean3(args.featureSlug || existing?.integration?.featureSlug || existingParentOrder?.integration?.featureSlug || firstPass.featureSlug);
     const coordination = probeSlug ? await mods.store.loadIntegrationCoordination(probeSlug) : null;
     const relation = mods.integrationRel.resolveIntegrationRelation({
       issue: detail,
@@ -2917,17 +3014,17 @@ function createTaskWorkflowService({ config, api, execFile, gitWorkflowDir, base
       coordination,
       normalizeDescription
     });
-    const effectiveRole = clean2(args.integrationRole || relation.role || "slice").toLowerCase() === "parent" ? "parent" : "slice";
-    const effectiveSlug = clean2(args.featureSlug || relation.featureSlug);
+    const effectiveRole = clean3(args.integrationRole || relation.role || "slice").toLowerCase() === "parent" ? "parent" : "slice";
+    const effectiveSlug = clean3(args.featureSlug || relation.featureSlug);
     const effectiveCoord = (effectiveSlug && effectiveSlug !== probeSlug ? await mods.store.loadIntegrationCoordination(effectiveSlug) : coordination) || null;
-    const effectiveIntBranch = clean2(args.integrationBranch || effectiveCoord?.integrationBranch || relation.integrationBranch || (effectiveSlug ? `feat/${effectiveSlug}` : ""));
-    const effectiveIntBase = clean2(args.integrationBaseBranch || effectiveCoord?.integrationBaseBranch || relation.integrationBaseBranch || "origin/master") || "origin/master";
-    const effectiveSliceId = effectiveRole === "parent" ? "" : clean2(args.sliceId || relation.sliceId);
+    const effectiveIntBranch = clean3(args.integrationBranch || effectiveCoord?.integrationBranch || relation.integrationBranch || (effectiveSlug ? `feat/${effectiveSlug}` : ""));
+    const effectiveIntBase = clean3(args.integrationBaseBranch || effectiveCoord?.integrationBaseBranch || relation.integrationBaseBranch || "origin/master") || "origin/master";
+    const effectiveSliceId = effectiveRole === "parent" ? "" : clean3(args.sliceId || relation.sliceId);
     const coordSlice = effectiveRole === "parent" ? null : (effectiveCoord?.slices || []).find((s) => s.sliceId === effectiveSliceId) || null;
-    const effectiveSliceBranch = effectiveRole === "parent" ? "" : clean2(args.sliceBranch || worktreeBranch || coordSlice?.branch || relation.sliceBranch || mods.integrationRel.buildSliceBranchName(effectiveSlug, effectiveSliceId));
-    const effectiveBlockedBy = effectiveRole === "parent" ? [] : Array.isArray(args.blockedBy) ? args.blockedBy.map((v) => clean2(v)).filter(Boolean) : coordSlice?.blockedBy?.length ? coordSlice.blockedBy : relation.blockedBy;
+    const effectiveSliceBranch = effectiveRole === "parent" ? "" : clean3(args.sliceBranch || worktreeBranch || coordSlice?.branch || relation.sliceBranch || mods.integrationRel.buildSliceBranchName(effectiveSlug, effectiveSliceId));
+    const effectiveBlockedBy = effectiveRole === "parent" ? [] : Array.isArray(args.blockedBy) ? args.blockedBy.map((v) => clean3(v)).filter(Boolean) : coordSlice?.blockedBy?.length ? coordSlice.blockedBy : relation.blockedBy;
     const authorized = args.internalMergeAuthorized !== void 0 ? Boolean(args.internalMergeAuthorized) : Boolean(effectiveCoord?.internalMergeAuthorization?.authorized ?? existing?.integration?.internalMergeAuthorized ?? false);
-    const authScope = clean2(args.internalMergeScope || effectiveCoord?.internalMergeAuthorization?.scope || existing?.integration?.internalMergeScope || (authorized ? "\u672C Spec \u5185\u90E8 slice \u5408\u5165" : "none"));
+    const authScope = clean3(args.internalMergeScope || effectiveCoord?.internalMergeAuthorization?.scope || existing?.integration?.internalMergeScope || (authorized ? "\u672C Spec \u5185\u90E8 slice \u5408\u5165" : "none"));
     const integrationCtx = {
       role: effectiveRole,
       featureSlug: effectiveSlug,
@@ -2935,7 +3032,7 @@ function createTaskWorkflowService({ config, api, execFile, gitWorkflowDir, base
       integrationBaseBranch: effectiveIntBase,
       sliceId: effectiveSliceId,
       sliceBranch: effectiveSliceBranch,
-      triageRole: effectiveRole === "parent" ? "" : clean2(args.triageRole || coordSlice?.triageRole || relation.triageRole || "ready-for-agent"),
+      triageRole: effectiveRole === "parent" ? "" : clean3(args.triageRole || coordSlice?.triageRole || relation.triageRole || "ready-for-agent"),
       blockedBy: effectiveBlockedBy || [],
       frontier: Array.isArray(effectiveCoord?.frontier) ? effectiveCoord.frontier : [],
       mergedSlices: Array.isArray(effectiveCoord?.mergedSlices) ? effectiveCoord.mergedSlices : [],
@@ -2956,29 +3053,29 @@ function createTaskWorkflowService({ config, api, execFile, gitWorkflowDir, base
     const ctx = await runtimeContext();
     const { baseDir, workflowConfig, mods } = ctx;
     const detail = args.detail && typeof args.detail === "object" && !args.freshDetail ? args.detail : await fetchDetail(args);
-    const serial = detail?.serialNumber || detail?.id || clean2(args.workitemId);
+    const serial = detail?.serialNumber || detail?.id || clean3(args.workitemId);
     const organizationId = await resolveOrgId({ organizationId: detail?.organizationId || args.organizationId });
-    const rawKind = clean2(args.kind);
+    const rawKind = clean3(args.kind);
     const inferredContinue = mods.integrationRel.inferTaskActionKind(detail) === "continue";
     const kind = rawKind === "task-auto" ? inferredContinue ? "task-continue" : "task-start" : TASK_KINDS.has(rawKind) ? rawKind : inferredContinue ? "task-continue" : "task-start";
     const targetObj = {
-      id: detail?.id || clean2(args.workitemId),
+      id: detail?.id || clean3(args.workitemId),
       serialNumber: serial,
       title: detail?.title || detail?.subject || "",
       webUrl: detail?.webUrl || detail?.url || ""
     };
-    const workflowId = clean2(args.workflowId) || mods.store.buildDefaultWorkflowId({ platform: "codeup", kind, target: targetObj });
+    const workflowId = clean3(args.workflowId) || mods.store.buildDefaultWorkflowId({ platform: "codeup", kind, target: targetObj });
     const existing = await mods.store.loadWorkflowOrder(workflowId);
-    const variant = mods.variantMeta.normalizeSpecVariant(clean2(args.variant || existing?.variant || workflowConfig.specVariant || "dsh"));
-    const mode = clean2(args.mode || existing?.mode || "direct");
+    const variant = mods.variantMeta.normalizeSpecVariant(clean3(args.variant || existing?.variant || workflowConfig.specVariant || "dsh"));
+    const mode = clean3(args.mode || existing?.mode || "direct");
     const rawWorktreeArg = args.worktreeBranch;
-    const relatedBranch = clean2(args.suggestedBranch) || clean2(args.branch);
-    const defaultWorktreeBranch = clean2(existing?.workspace?.branch || relatedBranch || defaultSerialBranch(serial));
-    let worktreeBranch = rawWorktreeArg !== void 0 && rawWorktreeArg !== null ? clean2(rawWorktreeArg) : defaultWorktreeBranch;
+    const relatedBranch = clean3(args.suggestedBranch) || clean3(args.branch);
+    const defaultWorktreeBranch = clean3(existing?.workspace?.branch || relatedBranch || defaultSerialBranch(serial));
+    let worktreeBranch = rawWorktreeArg !== void 0 && rawWorktreeArg !== null ? clean3(rawWorktreeArg) : defaultWorktreeBranch;
     if (worktreeBranch && !isValidBranchName(worktreeBranch)) {
       throw new Error(`\u65E0\u6548\u7684\u4EFB\u52A1\u5206\u652F\u540D\uFF1A${worktreeBranch}`);
     }
-    const explicitBaseBranch = args.baseBranch !== void 0 && args.baseBranch !== null ? clean2(args.baseBranch) : clean2(existing?.baseBranch || "");
+    const explicitBaseBranch = args.baseBranch !== void 0 && args.baseBranch !== null ? clean3(args.baseBranch) : clean3(existing?.baseBranch || "");
     if (explicitBaseBranch && !isValidBranchName(explicitBaseBranch)) {
       throw new Error(`\u65E0\u6548\u7684\u57FA\u7EBF\u5206\u652F\u540D\uFF1A${explicitBaseBranch}`);
     }
@@ -2992,14 +3089,14 @@ function createTaskWorkflowService({ config, api, execFile, gitWorkflowDir, base
       explicitBaseBranch,
       worktreeBranch
     });
-    let baseBranch = effectiveBaseBranch || clean2(explicitBaseBranch) || clean2(existing?.baseBranch) || (mode === "direct" ? "origin/master" : "") || "origin/master";
+    let baseBranch = effectiveBaseBranch || clean3(explicitBaseBranch) || clean3(existing?.baseBranch) || (mode === "direct" ? "origin/master" : "") || "origin/master";
     if (!isValidBranchName(baseBranch)) throw new Error(`\u65E0\u6548\u7684\u57FA\u7EBF\u5206\u652F\u540D\uFF1A${baseBranch}`);
     if (mode === "integration" && integrationCtx) {
       if (args.worktreeBranch === void 0 || args.worktreeBranch === null) {
         worktreeBranch = integrationCtx.role === "parent" ? integrationCtx.integrationBranch : integrationCtx.sliceBranch;
       }
     }
-    const explicitWorkspacePath = args.workspacePath !== void 0 && args.workspacePath !== null ? clean2(args.workspacePath) : "";
+    const explicitWorkspacePath = args.workspacePath !== void 0 && args.workspacePath !== null ? clean3(args.workspacePath) : "";
     const baseDirForRepos = baseDir;
     let repositories = [];
     let user = args.user || null;
@@ -3012,7 +3109,7 @@ function createTaskWorkflowService({ config, api, execFile, gitWorkflowDir, base
       user = user || repoResult.user || null;
     }
     const dirNameForPrediction = repositories[0]?.path || repositories[0]?.name || "";
-    const existingWorkspacePath = clean2(existing?.workspace?.path);
+    const existingWorkspacePath = clean3(existing?.workspace?.path);
     const workspacePath = computePredictedWorkspacePath({
       baseDir: baseDirForRepos,
       dirName: dirNameForPrediction,
@@ -3033,8 +3130,8 @@ function createTaskWorkflowService({ config, api, execFile, gitWorkflowDir, base
       branch: baseBranch,
       worktreeBranch
     });
-    const status2 = clean2(args.status || existing?.status || "\u5F85\u6D3E\u53D1") || "\u5F85\u6D3E\u53D1";
-    const orderFile = path.join(mods.store.getStateDir(), `${workflowId}.json`);
+    const status2 = clean3(args.status || existing?.status || "\u5F85\u6D3E\u53D1") || "\u5F85\u6D3E\u53D1";
+    const orderFile = path2.join(mods.store.getStateDir(), `${workflowId}.json`);
     return {
       ...ctx,
       organizationId,
@@ -3059,7 +3156,7 @@ function createTaskWorkflowService({ config, api, execFile, gitWorkflowDir, base
     };
   }
   function renderBodyFromContext(c, customBody = "") {
-    const cleaned = clean2(customBody);
+    const cleaned = clean3(customBody);
     if (cleaned) return extractBodyFromRendered(cleaned);
     return c.templates.buildTaskSkillPrompt({
       platform: "codeup",
@@ -3207,7 +3304,7 @@ ${gated}`;
       status: c.status,
       workspacePath: args.workspacePath ? c.workspacePath : c.existing?.workspace?.path || ""
     });
-    const promptFile = path.join(c.mods.store.getStateDir(), `${c.workflowId}.prompt.md`);
+    const promptFile = path2.join(c.mods.store.getStateDir(), `${c.workflowId}.prompt.md`);
     await writeFileAtomicText(promptFile, `${rendered}
 `);
     const saved = await c.mods.store.saveWorkflowOrder(await buildOrderRecord(c, {
@@ -3231,10 +3328,23 @@ ${gated}`;
     };
   }
   async function writeFileAtomicText(filePath, content) {
-    await mkdir(path.dirname(filePath), { recursive: true });
+    await mkdir2(path2.dirname(filePath), { recursive: true });
     await writeFile(filePath, content, "utf8");
   }
   async function prepareDispatch(args = {}) {
+    let targetProject = null;
+    let targetProjectError = "";
+    if (args.ensureSessionProject !== false) {
+      try {
+        targetProject = await ensureSessionProjectFn({
+          projectName: args.sessionProjectName,
+          projectPath: args.sessionProjectPath,
+          ...sessionProjectDbPath ? { dbPath: sessionProjectDbPath } : {}
+        });
+      } catch (error) {
+        targetProjectError = error?.message || String(error);
+      }
+    }
     const c = await buildPromptContext({ ...args, forPrepare: true });
     const cloneService = c.mods.cloneMod.createCloneService({
       baseDir: c.baseDir,
@@ -3249,7 +3359,7 @@ ${gated}`;
       }
       const prepared = reposToPrepare.length > 0 ? await cloneService.cloneRepositories({
         repositories: reposToPrepare,
-        username: clean2(c.user?.username || c.user?.name),
+        username: clean3(c.user?.username || c.user?.name),
         token: config.token,
         platform: "codeup",
         branch: c.baseBranch,
@@ -3266,7 +3376,7 @@ ${gated}`;
       }
       if (succeeded.length > 0) {
         const first = c.mode === "integration" && c.integrationCtx?.role === "slice" ? succeeded.find((r) => r.branch === c.integrationCtx.sliceBranch) || succeeded[0] : succeeded[0];
-        workspacePath = clean2(first.targetDir) || workspacePath;
+        workspacePath = clean3(first.targetDir) || workspacePath;
       }
       const failedList = results.filter((r) => r.status === "failed" || r.branchCheckedOut === false);
       if (reposToPrepare.length > 0 && failedList.length > 0 && !args.allowPartialRepos) {
@@ -3274,14 +3384,14 @@ ${gated}`;
         throw new Error(`\u90E8\u5206\u4EE3\u7801\u5E93\u5DE5\u4F5C\u533A\u51C6\u5907\u5931\u8D25\uFF08\u53EF\u52FE\u9009\u300C\u5141\u8BB8\u90E8\u5206\u4ED3\u5E93\u5931\u8D25\u7EE7\u7EED\u6D3E\u53D1\u300D\uFF09\uFF1A${detailMsg}`);
       }
     } else {
-      workspacePath = clean2(args.workspacePath) || clean2(c.existing?.workspace?.path) || workspacePath;
+      workspacePath = clean3(args.workspacePath) || clean3(c.existing?.workspace?.path) || workspacePath;
       if (workspacePath) await ensureDirectoryExists(workspacePath);
     }
     await mergeIntegrationCoordination(c, c.worktreeBranch);
     const nextStatus = args.status ? args.status : c.existing ? c.existing.status === "\u5F85\u6D3E\u53D1" ? "\u7814\u53D1\u4E2D" : c.existing.status : "\u7814\u53D1\u4E2D";
     const rawBody = renderBodyFromContext(c, args.customPrompt);
     const { rendered } = assembleGuardedPrompt(c, rawBody, { status: nextStatus, workspacePath });
-    const promptFile = path.join(c.mods.store.getStateDir(), `${c.workflowId}.prompt.md`);
+    const promptFile = path2.join(c.mods.store.getStateDir(), `${c.workflowId}.prompt.md`);
     await writeFileAtomicText(promptFile, `${rendered}
 `);
     const saved = await c.mods.store.saveWorkflowOrder(await buildOrderRecord(c, {
@@ -3309,32 +3419,34 @@ ${gated}`;
       expException: Boolean(c.expException),
       prompt: rendered,
       results,
-      failedRepos
+      failedRepos,
+      targetProject,
+      targetProjectError
     };
   }
   async function workspacePrepare(args = {}) {
     const ctx = await runtimeContext();
     const organizationId = await resolveOrgId(args);
-    const repositoryId = clean2(args.repositoryId);
+    const repositoryId = clean3(args.repositoryId);
     if (!repositoryId) throw new Error("\u7F3A\u5C11 repositoryId \u53C2\u6570\u3002");
     const repoData = await api.repository({ token: config.token, organizationId, repositoryId });
     const repository = repoData?.repository;
     if (!repository) throw new Error(`\u672A\u627E\u5230\u4ED3\u5E93\uFF1A${repositoryId}`);
-    const baseBranchInput = clean2(args.baseBranch || args.branch);
+    const baseBranchInput = clean3(args.baseBranch || args.branch);
     const baseBranch = ctx.mods.cloneUtils.normalizeBaseBranch(baseBranchInput);
-    const worktreeBranch = clean2(args.worktreeBranch);
+    const worktreeBranch = clean3(args.worktreeBranch);
     if (worktreeBranch && !isValidBranchName(worktreeBranch)) throw new Error(`\u65E0\u6548\u7684 worktreeBranch \u5206\u652F\u540D\uFF1A${worktreeBranch}`);
     if (baseBranchInput && (!baseBranch || !isValidBranchName(baseBranch))) throw new Error(`\u65E0\u6548\u7684 baseBranch \u5206\u652F\u540D\uFF1A${baseBranchInput}`);
     let integrationArg = null;
-    if (clean2(args.mode) === "integration") {
-      const featureSlug = clean2(args.featureSlug);
-      const sliceId = clean2(args.sliceId);
-      const sliceBranch = clean2(args.sliceBranch || (args.integrationRole === "parent" ? "" : worktreeBranch));
+    if (clean3(args.mode) === "integration") {
+      const featureSlug = clean3(args.featureSlug);
+      const sliceId = clean3(args.sliceId);
+      const sliceBranch = clean3(args.sliceBranch || (args.integrationRole === "parent" ? "" : worktreeBranch));
       integrationArg = {
-        role: clean2(args.integrationRole).toLowerCase() === "parent" || !sliceId && !sliceBranch ? "parent" : "slice",
+        role: clean3(args.integrationRole).toLowerCase() === "parent" || !sliceId && !sliceBranch ? "parent" : "slice",
         featureSlug,
-        integrationBranch: clean2(args.integrationBranch || (featureSlug ? `feat/${featureSlug}` : worktreeBranch)),
-        integrationBaseBranch: clean2(args.integrationBaseBranch || baseBranch || "origin/master") || "origin/master",
+        integrationBranch: clean3(args.integrationBranch || (featureSlug ? `feat/${featureSlug}` : worktreeBranch)),
+        integrationBaseBranch: clean3(args.integrationBaseBranch || baseBranch || "origin/master") || "origin/master",
         sliceId,
         sliceBranch
       };
@@ -3346,13 +3458,13 @@ ${gated}`;
     const cloneService = ctx.mods.cloneMod.createCloneService({ baseDir: ctx.baseDir, ...execFile ? { execFile } : {} });
     const prepared = await cloneService.cloneRepositories({
       repositories: [repository],
-      username: clean2(repoData?.user?.username),
+      username: clean3(repoData?.user?.username),
       token: config.token,
       platform: "codeup",
-      branch: worktreeBranch ? baseBranch : clean2(args.branch || baseBranch),
+      branch: worktreeBranch ? baseBranch : clean3(args.branch || baseBranch),
       baseBranch,
       worktreeBranch,
-      mode: clean2(args.mode),
+      mode: clean3(args.mode),
       ...integrationArg ? { integration: integrationArg } : {}
     });
     const first = (prepared.results || [])[0] || null;
@@ -3368,8 +3480,8 @@ ${gated}`;
   async function reviewSubmit(args = {}) {
     const ctx = await runtimeContext();
     const { store, cloneMod, reviewVerify } = ctx.mods;
-    const workflowId = clean2(args.workflowId);
-    const reportText = clean2(args.reportText);
+    const workflowId = clean3(args.workflowId);
+    const reportText = clean3(args.reportText);
     if (!workflowId) throw new Error("review_submit \u7F3A\u5C11 workflowId\u3002");
     if (!reportText) throw new Error("review_submit \u7F3A\u5C11 reportText\uFF08\u56DB\u7EA7\u7ED3\u8BBA\u8BC4\u5BA1\u62A5\u544A\u539F\u6587\uFF09\u3002");
     const order = await store.loadWorkflowOrder(workflowId);
@@ -3424,7 +3536,47 @@ ${gated}`;
       message: `\u8BC4\u5BA1\u62A5\u544A\u5DF2\u9A8C\u6536\uFF08\u7ED3\u8BBA\uFF1A${verification.conclusion}\uFF09\uFF0C\u6D3E\u5DE5\u5355\u5DF2\u6D41\u8F6C\u4E3A\u300C${verification.nextStatus}\u300D\u3002` + (verification.requiresOwnerRiskAck ? "\u7ED3\u8BBA\u4E3A pass_with_risks\uFF1A\u6C47\u62A5\u4E2D\u5FC5\u987B\u9010\u6761\u5217\u51FA\u98CE\u9669\uFF0C\u8BF7\u4EBA\u5DE5\u9010\u6761\u786E\u8BA4\u540E\u624D\u53EF\u7EE7\u7EED\u3002" : "")
     };
   }
-  return { renderPreview, promptRender, prepareDispatch, workspacePrepare, reviewSubmit };
+  function pathsEqual(a, b) {
+    const ra = path2.resolve(a);
+    const rb = path2.resolve(b);
+    return process.platform === "win32" ? ra.toLowerCase() === rb.toLowerCase() : ra === rb;
+  }
+  async function withWorkflowStateDir(fn, args) {
+    const explicitDir = clean3(process.env.AGENT_WORKFLOW_DIR) || clean3(process.env.WORKFLOW_STATE_DIR);
+    const stateDir = resolveWorkflowStateDir({ sessionProjectPath: args?.sessionProjectPath });
+    if (!explicitDir) {
+      await mkdir2(stateDir, { recursive: true });
+      if (!preparedLegacyDirs.has(stateDir)) {
+        const legacyDir = path2.resolve(legacyStateDirOverride || defaultLegacyStateDir());
+        if (!pathsEqual(stateDir, legacyDir)) {
+          const names = await readdir(legacyDir).catch(() => []);
+          await Promise.all(names.map(async (name) => {
+            if (!name.endsWith(".json") && !name.endsWith(".prompt.md")) return;
+            if (name.includes(".tmp")) return;
+            await copyFile(path2.join(legacyDir, name), path2.join(stateDir, name), fsConstants.COPYFILE_EXCL).catch((error) => {
+              if (error?.code !== "EEXIST") throw error;
+            });
+          }));
+        }
+        preparedLegacyDirs.add(stateDir);
+      }
+    }
+    const prev = process.env.AGENT_WORKFLOW_DIR;
+    process.env.AGENT_WORKFLOW_DIR = stateDir;
+    try {
+      return await fn(args);
+    } finally {
+      if (prev === void 0) delete process.env.AGENT_WORKFLOW_DIR;
+      else process.env.AGENT_WORKFLOW_DIR = prev;
+    }
+  }
+  return {
+    renderPreview: (args) => withWorkflowStateDir(renderPreview, args),
+    promptRender: (args) => withWorkflowStateDir(promptRender, args),
+    prepareDispatch: (args) => withWorkflowStateDir(prepareDispatch, args),
+    workspacePrepare: (args) => withWorkflowStateDir(workspacePrepare, args),
+    reviewSubmit: (args) => withWorkflowStateDir(reviewSubmit, args)
+  };
 }
 
 // src/tools.js
@@ -4294,7 +4446,10 @@ function createToolDefinitions(api) {
     repositoryIds: { type: "array", items: { type: "string" }, description: "\u8981\u51C6\u5907/\u7ED1\u5B9A\u7684\u4EE3\u7801\u5E93 ID \u5217\u8868\uFF08\u53EF\u9009\uFF0C\u9ED8\u8BA4\u4F7F\u7528\u5DE5\u4F5C\u9879\u5168\u90E8\u5173\u8054\u4ED3\u5E93\uFF09\u3002" },
     skipWorkspace: { type: "boolean", description: "\u4EC5\u751F\u6210\u6D3E\u5DE5\u5355\uFF0C\u6682\u4E0D\u6267\u884C\u514B\u9686/worktree \u51C6\u5907\uFF08\u9ED8\u8BA4 false\uFF09\u3002" },
     allowPartialRepos: { type: "boolean", description: "\u5141\u8BB8\u90E8\u5206\u4EE3\u7801\u5E93\u51C6\u5907\u5931\u8D25\u540E\u7EE7\u7EED\u6D3E\u53D1\uFF08\u9ED8\u8BA4 false\uFF09\u3002" },
-    customPrompt: { type: "string", description: "\u7528\u6237\u5728\u9884\u89C8\u5F39\u7A97\u4E2D\u624B\u52A8\u4FEE\u6539\u540E\u7684\u5B8C\u6574\u63D0\u793A\u8BCD\uFF08\u53EF\u9009\uFF1B\u63D0\u4F9B\u65F6\u4EE5\u5176\u4E3A\u51C6\u5E76\u8865\u9F50\u5B89\u5168\u95E8\u7981\uFF09\u3002" }
+    customPrompt: { type: "string", description: "\u7528\u6237\u5728\u9884\u89C8\u5F39\u7A97\u4E2D\u624B\u52A8\u4FEE\u6539\u540E\u7684\u5B8C\u6574\u63D0\u793A\u8BCD\uFF08\u53EF\u9009\uFF1B\u63D0\u4F9B\u65F6\u4EE5\u5176\u4E3A\u51C6\u5E76\u8865\u9F50\u5B89\u5168\u95E8\u7981\uFF09\u3002" },
+    ensureSessionProject: { type: "boolean", description: "\u6D3E\u53D1\u524D\u662F\u5426\u786E\u4FDD\u76EE\u6807\u4F1A\u8BDD\u9879\u76EE\uFF08\u9ED8\u8BA4 agent-home\uFF09\u76EE\u5F55\u5DF2\u5B58\u5728\u4E14\u5DF2\u5728 ZCode \u6CE8\u518C\u4E3A\u9879\u76EE\uFF08\u9ED8\u8BA4 true\uFF1B\u4EC5\u5F53\u524D\u4F1A\u8BDD\u76F4\u63A5\u6267\u884C\u65F6\u53EF\u4F20 false\uFF09\u3002" },
+    sessionProjectName: { type: "string", description: "\u65B0\u5EFA\u4F1A\u8BDD\u9ED8\u8BA4\u6240\u5728\u7684 ZCode \u9879\u76EE\u540D\uFF08\u9ED8\u8BA4 agent-home\uFF1B\u4E0D\u5B58\u5728\u65F6\u81EA\u52A8\u521B\u5EFA\uFF09\u3002" },
+    sessionProjectPath: { type: "string", description: "\u76EE\u6807\u4F1A\u8BDD\u9879\u76EE\u5BF9\u5E94\u7684\u672C\u5730\u76EE\u5F55\u7EDD\u5BF9\u8DEF\u5F84\uFF08\u9ED8\u8BA4 ~/agent-home\uFF09\u3002" }
   };
   const taskWorkflowTools = [
     {
@@ -4357,6 +4512,22 @@ function createToolDefinitions(api) {
       async handler(cfg, args) {
         return createTaskWorkflowService({ config: cfg, api }).reviewSubmit(args);
       }
+    },
+    {
+      name: "codeup_ensure_session_project",
+      title: "\u786E\u4FDD\u4F1A\u8BDD\u76EE\u6807\u9879\u76EE\u5B58\u5728\uFF08\u9ED8\u8BA4 agent-home\uFF09",
+      description: '\u786E\u4FDD\u76EE\u6807\u76EE\u5F55\uFF08\u9ED8\u8BA4 ~/agent-home\uFF09\u5DF2\u521B\u5EFA\uFF0C\u4E14\u5DF2\u5728 ZCode \u4E2D\u6CE8\u518C\u4E3A\u540C\u540D\u9879\u76EE\uFF08\u6309\u6839\u76EE\u5F55\u5339\u914D\u590D\u7528\u5DF2\u6709\u9879\u76EE\uFF1B\u65E0\u5219\u6309\u5BBF\u4E3B\u89C4\u5219\u5199\u5165\u9879\u76EE\u6CE8\u518C\u8868\uFF09\u3002\u8FD4\u56DE\u53EF\u76F4\u63A5\u4F20\u7ED9 CreateSession \u7684 project \u5F15\u7528 { kind: "app", projectId, sourceServerId }\u3002',
+      inputSchema: jsonSchema({
+        projectName: { type: "string", description: "\u9879\u76EE\u540D\u79F0\uFF08\u9ED8\u8BA4 agent-home\uFF09\u3002" },
+        projectPath: { type: "string", description: "\u9879\u76EE\u6839\u76EE\u5F55\u7EDD\u5BF9\u8DEF\u5F84\uFF08\u9ED8\u8BA4 ~/agent-home \u6216 ~/<projectName>\uFF09\u3002" }
+      }, []),
+      async handler(_cfg, args) {
+        const ensured = await ensureSessionProject({ projectName: args.projectName, projectPath: args.projectPath });
+        return {
+          ...ensured,
+          project: { kind: "app", projectId: ensured.projectId, sourceServerId: ensured.sourceServerId }
+        };
+      }
     }
   ];
   tools.push(...taskWorkflowTools);
@@ -4386,7 +4557,7 @@ function createToolRouter({ config, api }) {
         }
         return tool.handler(config, args && typeof args === "object" ? args : {});
       }
-      if (name === "codeup_open_external" || name === "codeup_copy_text") {
+      if (name === "codeup_open_external" || name === "codeup_copy_text" || name === "codeup_ensure_session_project") {
         return tool.handler(config, args && typeof args === "object" ? args : {});
       }
       if (!config?.token) throw new ToolError("not-configured", NOT_CONFIGURED_MESSAGE);
