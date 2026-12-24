@@ -26,6 +26,8 @@ const state = {
   drawerOpening: false,
   detail: null,
   relations: [],
+  relationsLoading: false,
+  relationsError: '',
   itemRepos: [],
   loadingDetail: false,
   repoOptions: null,
@@ -517,45 +519,75 @@ function detailCustomFieldsHtml(item) {
   `
 }
 
-function detailRelationsHtml() {
-  if (state.relations.length === 0) {
-    return '<div class="muted small">暂无关联代码资源。点击「关联代码」把工作项与仓库的分支、提交或合并请求关联起来。</div>'
+function relationRepoInfo(record) {
+  const direct = record?.repository || null
+  const projectId = String(record?.projectId || '').trim()
+  let repo = direct
+  if (!repo && projectId) {
+    const shortName = repoShortName({ fullName: projectId })
+    const repos = Array.isArray(state.itemRepos) ? state.itemRepos : []
+    repo = repos.find((candidate) => {
+      const id = String(candidate?.id || '').trim()
+      const full = String(candidate?.fullName || candidate?.pathWithNamespace || '').trim()
+      const name = String(candidate?.name || '').trim()
+      return (id && id === projectId)
+        || (full && (full === projectId || projectId.endsWith(`/${full}`) || full.endsWith(`/${projectId}`)))
+        || (name && name === shortName)
+    }) || null
   }
-  return state.relations.map((record) => {
-    const repoName = record.repository?.fullName || record.projectId || ''
-    return `
-      <div class="relation-row">
-        <div class="relation-main">
-          <div>
-            <span class="badge accent">${esc(relationCategoryLabel(record.category))}</span>
-            <span class="relation-id">${esc(record.businessId || record.relationRecordId || '')}</span>
-          </div>
-          <div class="muted small">
-            ${repoName ? `代码库：${esc(repoName)}` : '代码库：未知'}
-            ${record.creator ? ` · 关联人：${esc(record.creator)}` : ''}
-            ${record.gmtCreate ? ` · ${esc(fmtTime(record.gmtCreate))}` : ''}
-          </div>
-        </div>
-        <button class="btn btn-sm btn-danger" data-action="remove-relation" data-id="${esc(record.relationRecordId)}">解除</button>
-      </div>
-    `
-  }).join('')
+  const label = repo
+    ? repoShortName(repo)
+    : (projectId ? repoShortName({ fullName: projectId }) : '未知代码库')
+  const fullName = String(direct?.fullName || repo?.fullName || repo?.pathWithNamespace || projectId || '').trim()
+  const webUrl = String(direct?.webUrl || repo?.webUrl || '').trim()
+  return { label, fullName, webUrl }
 }
 
-function detailReposHtml() {
-  if (!state.itemRepos.length) return ''
-  const chips = state.itemRepos.map((repo) => `
-    <span class="chip">
-      ${esc(repoShortName(repo))}
-      ${repo.webUrl ? `<button class="btn-link small" data-action="open-url" data-url="${esc(repo.webUrl)}">打开</button>` : ''}
-    </span>
-  `).join('')
+function relationRecordCardHtml(record, { action = 'remove-relation', removed = false } = {}) {
+  const repo = relationRepoInfo(record)
+  const id = String(record.relationRecordId || record.id || '').trim()
+  const target = String(record.businessId || id || '').trim()
+  const recordUrl = String(record.url || '').trim()
+  const openUrl = recordUrl || repo.webUrl
+  const openLabel = recordUrl ? '打开' : '打开仓库'
+  const meta = [
+    repo.label ? `<span class="code-relation-repo" title="${esc(repo.fullName || repo.label)}">${esc(repo.label)}</span>` : '',
+    record.creator ? `<span>关联人：${esc(record.creator)}</span>` : '',
+    record.gmtCreate ? `<span>${esc(fmtTime(record.gmtCreate))}</span>` : '',
+    removed ? '<span>保存后解除</span>' : '',
+  ].filter(Boolean).join('')
+  const actionHtml = action === 'toggle-remove-relation'
+    ? `<button type="button" class="btn btn-sm${removed ? '' : ' btn-danger'}" data-action="toggle-remove-relation" data-id="${esc(id)}" ${id ? '' : 'disabled'}>${removed ? '撤销' : '解除'}</button>`
+    : `<button type="button" class="btn btn-sm btn-danger" data-action="remove-relation" data-id="${esc(id)}" ${id ? '' : 'disabled'}>解除</button>`
   return `
-    <div class="detail-card">
-      <h3 class="detail-section-title">关联仓库（推导）</h3>
-      <div class="chips">${chips}</div>
+    <div class="code-relation-item${removed ? ' removed' : ''}">
+      <div class="code-relation-main">
+        <div class="code-relation-head">
+          <span class="badge accent">${esc(relationCategoryLabel(record.category))}</span>
+          <span class="code-relation-target">${esc(target)}</span>
+          ${record.title ? `<span class="code-relation-title">${esc(record.title)}</span>` : ''}
+        </div>
+        ${meta ? `<div class="code-relation-meta">${meta}</div>` : ''}
+      </div>
+      <div class="code-relation-actions">
+        ${openUrl ? `<button type="button" class="btn btn-sm" data-action="open-url" data-url="${esc(openUrl)}">${openLabel}</button>` : ''}
+        ${actionHtml}
+      </div>
     </div>
   `
+}
+
+function detailRelationsHtml() {
+  if (state.relationsLoading) {
+    return '<div class="loading"><span class="spinner"></span>正在加载关联代码…</div>'
+  }
+  if (state.relationsError) {
+    return `<div class="form-error">加载关联代码失败：${esc(state.relationsError)}</div>`
+  }
+  if (state.relations.length === 0) {
+    return '<div class="muted small">暂无关联代码资源，点击「＋ 关联代码」添加分支、提交或合并请求关联。</div>'
+  }
+  return `<div class="code-relation-list">${state.relations.map(record => relationRecordCardHtml(record, { action: 'remove-relation' })).join('')}</div>`
 }
 
 function detailPaneHtml(id, contentHtml) {
@@ -615,8 +647,8 @@ function detailHtml() {
         <button class="btn btn-primary btn-sm" data-action="start-workitem-task" ${state.loadingDetail ? 'disabled' : ''}>${isContinueStatus(item) ? '继续任务' : '开始任务'}</button>
         ${webUrl ? `<button class="btn btn-sm" data-action="open-url" data-url="${esc(webUrl)}">在云效中打开</button>` : ''}
         ${webUrl ? `<button class="btn btn-sm" data-action="copy" data-text="${esc(webUrl)}">复制地址</button>` : ''}
-        <button class="btn btn-sm" data-action="open-edit" ${state.loadingDetail ? 'disabled' : ''}>编辑工作项</button>
-        <button class="btn btn-sm" data-action="open-link-code" ${state.loadingDetail ? 'disabled' : ''}>关联代码</button>
+        <button class="btn btn-sm" data-action="open-edit" ${state.loadingDetail || state.relationsLoading ? 'disabled' : ''}>编辑工作项</button>
+        <button class="btn btn-sm" data-action="open-link-code" ${state.loadingDetail || state.relationsLoading ? 'disabled' : ''}>关联代码</button>
         <button class="btn btn-sm" data-action="reload-detail">刷新详情</button>
       </div>
     </div>
@@ -626,13 +658,12 @@ function detailHtml() {
     </div>
     ${detailCustomFieldsHtml(item)}
     <div class="detail-card">
-      <h3 class="detail-section-title">关联代码资源</h3>
-      ${detailRelationsHtml()}
-      <div class="actions">
-        <button class="btn btn-sm" data-action="open-link-code" ${state.loadingDetail ? 'disabled' : ''}>关联代码</button>
+      <div class="detail-section-head">
+        <h3 class="detail-section-title">关联代码资源${state.relations.length ? `（${state.relations.length}）` : ''}</h3>
+        <button class="btn btn-sm" data-action="open-link-code" ${state.loadingDetail || state.relationsLoading ? 'disabled' : ''}>＋ 关联代码</button>
       </div>
+      ${detailRelationsHtml()}
     </div>
-    ${detailReposHtml()}
   `
 }
 
@@ -845,7 +876,7 @@ function modalErrorHtml() {
   return `<div class="form-error" id="modal-error">${esc(state.modal.error)}</div>`
 }
 
-function modalShell(title, bodyHtml, submitLabel, submitDisabled = false, animate = false) {
+function modalShell(title, bodyHtml, submitLabel, submitDisabled = false, animate = false, bodyClass = '') {
   return `
     <div class="modal-backdrop${animate ? ' modal-animate' : ''}" data-action="backdrop">
       <div class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}">
@@ -854,7 +885,7 @@ function modalShell(title, bodyHtml, submitLabel, submitDisabled = false, animat
           <button type="button" class="modal-close" data-action="close-modal" aria-label="关闭" title="关闭">×</button>
         </div>
         <form id="modal-form" autocomplete="off" novalidate>
-          <div class="modal-body">
+          <div class="modal-body${bodyClass ? ` ${bodyClass}` : ''}">
             ${bodyHtml}
             ${modalErrorHtml()}
           </div>
@@ -939,21 +970,21 @@ function renderModal() {
           <label for="create-subject">标题</label>
           <input class="input" id="create-subject" name="subject" placeholder="输入工作项标题" required />
         </div>
-        <div class="form-row full">
-          <label for="create-description">描述（Markdown）</label>
-          <textarea class="textarea" id="create-description" name="description" placeholder="输入工作项描述"></textarea>
+      </div>
+      <div class="form-row form-row-grow">
+        <label for="create-description">描述（Markdown）</label>
+        <textarea class="textarea" id="create-description" name="description" placeholder="输入工作项描述"></textarea>
+      </div>
+      <div class="form-section">
+        <div class="form-section-title">关联代码（可选，可关联多个仓库）</div>
+        <div class="relation-list">${relationRowsHtml(modal, { placeholder: '不关联代码库' })}</div>
+        <div class="actions" style="margin-top:8px">
+          <button type="button" class="btn btn-sm" data-action="add-relation-row">＋ 添加代码关联</button>
         </div>
-        <div class="form-section">
-          <div class="form-section-title">关联代码（可选，可关联多个仓库）</div>
-          <div class="relation-list">${relationRowsHtml(modal, { placeholder: '不关联代码库' })}</div>
-          <div class="actions" style="margin-top:8px">
-            <button type="button" class="btn btn-sm" data-action="add-relation-row">＋ 添加代码关联</button>
-          </div>
-          <div class="hint" style="margin-top:6px">云效不支持直接把“仓库”作为外部资源关联；这里通过关联仓库下的分支、提交或合并请求建立工作项与仓库的关联。可添加多条关联多个仓库。</div>
-        </div>
+        <div class="hint" style="margin-top:6px">云效不支持直接把“仓库”作为外部资源关联；这里通过关联仓库下的分支、提交或合并请求建立工作项与仓库的关联。可添加多条关联多个仓库。</div>
       </div>
     `
-    els.modalRoot.innerHTML = modalShell('新建工作项', body, '创建', Boolean(modal.submitting || modal.typesLoading), animate)
+    els.modalRoot.innerHTML = modalShell('新建工作项', body, '创建', Boolean(modal.submitting || modal.typesLoading), animate, 'modal-body-fill')
     return
   }
   if (modal.type === 'edit') {
@@ -999,26 +1030,36 @@ function renderModal() {
         <div class="form-row full">
           <span class="hint" id="modal-members-hint"></span>
         </div>
-        <div class="form-row full">
-          <label for="edit-description">描述（Markdown）</label>
-          <textarea class="textarea" id="edit-description" name="description">${esc(item.description || '')}</textarea>
-        </div>
-        <div class="form-section">
-          <div class="hint">要关联或解除仓库下的代码资源，请关闭本窗口后使用「关联代码」操作。</div>
+      </div>
+      <div class="form-row form-row-grow">
+        <label for="edit-description">描述（Markdown）</label>
+        <textarea class="textarea" id="edit-description" name="description">${esc(item.description || '')}</textarea>
+      </div>
+      <div class="form-section">
+        <div class="form-section-title">关联代码</div>
+        <div class="hint" style="margin-bottom:6px">保存后生效：点击「解除」移除已有关联，或在下方添加新的分支、提交、合并请求关联。</div>
+        ${existingRelationsHtml(modal)}
+        <div class="relation-list" style="margin-top:10px">${relationRowsHtml(modal, { placeholder: '不关联代码库', allowEmpty: true })}</div>
+        <div class="actions" style="margin-top:8px">
+          <button type="button" class="btn btn-sm" data-action="add-relation-row">＋ 添加代码关联</button>
         </div>
       </div>
     `
-    els.modalRoot.innerHTML = modalShell('编辑工作项', body, '保存', Boolean(modal.submitting), animate)
+    els.modalRoot.innerHTML = modalShell('编辑工作项', body, '保存', Boolean(modal.submitting), animate, 'modal-body-fill')
     return
   }
   if (modal.type === 'link-code') {
     const body = `
       <div class="form-grid">
         <div class="form-row full">
-          <div class="hint">可以一次关联多个代码库下的分支、提交或合并请求；点击「添加代码关联」继续添加。</div>
+          <div class="form-section-title">已有的代码关联</div>
+          <div class="hint" style="margin-bottom:6px">点击「解除」标记要移除的关联，保存后生效，可点「撤销」恢复。</div>
+          ${existingRelationsHtml(modal)}
         </div>
-        <div class="form-row full">
-          <div class="relation-list">${relationRowsHtml(modal, { placeholder: '请选择代码库' })}</div>
+        <div class="form-row full" style="border-top:1px solid var(--cw-border);padding-top:10px">
+          <div class="form-section-title">新增代码关联</div>
+          <div class="hint">可以一次关联多个代码库下的分支、提交或合并请求；点击「添加代码关联」继续添加。</div>
+          <div class="relation-list" style="margin-top:6px">${relationRowsHtml(modal, { placeholder: '请选择代码库' })}</div>
           <div class="actions" style="margin-top:8px">
             <button type="button" class="btn btn-sm" data-action="add-relation-row">＋ 添加代码关联</button>
           </div>
@@ -1026,7 +1067,7 @@ function renderModal() {
         </div>
       </div>
     `
-    els.modalRoot.innerHTML = modalShell(`关联代码 · ${modal.workitemLabel || ''}`, body, '关联', Boolean(modal.submitting), animate)
+    els.modalRoot.innerHTML = modalShell(`关联代码 · ${modal.workitemLabel || ''}`, body, '保存', Boolean(modal.submitting), animate)
     return
   }
   if (modal.type === 'confirm-unlink') {
@@ -1179,6 +1220,8 @@ function closeActiveDetail() {
     state.selectedId = ''
     state.detail = null
     state.relations = []
+    state.relationsLoading = false
+    state.relationsError = ''
     state.itemRepos = []
     state.loadingDetail = false
   } else if (state.view === 'repos') {
@@ -1195,6 +1238,8 @@ async function selectItem(id) {
   state.selectedId = id
   state.detail = null
   state.relations = []
+  state.relationsLoading = true
+  state.relationsError = ''
   state.itemRepos = []
   state.loadingDetail = true
   render()
@@ -1204,6 +1249,7 @@ async function selectItem(id) {
   } catch (error) {
     if (state.selectedId === id) {
       state.loadingDetail = false
+      state.relationsLoading = false
       toast(`加载工作项详情失败：${error.message}`, true)
       render()
     }
@@ -1218,8 +1264,11 @@ async function selectItem(id) {
     callTool('codeup_get_work_item_repositories', { workitemId: id, organizationId: state.orgId }),
   ])
   if (state.selectedId !== id) return
+  state.relationsLoading = false
   if (relationsResult.status === 'fulfilled') {
     state.relations = relationsResult.value.records || []
+  } else {
+    state.relationsError = relationsResult.reason?.message || '未知错误'
   }
   if (reposResult.status === 'fulfilled') {
     state.itemRepos = reposResult.value.repositories || []
@@ -1387,6 +1436,7 @@ function openEditModal() {
     participants: (item.participants || []).map(toPerson).filter(person => person && person.userId),
     trackers: (item.trackers || []).map(toPerson).filter(person => person && person.userId),
   }
+  const hadRepoOptions = Boolean(state.repoOptions)
   state.modalOpening = true
   state.modal = {
     type: 'edit',
@@ -1401,11 +1451,21 @@ function openEditModal() {
     },
     members: [],
     membersLoading: false,
+    existingRelations: (state.relations || []).map(record => ({ ...record })),
+    removedRelationIds: [],
+    relations: [],
     error: '',
     submitting: false,
   }
   renderModal()
   loadModalMembers(state.modal)
+  ensureRepoOptions().then(() => {
+    if (!hadRepoOptions && state.modal?.type === 'edit') {
+      const preserved = captureModalFormValues()
+      renderModal()
+      restoreModalFormValues(preserved)
+    }
+  })
   const spaceId = item.space?.id || ''
   const workitemTypeId = item.workitemType?.id || ''
   callTool('codeup_get_workitem_workflow', { organizationId: state.orgId, spaceId, workitemTypeId })
@@ -1444,6 +1504,8 @@ function openLinkCodeModal() {
     type: 'link-code',
     workitemId: state.detail.id,
     workitemLabel: state.detail.subject || state.detail.serialNumber || '',
+    existingRelations: (state.relations || []).map(record => ({ ...record })),
+    removedRelationIds: [],
     relations: [createRelationEntry()],
     error: '',
     submitting: false,
@@ -1517,8 +1579,21 @@ function relationIdentifierControlHtml(entry, index) {
   return `<input class="input" data-relation-field="identifier" data-relation-index="${index}" value="${esc(entry.identifier || '')}" placeholder="输入${hint}" />`
 }
 
-function relationRowsHtml(modal, { placeholder = '请选择代码库' } = {}) {
-  const entries = Array.isArray(modal.relations) && modal.relations.length ? modal.relations : [createRelationEntry()]
+function existingRelationsHtml(modal) {
+  const existing = Array.isArray(modal.existingRelations) ? modal.existingRelations : []
+  const removed = new Set(modal.removedRelationIds || [])
+  if (existing.length === 0) {
+    return '<div class="muted small">当前没有已关联的代码资源。</div>'
+  }
+  return `<div class="code-relation-list">${existing.map((record) => relationRecordCardHtml(record, {
+    action: 'toggle-remove-relation',
+    removed: removed.has(String(record.relationRecordId || record.id || '')),
+  })).join('')}</div>`
+}
+
+function relationRowsHtml(modal, { placeholder = '请选择代码库', allowEmpty = false } = {}) {
+  const source = Array.isArray(modal.relations) ? modal.relations : []
+  const entries = source.length || allowEmpty ? source : [createRelationEntry()]
   return entries.map((entry, index) => {
     const category = entry.category || 'codeupBranch'
     const categoryOptions = [
@@ -1530,7 +1605,7 @@ function relationRowsHtml(modal, { placeholder = '请选择代码库' } = {}) {
       <div class="relation-entry" data-relation-index="${index}">
         <div class="relation-entry-head">
           <span class="form-section-title">代码关联 ${index + 1}</span>
-          ${entries.length > 1 ? `<button type="button" class="btn btn-sm" data-action="remove-relation-row" data-index="${index}">移除</button>` : ''}
+          ${entries.length > 1 || allowEmpty ? `<button type="button" class="btn btn-sm" data-action="remove-relation-row" data-index="${index}">移除</button>` : ''}
         </div>
         <div class="form-grid">
           <div class="form-row">
@@ -1755,6 +1830,12 @@ async function submitModal(form) {
       renderModal()
       return
     }
+    const relationResult = collectModalRelations(modal)
+    if (relationResult.failures.length > 0) {
+      modal.error = `代码关联校验失败：${relationResult.failures.join('；')}。请补齐后再保存。`
+      renderModal()
+      return
+    }
     const args = {
       organizationId: state.orgId,
       workitemId: item.id,
@@ -1777,13 +1858,21 @@ async function submitModal(form) {
     if (!sameIds(trackers, initialIds.trackers || [])) {
       args.trackers = trackers
     }
+    if (relationResult.relations.length > 0) {
+      args.codeRelations = relationResult.relations
+    }
+    const removeRelationIds = (Array.isArray(modal.removedRelationIds) ? modal.removedRelationIds : []).filter(Boolean)
+    if (removeRelationIds.length > 0) {
+      args.removeRelationIds = removeRelationIds
+    }
     modal.submitting = true
     renderModal()
     try {
-      await callTool('codeup_update_work_item', args)
+      const result = await callTool('codeup_update_work_item', args)
       modal.submitting = false
       state.modal = null
-      toast('工作项已更新。')
+      if (result?.warning) toast(result.warning, true)
+      else toast('工作项已更新。')
       await loadWorkItems()
       await selectItem(item.id)
     } catch (error) {
@@ -1797,26 +1886,32 @@ async function submitModal(form) {
   if (modal.type === 'link-code') {
     const relationResult = collectModalRelations(modal)
     if (relationResult.failures.length > 0) {
-      modal.error = `代码关联校验失败：${relationResult.failures.join('；')}。请补齐后再关联。`
+      modal.error = `代码关联校验失败：${relationResult.failures.join('；')}。请补齐后再保存。`
       renderModal()
       return
     }
-    if (relationResult.relations.length === 0) {
-      modal.error = '缺少：至少一条代码关联（代码库及对应分支/提交/合并请求标识）。'
+    const removeRelationIds = (Array.isArray(modal.removedRelationIds) ? modal.removedRelationIds : []).filter(Boolean)
+    if (relationResult.relations.length === 0 && removeRelationIds.length === 0) {
+      modal.error = '缺少：至少一条要新增或解除的代码关联（代码库及对应分支/提交/合并请求标识）。'
       renderModal()
       return
     }
+    const args = {
+      organizationId: state.orgId,
+      workitemId: modal.workitemId,
+    }
+    if (relationResult.relations.length > 0) args.codeRelations = relationResult.relations
+    if (removeRelationIds.length > 0) args.removeRelationIds = removeRelationIds
     modal.submitting = true
     renderModal()
     try {
-      await callTool('codeup_update_work_item', {
-        organizationId: state.orgId,
-        workitemId: modal.workitemId,
-        codeRelations: relationResult.relations,
-      })
+      const result = await callTool('codeup_update_work_item', args)
       modal.submitting = false
       state.modal = null
-      toast('代码关联已添加。')
+      if (result?.warning) toast(result.warning, true)
+      else if (relationResult.relations.length > 0 && removeRelationIds.length > 0) toast('代码关联已更新。')
+      else if (removeRelationIds.length > 0) toast('代码关联已解除。')
+      else toast('代码关联已添加。')
       await selectItem(modal.workitemId)
     } catch (error) {
       modal.submitting = false
@@ -1953,7 +2048,7 @@ async function handleAction(action, target) {
     }
     case 'add-relation-row': {
       const modal = state.modal
-      if (!modal || !['create', 'link-code'].includes(modal.type)) return
+      if (!modal || !['create', 'link-code', 'edit'].includes(modal.type)) return
       const preserved = captureModalFormValues()
       modal.relations = Array.isArray(modal.relations) ? [...modal.relations, createRelationEntry()] : [createRelationEntry()]
       renderModal()
@@ -1967,7 +2062,22 @@ async function handleAction(action, target) {
       if (!Number.isInteger(index) || index < 0 || index >= modal.relations.length) return
       const preserved = captureModalFormValues()
       modal.relations.splice(index, 1)
-      if (modal.relations.length === 0) modal.relations.push(createRelationEntry())
+      if (modal.relations.length === 0 && modal.type !== 'edit') modal.relations.push(createRelationEntry())
+      renderModal()
+      restoreModalFormValues(preserved)
+      return
+    }
+    case 'toggle-remove-relation': {
+      const modal = state.modal
+      if (!modal || !['edit', 'link-code'].includes(modal.type)) return
+      const id = String(target.dataset.id || '')
+      if (!id) return
+      const removed = Array.isArray(modal.removedRelationIds) ? [...modal.removedRelationIds] : []
+      const at = removed.indexOf(id)
+      if (at >= 0) removed.splice(at, 1)
+      else removed.push(id)
+      modal.removedRelationIds = removed
+      const preserved = captureModalFormValues()
       renderModal()
       restoreModalFormValues(preserved)
       return

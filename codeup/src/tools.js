@@ -543,6 +543,41 @@ export function createToolDefinitions(api) {
             }
           }
         }
+        const unresolved = result.records.filter(record => record.projectId && !record.repository)
+        if (unresolved.length > 0) {
+          try {
+            const ctx = await api.resolveContext(organizationArgs(config, args))
+            if (ctx.selectedOrganizationId) {
+              const repoResult = await api.repositories({
+                token: requireToken(config),
+                organizationId: ctx.selectedOrganizationId,
+                issueId: text(args.workitemId),
+              })
+              const repositories = Array.isArray(repoResult.repositories) ? repoResult.repositories : []
+              for (const record of unresolved) {
+                const projectId = text(record.projectId)
+                const shortName = projectId.split('/').filter(Boolean).pop() || projectId
+                const repository = repositories.find((candidate) => {
+                  const id = text(candidate?.id)
+                  const fullName = text(candidate?.fullName || candidate?.pathWithNamespace)
+                  const name = text(candidate?.name)
+                  return (id && id === projectId)
+                    || (fullName && (fullName === projectId || projectId.endsWith(`/${fullName}`) || fullName.endsWith(`/${projectId}`)))
+                    || (name && (name === shortName || name === projectId))
+                })
+                if (!repository) continue
+                record.repository = {
+                  id: repository.id,
+                  name: repository.name,
+                  fullName: repository.fullName,
+                  webUrl: repository.webUrl,
+                }
+              }
+            }
+          } catch {
+            // 仓库名称解析失败不影响关联记录本身返回。
+          }
+        }
         return result
       },
     },

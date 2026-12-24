@@ -2236,17 +2236,24 @@ function createCodeupApi(fetchImpl = globalThis.fetch, options = {}) {
     }
     const basePath = `/oapi/v1/projex/organizations/${encodeURIComponent(ctx.selectedOrganizationId)}/workitems/${encodeURIComponent(asString2(workitemId).trim())}/extRelationRecords`;
     const settled = await Promise.all(requestedCategories.map(async (category) => {
-      const result = await request(ctx.accessToken, `${basePath}?category=${encodeURIComponent(category)}`, { signal });
-      return extractRecordArray(result.data).map((record) => ({
-        relationRecordId: asString2(record?.relationRecordId || record?.id),
-        category: asString2(record?.category).trim() || category,
-        projectId: asString2(record?.projectId || record?.repositoryId),
-        businessId: asString2(record?.businessId || record?.branchName || record?.commitSha || record?.mergeRequestId),
-        creator: asString2(record?.creator),
-        gmtCreate: time(record?.gmtCreate),
-        title: asString2(record?.title),
-        url: asString2(record?.url || record?.extResourceUrl)
-      }));
+      try {
+        const result = await request(ctx.accessToken, `${basePath}?category=${encodeURIComponent(category)}`, { signal });
+        return extractRecordArray(result.data).map((record) => ({
+          relationRecordId: asString2(record?.relationRecordId || record?.id),
+          category: asString2(record?.category).trim() || category,
+          projectId: asString2(record?.projectId || record?.repositoryId),
+          businessId: asString2(record?.businessId || record?.branchName || record?.commitSha || record?.mergeRequestId),
+          creator: asString2(record?.creator),
+          gmtCreate: time(record?.gmtCreate),
+          title: asString2(record?.title),
+          url: asString2(record?.url || record?.extResourceUrl)
+        }));
+      } catch (error) {
+        if (error instanceof CodeupError && (error.code === "not-found" || error.details?.status === 400)) {
+          return [];
+        }
+        throw error;
+      }
     }));
     return {
       organizationId: ctx.selectedOrganizationId,
@@ -3187,6 +3194,38 @@ function createToolDefinitions(api) {
               fullName: repository.fullName,
               webUrl: repository.webUrl
             };
+          }
+        }
+        const unresolved = result.records.filter((record) => record.projectId && !record.repository);
+        if (unresolved.length > 0) {
+          try {
+            const ctx = await api.resolveContext(organizationArgs(config, args));
+            if (ctx.selectedOrganizationId) {
+              const repoResult = await api.repositories({
+                token: requireToken(config),
+                organizationId: ctx.selectedOrganizationId,
+                issueId: text(args.workitemId)
+              });
+              const repositories = Array.isArray(repoResult.repositories) ? repoResult.repositories : [];
+              for (const record of unresolved) {
+                const projectId = text(record.projectId);
+                const shortName = projectId.split("/").filter(Boolean).pop() || projectId;
+                const repository = repositories.find((candidate) => {
+                  const id = text(candidate?.id);
+                  const fullName = text(candidate?.fullName || candidate?.pathWithNamespace);
+                  const name = text(candidate?.name);
+                  return id && id === projectId || fullName && (fullName === projectId || projectId.endsWith(`/${fullName}`) || fullName.endsWith(`/${projectId}`)) || name && (name === shortName || name === projectId);
+                });
+                if (!repository) continue;
+                record.repository = {
+                  id: repository.id,
+                  name: repository.name,
+                  fullName: repository.fullName,
+                  webUrl: repository.webUrl
+                };
+              }
+            }
+          } catch {
           }
         }
         return result;

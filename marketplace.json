@@ -4,7 +4,7 @@
     {
       "name": "zcode-codeup-workbench",
       "source": "./codeup",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "description": "云效 Codeup 工作台：在 ZCode 中查看、创建和修改工作项，关联分支/提交/合并请求与代码库，并浏览代码库和合并请求。",
       "displayName": "云效 Codeup 工作台",
       "displayName_i18n": {

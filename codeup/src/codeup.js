@@ -1945,17 +1945,25 @@ export function createCodeupApi(fetchImpl = globalThis.fetch, options = {}) {
     }
     const basePath = `/oapi/v1/projex/organizations/${encodeURIComponent(ctx.selectedOrganizationId)}/workitems/${encodeURIComponent(asString(workitemId).trim())}/extRelationRecords`
     const settled = await Promise.all(requestedCategories.map(async (category) => {
-      const result = await request(ctx.accessToken, `${basePath}?category=${encodeURIComponent(category)}`, { signal })
-      return extractRecordArray(result.data).map(record => ({
-        relationRecordId: asString(record?.relationRecordId || record?.id),
-        category: asString(record?.category).trim() || category,
-        projectId: asString(record?.projectId || record?.repositoryId),
-        businessId: asString(record?.businessId || record?.branchName || record?.commitSha || record?.mergeRequestId),
-        creator: asString(record?.creator),
-        gmtCreate: time(record?.gmtCreate),
-        title: asString(record?.title),
-        url: asString(record?.url || record?.extResourceUrl),
-      }))
+      try {
+        const result = await request(ctx.accessToken, `${basePath}?category=${encodeURIComponent(category)}`, { signal })
+        return extractRecordArray(result.data).map(record => ({
+          relationRecordId: asString(record?.relationRecordId || record?.id),
+          category: asString(record?.category).trim() || category,
+          projectId: asString(record?.projectId || record?.repositoryId),
+          businessId: asString(record?.businessId || record?.branchName || record?.commitSha || record?.mergeRequestId),
+          creator: asString(record?.creator),
+          gmtCreate: time(record?.gmtCreate),
+          title: asString(record?.title),
+          url: asString(record?.url || record?.extResourceUrl),
+        }))
+      } catch (error) {
+        // 某个关联类型不被支持或不存在时不应导致其他类型的关联全部丢失。
+        if (error instanceof CodeupError && (error.code === 'not-found' || error.details?.status === 400)) {
+          return []
+        }
+        throw error
+      }
     }))
     return {
       organizationId: ctx.selectedOrganizationId,
