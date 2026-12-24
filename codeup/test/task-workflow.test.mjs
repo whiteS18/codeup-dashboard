@@ -304,6 +304,113 @@ test('reviewSubmit verifies report and advances order status; rejects wrong bran
   assert.equal(accepted.status, '待确认')
 })
 
+test('integration parent and slice dsh prompts route review through main Agent instead of child-spawned CLI', async () => {
+  const svc = createService()
+  const parent = await svc.renderPreview({
+    workflowId: 'preview-zcode-parent',
+    workitemId: 'wi-1',
+    mode: 'integration',
+    integrationRole: 'parent',
+    featureSlug: 'zcode-review-demo',
+    integrationBranch: 'feat/zcode-review-demo',
+  })
+  assert.ok(parent.renderedPrompt.includes('主 Agent 切片评审闭环'))
+  assert.ok(parent.renderedPrompt.includes('codeup_review_submit'))
+  assert.ok(parent.renderedPrompt.includes('严禁用 zcode.cjs -p'))
+  assert.equal(extractBodyFromRendered(parent.renderedPrompt).startsWith('/grill-with-docs') || extractBodyFromRendered(parent.renderedPrompt).startsWith('请按 Matt Pocock'), true)
+
+  const slice = await svc.renderPreview({
+    workflowId: 'preview-zcode-slice',
+    workitemId: 'wi-1',
+    kind: 'task-start',
+    mode: 'integration',
+    integrationRole: 'slice',
+    featureSlug: 'zcode-review-demo',
+    integrationBranch: 'feat/zcode-review-demo',
+    sliceId: 's1',
+    sliceBranch: 'feat/zcode-review-demo-s1',
+  })
+  assert.ok(slice.renderedPrompt.includes('slice 角色判定与交还主 Agent'))
+  assert.ok(slice.renderedPrompt.includes('派评交接动作（ZCode 子代理边界'))
+  assert.ok(slice.renderedPrompt.includes('交还主 Agent'))
+  assert.ok(!slice.renderedPrompt.includes('派评动作（立即执行，严禁只「等待」）：'), 'DSH child-spawn action must be replaced')
+  assert.ok(slice.renderedPrompt.includes('评审上下文约束：'), 'reviewer prompt carries inline anti-nesting rule')
+  assert.ok(slice.renderedPrompt.includes('【评审者提示词——原样转交'), 'reviewer template kept for handoff to main Agent')
+  assert.equal(slice.renderedPrompt.split('【v3 运行边界').length, 2)
+  assert.equal(extractBodyFromRendered(slice.renderedPrompt).includes('slice 角色判定与交还主 Agent'), false, 'ZCode rules stay in boundary block')
+
+  const coreSlice = await svc.renderPreview({
+    workflowId: 'preview-core-slice',
+    workitemId: 'wi-1',
+    kind: 'task-start',
+    variant: 'core',
+    mode: 'integration',
+    integrationRole: 'slice',
+    featureSlug: 'zcode-review-demo',
+    sliceId: 's2',
+  })
+  assert.ok(!coreSlice.renderedPrompt.includes('slice 角色判定与交还主 Agent'))
+  assert.ok(!coreSlice.renderedPrompt.includes('ZCode 评审工具映射'))
+})
+
+test('promptRender persists slice workspacePath and reviewSubmit auto-advances from 研发中', async () => {
+  const svc = createService()
+  const prep = await svc.prepareDispatch({
+    workflowId: 'zcode-slice-flow-wi',
+    workitemId: 'wi-1',
+    worktreeBranch: 'feat/zcode-flow',
+    repositoryIds: ['repo-1'],
+  })
+  const branch = 'feat/zcode-slice-flow-s1'
+  // Point the order at a real slice branch worktree so reviewSubmit HEAD check uses it.
+  const slicePrep = await svc.prepareDispatch({
+    workflowId: 'zcode-slice-flow-slice',
+    workitemId: 'wi-1',
+    kind: 'task-start',
+    mode: 'integration',
+    integrationRole: 'slice',
+    featureSlug: 'zcode-flow',
+    integrationBranch: 'feat/zcode-flow',
+    sliceId: 's1',
+    sliceBranch: branch,
+    baseBranch: 'origin/master',
+    repositoryIds: ['repo-1'],
+  })
+  assert.ok(slicePrep.workspacePath, prep.workspacePath ? 'prepared workspace exists' : '')
+  const rendered = await svc.promptRender({
+    workflowId: slicePrep.workflowId,
+    workitemId: 'wi-1',
+    mode: 'integration',
+    integrationRole: 'slice',
+    featureSlug: 'zcode-flow',
+    integrationBranch: 'feat/zcode-flow',
+    sliceId: 's1',
+    sliceBranch: branch,
+    baseBranch: 'origin/master',
+    workspacePath: slicePrep.workspacePath,
+  })
+  assert.equal(rendered.status, '研发中')
+  const savedOrder = JSON.parse(await readFile(rendered.orderFile, 'utf8'))
+  assert.equal(savedOrder.workspace.path, slicePrep.workspacePath)
+  assert.equal(savedOrder.workspace.branch, branch)
+  assert.ok(savedOrder.prompt.rendered.includes(`- 工作目录：${slicePrep.workspacePath}`))
+
+  const head = (await git(['rev-parse', 'HEAD'], { cwd: slicePrep.workspacePath })).stdout.trim()
+  const goodReport = [
+    `评审分支：${branch}    评审时 HEAD：${head}`,
+    '- 结论：pass',
+    '- 复跑证据：npm test 全部通过',
+    '- git status 前后：一致',
+    '- 是否触发熔断：否',
+    '- 交付建议：允许合入 test',
+  ].join('\n')
+  const accepted = await svc.reviewSubmit({ workflowId: slicePrep.workflowId, reportText: goodReport })
+  assert.equal(accepted.accepted, true, JSON.stringify(accepted.verification))
+  assert.equal(accepted.status, '待确认')
+  const afterReview = JSON.parse(await readFile(rendered.orderFile, 'utf8'))
+  assert.ok(afterReview.statusHistory.some(h => h.to === '待质量评审'), 'order passed through 待质量评审')
+})
+
 test('prepareDispatch writes orders/prompts under target project .agent-workflows and migrates legacy files non-destructively', async () => {
   const projectRoot = path.join(tmpRoot, 'home-for-orders')
   const legacyDir = path.join(tmpRoot, 'legacy-state')

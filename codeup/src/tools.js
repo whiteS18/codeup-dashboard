@@ -879,6 +879,9 @@ export function createToolDefinitions(api) {
   ]
   const taskWorkflowProps = {
     workitemId: { type: 'string', description: '工作项唯一标识。' },
+    workflowId: { type: 'string', description: '指定派工单 ID（可选；默认按工作项编号生成，主 Agent 重复渲染同一切片时可传同一 workflowId 复用派工单）。' },
+    status: { type: 'string', enum: ['待派发', '研发中', '待质量评审', '整改中', '已阻塞'], description: '提示词与派工单目标状态（可选；slice 首次 prompt_render 默认落为「研发中」，提交评审报告时 review_submit 也会自动从研发中推进到待质量评审）。' },
+    blockedBy: { type: 'array', items: { type: 'string' }, description: 'integration slice 依赖的 sliceId 列表（可选）。' },
     organizationId: organizationIdProperty,
     kind: { type: 'string', enum: ['task-start', 'task-continue', 'task-auto'], description: '任务提示词类型；task-auto 按工作项状态阶段自动判断。' },
     variant: { type: 'string', enum: ['dsh', 'core', 'bot'], description: '规范变体：dsh=独立只读 subagent 评审，core=会话内 /code-review，bot=独立 bot 评审。' },
@@ -925,7 +928,7 @@ export function createToolDefinitions(api) {
     {
       name: 'codeup_prompt_render',
       title: '渲染并落盘派工单提示词（对应 prompt_render）',
-      description: '等同 git-workflow-mcp 的 prompt_render 工具：按真源模板、变体、施工模式与派工单状态渲染提示词，写入派工单并返回 renderedPrompt、workflowId、orderFile。integration 模式下子代理派发也使用本工具。',
+      description: '等同 git-workflow-mcp 的 prompt_render 工具（ZCode 适配版）：按真源模板、变体、施工模式与派工单状态渲染提示词并写入派工单，返回 renderedPrompt、promptFile、workflowId、orderFile。integration 模式下主 Agent 派生 slice 施工子代理前调用本工具（传 mode="integration"、integrationRole="slice" 及 codeup_workspace_prepare 返回的 workspacePath，使评审 HEAD 校验能读到正确 worktree）；dsh 切片提示词已内置「子代理完工交还主 Agent、由主 Agent 用 Agent 工具另派评审子代理」规则。',
       inputSchema: jsonSchema(taskWorkflowProps, ['workitemId']),
       async handler(cfg, args) {
         return createTaskWorkflowService({ config: cfg, api }).promptRender(args)
@@ -956,7 +959,7 @@ export function createToolDefinitions(api) {
     {
       name: 'codeup_review_submit',
       title: '提交质量评审报告（对应 review_submit）',
-      description: '等同 git-workflow-mcp 的 review_submit 工具：校验四级评审报告格式、评审分支与当前 HEAD/git status 一致性，通过后自动推进派工单状态。当提示词要求调用 git-workflow-mcp 的 review_submit 时使用本工具（workflowId 用派工单 ID，reportText 用评审报告原文）。',
+      description: '等同 git-workflow-mcp 的 review_submit 工具：校验四级评审报告格式、评审分支与当前 HEAD/git status 一致性，通过后自动推进派工单状态（若仍为「研发中/待派发」会自动先流转到「待质量评审」）。由主 Agent 或独立施工根会话在收到 Agent 评审子代理报告后调用；严禁由施工子代理自行评审，严禁用 zcode.cjs -p 代替评审子代理。',
       inputSchema: jsonSchema({
         workflowId: { type: 'string', description: '派工单 ID（workflowId）。' },
         reportText: { type: 'string', description: '四级结论评审报告完整原文。' },

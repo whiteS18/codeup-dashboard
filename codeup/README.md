@@ -57,7 +57,8 @@
 提示词中引用的 DSH 工具在本插件中已有对应实现：
 
 - 云效 `update_work_item` → 本插件 `codeup_update_work_item`（`status` 传状态 ID，先用 `codeup_get_workitem_workflow` 查「开发中」对应的 ID）。
-- `git-workflow-mcp` 的 `review_submit` / `workspace_prepare` / `prompt_render` → 本插件 `codeup_review_submit` / `codeup_workspace_prepare` / `codeup_prompt_render`（`review_submit` 同样做四级报告字段、评审分支与 HEAD 一致性校验并自动推进派工单状态）。
+- `git-workflow-mcp` 的 `review_submit` / `workspace_prepare` / `prompt_render` → 本插件 `codeup_review_submit` / `codeup_workspace_prepare` / `codeup_prompt_render`（`review_submit` 同样做四级报告字段、评审分支与 HEAD 一致性校验并自动推进派工单状态，派工单仍为「研发中/待派发」时会自动先流转到「待质量评审」）。
+- **ZCode integration 评审拓扑（dsh）**：主 Agent 通过 `codeup_workspace_prepare` + `codeup_prompt_render`（传入返回的 `workspacePath`）准备切片派工单，再用 ZCode 内置 `Agent` 工具派生 slice 施工子代理。由于 ZCode 派生的子代理不再持有 `Agent` 工具，切片提示词已将 DSH 的「施工会话立即 spawn 评审」替换为「施工子代理本地 commit 后交还主 Agent 并结束」；主 Agent 收到返回后再用 `Agent` 工具另建独立只读评审子代理，拿到四级报告后调用 `codeup_review_submit` 闭环（`needs_changes` 则派整改子代理修复后重新派评审子代理复审）。评审子代理在自身上下文内完成 standards/spec 两轴检查，施工与评审环节均严禁退化为 `zcode.cjs -p` 外部进程或 `CreateSession` 根会话。`core` / `bot` 变体保持原模板口径不变。
 
 ## MCP 工具列表
 
