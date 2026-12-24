@@ -1,4 +1,5 @@
 import { App } from '@modelcontextprotocol/ext-apps'
+import { workItemMetaRows } from './workitem-meta.js'
 
 const PANEL_NAME = 'zcode-codeup-workbench'
 const PANEL_VERSION = '0.1.0'
@@ -488,20 +489,6 @@ async function loadModalMembers(modal) {
   }
 }
 
-function detailCustomFieldEntries(item) {
-  const standardLabels = new Set(['负责人', '创建人', '参与人', '抄送', '工作项类型', '所属项目', '更新时间'])
-  const fields = Array.isArray(item.customFieldValues) ? item.customFieldValues : []
-  return fields
-    .map((field) => {
-      const label = String(field?.fieldName || field?.fieldId || '').trim()
-      if (!label || standardLabels.has(label)) return null
-      const values = (field.values || []).map(value => value.displayValue || value.identifier).filter(Boolean)
-      if (values.length === 0) return null
-      return [label, values.join('、')]
-    })
-    .filter(Boolean)
-}
-
 function relationRepoInfo(record) {
   const direct = record?.repository || null
   const projectId = String(record?.projectId || '').trim()
@@ -621,19 +608,8 @@ function detailHtml() {
   }
   const statusName = item.status?.displayName || item.status?.name || ''
   const webUrl = workitemWebUrl(item)
-  const participants = (item.participants || []).map(person => person.name || person.id).filter(Boolean)
-  const trackers = (item.trackers || []).map(person => person.name || person.id).filter(Boolean)
   const labels = (item.labels || []).map(label => label.name).filter(Boolean)
-  const meta = [
-    ['负责人', item.assignedTo?.name || '未分配'],
-    ['创建人', item.creator?.name || ''],
-    ['参与人', participants.join('、') || '—'],
-    ['抄送', trackers.join('、') || '—'],
-    ['工作项类型', item.workitemType?.name || item.categoryId || ''],
-    ['所属项目', item.space?.name || ''],
-    ['更新时间', fmtTime(item.gmtModified)],
-    ...detailCustomFieldEntries(item),
-  ].filter(([, value]) => value !== '')
+  const meta = workItemMetaRows(item, fmtTime)
   return `
     <div class="detail-card">
       <h2 class="detail-title">${esc(item.subject || item.title || item.id)}</h2>
