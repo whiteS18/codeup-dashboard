@@ -23,17 +23,17 @@
 2. `codeup_get_work_item_repositories` 根据上述关联记录（`projectId`）以及自定义字段（仓库 URL / ID / 路径）反查并去重出关联仓库列表；
 3. 创建合并请求时可传 `workItemIds` 建立工作项 → 合并请求 → 仓库的关联。
 
-## 安装（本地开发市场）
+## 安装（GitHub 市场）
 
-本地测试市场清单：`../marketplace.json`（市场名 `dev-draft-5471e643-0ab1-4f69-9cd4-0c74dd06bb33-3c10b5e3`，插件 ID `zcode-codeup-workbench@dev-draft-5471e643-0ab1-4f69-9cd4-0c74dd06bb33-3c10b5e3`）。
+仓库根目录是插件市场（`marketplace.json`，市场名 `codeup-dev`），插件源码位于 `codeup/`；市场清单与插件文件仅维护在 `zcode` 分支。
 
-1. 打开 ZCode「插件市场 → 添加 → 添加插件市场」，粘贴市场根目录：
-   `C:\Users\scw\.zcode\workspace\draft-5471e643-0ab1-4f69-9cd4-0c74dd06bb33\plugins`
-2. 在「个人 → dev-draft-5471e643-0ab1-4f69-9cd4-0c74dd06bb33-3c10b5e3」中找到「云效 Codeup 工作台」，点击安装。
-3. 打开 **设置 → 插件 → 云效 Codeup 工作台**，填写：
+1. 打开 ZCode「设置 → 插件管理 → 发现 → +（添加插件市场）」。
+2. 输入 GitHub 仓库与分支：`whiteS18/codeup-dashboard#zcode`（支持 `owner/repo#ref` 形式），添加市场 `codeup-dev`。
+3. 在 `codeup-dev` 市场中找到「云效 Codeup 工作台」，点击安装。
+4. 打开 **设置 → 插件 → 云效 Codeup 工作台**，填写：
    - 云效访问令牌（`access_token`，敏感字段，必填）：云效「个人设置 → 个人访问令牌」创建（`pt-` 开头）；也支持 `oat-` 开头的 OAuth 令牌。
    - 云效组织 ID（可选）：留空自动使用最近使用的组织。
-4. 新建任务后，从侧边栏打开「云效 Codeup 工作台」面板，或直接让 Agent 使用 `codeup_*` 工具。
+5. 新建任务后，从侧边栏打开「云效 Codeup 工作台」面板，或直接让 Agent 使用 `codeup_*` 工具。
 
 ## 面板功能
 
@@ -58,11 +58,15 @@
 
 ## 开发
 
+以下命令在插件目录 `codeup/` 中执行：
+
 ```bash
 npm install
 npm run build   # 生成 dist/mcp/server.mjs 与 dist/ui/panel.html
 npm test        # 单元测试（mock fetch）与 MCP 协议测试
 ```
+
+发版时需同步更新 `codeup/.zcode-plugin/plugin.json` 与仓库根目录 `marketplace.json` 中的 `version`，并提交 `codeup/dist/`。
 
 - `src/codeup.js`：云效 API 适配层（来自 `dsh-dev-dashboard/src/codeup.js` 的 Codeup 部分并扩展创建/修改/关联/类型/字段/工作流/新建 MR）。
 - `src/rich-text.js`、`src/clone-utils.js`：从 `dsh-dev-dashboard` 复用。
