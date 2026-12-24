@@ -189,7 +189,8 @@ test('MCP server exposes tools and panel resource even without a token', async (
     assert.ok(names.includes('codeup_copy_text'))
     assert.ok(names.includes('codeup_list_project_members'))
     assert.ok(names.includes('codeup_ensure_session_project'))
-    assert.equal(names.length, 28)
+    assert.ok(names.includes('codeup_list_session_models'))
+    assert.equal(names.length, 29)
     const listTool = tools.result.tools.find(tool => tool.name === 'codeup_list_work_items')
     assert.deepEqual(listTool.inputSchema.properties.cursor.type, ['object', 'null'])
     assert.deepEqual(listTool.inputSchema.properties.scope.enum, ['all', 'related', 'assigned', 'participant'])
@@ -208,6 +209,10 @@ test('MCP server exposes tools and panel resource even without a token', async (
     const blocked = await mcp.request('tools/call', { name: 'codeup_list_work_items', arguments: {} })
     assert.equal(blocked.result.isError, true)
     assert.match(blocked.result.content[0].text, /未配置云效访问令牌/)
+
+    const sessionModels = await mcp.request('tools/call', { name: 'codeup_list_session_models', arguments: {} })
+    assert.equal(sessionModels.result.isError, undefined)
+    assert.ok(Array.isArray(sessionModels.result.structuredContent.models))
   } finally {
     mcp.child.kill()
   }

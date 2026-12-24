@@ -51,7 +51,7 @@
 1. 通过 `clone.js` 的 `cloneRepositories` 克隆/复用主仓并准备 git worktree（`exp/` 例外按原逻辑原地准备）。
 2. 写入 `.agent-workflows/<workflowId>.json` 派工单（与 `git-workflow-mcp/workflow-store.mjs` 同一目录与状态机，新建/待派发任务流转为「研发中」，integration 模式同步写入协调记录 `<slug>-integration.json`），并把最终提示词写入同目录 `<workflowId>.prompt.md`。
 3. 发送提示词（若 ZCode 宿主弹出二次确认框，确认即可）：
-   - **新建会话执行（默认）**：ZCode 插件沙箱的 `ui/message` 只支持发往当前会话，因此面板向当前会话发送一条简短派发指令，由当前 Agent 读取 `<workflowId>.prompt.md` 原文，调用 ZCode 内置 `CreateSession` 创建新会话并提交原文、再调 `OpenSession` 打开该会话。若新会话落点不是 `ListProjects` 中的独立项目，会话归属匹配到的项目，实际施工目录由提示词中的「工作目录」边界块指定。若当前环境没有 `CreateSession` 工具，会降级为在当前会话读取原文并在目标工作目录执行。
+   - **新建会话执行（默认）**：ZCode 插件沙箱的 `ui/message` 只支持发往当前会话，因此面板向当前会话发送一条「启动中转」指令。当前会话只负责调用 ZCode 内置 `CreateSession`（若不在直接工具列表中，经 `LocalToolSearch` + `DeferredToolCall` 调用）并 `OpenSession` 打开新会话；`CreateSession` 的 `prompt` 只传一段简短启动引导（第一行即云效任务标题，正文指向 `<workflowId>.prompt.md` 与施工 worktree），由新会话自行 Read 提示词原文全文后开工。同时中转步骤会调用 `RenameSession` 把新会话标题精确设为云效任务标题（避免宿主默认取 prompt 前 50 字截断长标题；即便 RenameSession 失败，prompt 首行也是任务标题）。这样避免当前会话逐字转抄长提示词（可将中转等待从近 1 分钟缩短到数秒 + 新会话冷启动），也杜绝转抄改写；指令明确禁止“降级在当前会话执行”兜底。新会话运行时冷启动期间（约 10~60 秒）界面短暂停留在当前会话属正常现象，且 `CreateSession` 本身不抢占焦点，随后由 `OpenSession` 打开。若发送失败需要复制到剪贴板兜底，复制的是任务提示词原文 `prepared.prompt`（而非中转指令），供用户在目标项目手动新建会话粘贴执行。选择「新建会话执行」时弹窗还提供「新会话模型」和「新会话思考等级」下拉框（数据来自免 token 的 `codeup_list_session_models` 工具，解析本机 `provider_config.json` 与内置模型目录 `optionSpecs.reasoningLevel.values`，与宿主 `ListModels` 规则一致）；选择后按 `modelId$level` 作为 `CreateSession` 的 `model` 参数传入（留空默认模型则不传 `model`）。若旧 MCP 进程尚未重启加载新工具，弹窗自动降级为手动输入模型 ID 与思考等级。
    - **当前会话直接执行**：把完整提示词直接发送到当前 ZCode 对话，由当前 Agent 在指定工作目录中施工。
 
 提示词中引用的 DSH 工具在本插件中已有对应实现：

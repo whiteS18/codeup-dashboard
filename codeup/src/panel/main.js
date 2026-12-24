@@ -1721,6 +1721,7 @@ function openTaskDispatchModal() {
   state.modal = {
     type: 'task-dispatch',
     workitemId: item.id,
+    subject: String(item.subject || '').trim(),
     workitemLabel: `${item.serialNumber || item.id} ${item.subject || ''}`.trim(),
     organizationId: state.orgId,
     kind: isContinueStatus(item) ? 'task-continue' : 'task-start',
@@ -1728,6 +1729,11 @@ function openTaskDispatchModal() {
     mode: 'direct',
     delivery: 'new-session',
     sessionProjectName: 'agent-home',
+    sessionModel: state.dispatchModelPrefs?.model || '',
+    sessionReasoningLevel: state.dispatchModelPrefs?.level || '',
+    sessionModelOptions: [],
+    sessionModelOptionsLoading: false,
+    sessionModelOptionsError: '',
     baseBranch: '',
     worktreeBranch: '',
     baseBranchManual: false,
@@ -1765,6 +1771,24 @@ function openTaskDispatchModal() {
   }
   renderModal()
   refreshTaskPromptPreview(state.modal, { syncFields: true, rerender: true }).catch(() => {})
+  loadSessionModelOptions(state.modal)
+}
+
+async function loadSessionModelOptions(modal) {
+  if (!modal || modal.sessionModelOptionsLoading) return
+  modal.sessionModelOptionsLoading = true
+  modal.sessionModelOptionsError = ''
+  if (state.modal === modal) renderModal()
+  try {
+    const result = await callTool('codeup_list_session_models', {}, { timeout: 30000 })
+    modal.sessionModelOptions = Array.isArray(result?.models) ? result.models : []
+  } catch (error) {
+    modal.sessionModelOptions = []
+    modal.sessionModelOptionsError = error?.message || '未知原因'
+  } finally {
+    modal.sessionModelOptionsLoading = false
+    if (state.modal === modal && !modal.submitting) renderModal()
+  }
 }
 
 function updateTaskPreviewDom(modal) {
@@ -1948,6 +1972,7 @@ function taskPromptPreviewHtml(modal) {
           <label for="task-session-project">目标会话项目（不存在自动创建）</label>
           <input class="input" id="task-session-project" data-task-field="sessionProjectName" value="${esc(modal.sessionProjectName)}" placeholder="agent-home" />
         </div>
+        ${modal.delivery === 'new-session' ? renderSessionModelFields(modal) : ''}
         <div class="form-row">
           <label for="task-base-branch">基线分支</label>
           <input class="input" id="task-base-branch" data-task-field="baseBranch" value="${esc(modal.baseBranch)}" placeholder="origin/master" />
@@ -1985,48 +2010,139 @@ function taskPromptPreviewHtml(modal) {
         </div>
         <textarea class="textarea task-prompt-textarea" id="task-prompt-preview" spellcheck="false" placeholder="正在生成提示词预览…">${esc(modal.promptDraft)}</textarea>
       </div>
-      <div class="task-dispatch-note">确认后插件会先准备 worktree 并写入派工单，再通过 ZCode 宿主发送消息（若宿主弹出二次确认框，确认即可）。提示词与 DSH 同源，由 git-workflow-mcp 真源实时渲染。</div>
+      <div class="task-dispatch-note">确认后插件会先准备 worktree 并写入派工单，再发送消息（若宿主弹出二次确认框，确认即可）。选择「新建会话执行」时，当前会话仅作启动中转（调用 CreateSession 创建独立新会话、按云效任务标题重命名并 OpenSession 打开），任务由新会话自行读取提示词原文开工；新会话冷启动期间界面短暂停留在当前会话属正常现象。提示词与 DSH 同源，由 git-workflow-mcp 真源实时渲染。</div>
   `
 }
 
-function buildNewSessionDispatchMessage(prepared, fallbackProjectName = 'agent-home') {
+function resolveCreateSessionModelArg(sessionModel, sessionReasoningLevel, modelOptions = []) {
+  const raw = String(sessionModel || '').trim()
+  if (!raw) return ''
+  const base = raw.split('$')[0].trim()
+  const selected = (modelOptions || []).find(m => m.id === base)
+  const rawLevel = raw.includes('$') ? raw.slice(raw.indexOf('$') + 1).trim() : ''
+  const level = String(sessionReasoningLevel || '').trim() || rawLevel || selected?.defaultReasoningLevel || ''
+  return level ? `${base}$${level}` : base
+}
+
+function renderSessionModelFields(modal) {
+  const manualMode = Boolean(modal.sessionModelOptionsError)
+  const selectedModel = (modal.sessionModelOptions || []).find(m => m.id === modal.sessionModel)
+
+  let modelControl
+  if (manualMode) {
+    modelControl = `<input class="input" id="task-session-model" data-task-field="sessionModel" value="${esc(modal.sessionModel)}" placeholder="留空用默认模型；或填 provider/model" ${modal.submitting ? 'disabled' : ''} />`
+  } else {
+    const knownIds = new Set(modal.sessionModelOptions.map(m => m.id))
+    const extraOption = modal.sessionModel && !knownIds.has(modal.sessionModel)
+      ? `<option value="${esc(modal.sessionModel)}" selected>${esc(modal.sessionModel)}（自定义）</option>`
+      : ''
+    const opts = modal.sessionModelOptions
+      .map(m => `<option value="${esc(m.id)}"${modal.sessionModel === m.id ? ' selected' : ''}>${esc(m.id)}</option>`)
+      .join('')
+    modelControl = `<select class="select" id="task-session-model" data-task-field="sessionModel" ${modal.submitting || modal.sessionModelOptionsLoading ? 'disabled' : ''}>
+      <option value="">默认模型（跟随 ZCode 配置）</option>${opts}${extraOption}
+    </select>`
+  }
+
+  let levelControl
+  if (!modal.sessionModel.trim()) {
+    levelControl = '<select class="select" disabled><option>先选择具体模型后可指定思考等级</option></select>'
+  } else if (manualMode || !selectedModel) {
+    levelControl = `<input class="input" id="task-session-reasoning" data-task-field="sessionReasoningLevel" value="${esc(modal.sessionReasoningLevel)}" placeholder="留空默认/最高档；如 low、high、max" ${modal.submitting ? 'disabled' : ''} />`
+  } else {
+    const levels = Array.isArray(selectedModel.reasoningLevels) ? selectedModel.reasoningLevels : []
+    const extraLevel = modal.sessionReasoningLevel && !levels.includes(modal.sessionReasoningLevel)
+      ? `<option value="${esc(modal.sessionReasoningLevel)}" selected>${esc(modal.sessionReasoningLevel)}</option>`
+      : ''
+    levelControl = `<select class="select" id="task-session-reasoning" data-task-field="sessionReasoningLevel" ${modal.submitting ? 'disabled' : ''}>
+      <option value="">默认思考等级（${esc(selectedModel.defaultReasoningLevel || '模型最高档')}）</option>${levels.map(lv => `<option value="${esc(lv)}"${modal.sessionReasoningLevel === lv ? ' selected' : ''}>${esc(lv)}</option>`).join('')}${extraLevel}
+    </select>`
+  }
+
+  const hint = modal.sessionModelOptionsLoading
+    ? '正在读取本机可用模型列表…'
+    : manualMode
+      ? `未能自动读取模型列表（${esc(modal.sessionModelOptionsError)}），可手动填写模型 ID；重开面板或重启插件服务后可恢复下拉选择。`
+      : '模型与思考等级仅对「新建会话执行」生效（作为 CreateSession 的 model 参数传入，格式 provider/model$level）。'
+
+  return `
+        <div class="form-row">
+          <label for="task-session-model">新会话模型${modal.sessionModelOptionsLoading ? '（读取中…）' : ''}</label>
+          ${modelControl}
+        </div>
+        <div class="form-row">
+          <label for="task-session-reasoning">新会话思考等级</label>
+          ${levelControl}
+        </div>
+        <div class="muted small" style="grid-column: 1 / -1; margin-top: -4px;">${hint}</div>
+  `
+}
+
+function buildNewSessionPrompt(prepared, sessionTitle) {
+  return [
+    sessionTitle,
+    '',
+    '【Codeup 工作台任务派发】你是上述任务的独立执行会话。请立即用 Read 工具完整读取任务提示词原文文件：',
+    prepared.promptFile,
+    '该文件是唯一任务真源（含「v3 运行边界与派工约束」、完整任务正文与执行流程）。读取后严格按原文要求立即开工，不要反问或等待确认。',
+    `- 工作目录：${prepared.workspacePath}`,
+    `- 派工单：${prepared.workflowId}（${prepared.orderFile}）`,
+    `- 任务分支 / 基线分支：${prepared.worktreeBranch || '（主仓当前分支）'} / ${prepared.baseBranch}`,
+    '要求：所有代码读写、git 命令与测试都在上述工作目录下执行（用绝对路径或 git -C <工作目录>）。本消息仅作启动引导，具体约束与流程以原文文件内容为准。',
+  ].join('\n')
+}
+
+function buildNewSessionDispatchMessage(prepared, fallbackProjectName = 'agent-home', workItemTitle = '', modelParam = '') {
   const project = prepared.targetProject
   const projectName = project?.name || fallbackProjectName || 'agent-home'
-  const projectHintLines = project
+  const sessionTitle = String(workItemTitle || '').replace(/\s+/g, ' ').trim() || prepared.workflowId || 'Codeup 任务'
+  const projectParamJson = JSON.stringify({
+    kind: 'app',
+    projectId: project?.projectId || '',
+    sourceServerId: project?.sourceServerId || 'local',
+  })
+  const newSessionPrompt = buildNewSessionPrompt(prepared, sessionTitle)
+  const modelParamLine = modelParam
+    ? `   - model 传以下字符串值（原样传入 input.model，含 $ 思考等级后缀）：${JSON.stringify(modelParam)}`
+    : '   - model 参数省略不传（使用宿主配置的默认模型）'
+
+  const step1ProjectAndArgs = project
     ? [
-      `- 目标 ZCode 项目：${projectName}（${project.created ? '本次已由插件新建注册' : '已存在'}）`,
-      `- 目标项目 ID：${project.projectId}`,
-      `- 目标项目根目录：${project.rootPath}`,
+      '1. 调用内置 CreateSession 工具（无需先调 ListProjects，也无需 Read 提示词文件），参数如下：',
+      `   - project 原样传：${projectParamJson}`,
+      `   - prompt 原样传以下字符串值（首行是任务标题，勿增删改写）：${JSON.stringify(newSessionPrompt)}`,
+      modelParamLine,
     ]
     : [
-      `- 目标 ZCode 项目名：${projectName}（插件侧预注册未完成${prepared.targetProjectError ? `：${prepared.targetProjectError}` : ''}，需按下方步骤确保存在）`,
-    ]
-  const resolveProjectStep = project
-    ? [
-      `2. 调用 ListProjects（query 传 "${projectName}"）获取目标项目的 project 对象：优先选 project.projectId === "${project.projectId}" 的项，其次选 title === "${project.name}" 的项；若 ListProjects 暂未返回该项（列表刷新延迟），直接使用 { kind: "app", projectId: "${project.projectId}", sourceServerId: "${project.sourceServerId || 'local'}" }（该 projectId 已在 ZCode 项目注册表中存在）。`,
-    ]
-    : [
-      `2. 确保目标 ZCode 项目 ${projectName} 存在并取得其 project 对象：先调用 ListProjects（query 传 "${projectName}"）并优先选 title === "${projectName}" 的项；若没有匹配项，调用工具列表中名称以 codeup_ensure_session_project 结尾的 MCP 工具（参数 { projectName: "${projectName}" }）自动创建目录并注册项目，取返回的 project（或 { kind: "app", projectId: 返回值.projectId, sourceServerId: "local" }）。若两者都失败，向用户如实报告原因并停止，不要改用其他项目。`,
+      `1. 确保目标 ZCode 项目 ${projectName} 存在并取得 project 引用：先调用 ListProjects（query 传 "${projectName}"）优先选 title === "${projectName}" 的项；若没有，调用名称以 codeup_ensure_session_project 结尾的 MCP 工具（参数 { "projectName": "${projectName}" }）注册后取其 project（或 { kind: "app", projectId: 返回值.projectId, sourceServerId: "local" }）。然后用该 project 和下面的 prompt 调用内置 CreateSession：`,
+      `   - prompt 原样传以下字符串值（首行是任务标题，勿增删改写）：${JSON.stringify(newSessionPrompt)}`,
+      modelParamLine,
     ]
 
   return [
-    '【Codeup 工作台派发指令】工作区与派工单已由插件准备就绪。请通过 ZCode 内置会话工具把下面的任务派发到指定项目（默认 agent-home）的新会话执行，当前会话不要直接施工：',
+    `【Codeup 工作台派发指令】当前会话仅作「启动中转」，本任务必须由新建会话执行。请只做下面几步工具调用，严禁在当前会话读取提示词全文、分析任务需求或修改任何文件：`,
     '',
     `- 派工单 ID：${prepared.workflowId}`,
-    `- 派工单路径：${prepared.orderFile}`,
-    `- 提示词原文文件：${prepared.promptFile}`,
+    `- 会话标题（即云效任务标题）：${sessionTitle}`,
+    `- 新会话模型：${modelParam || '宿主默认（不传 model）'}`,
+    `- 提示词原文文件：${prepared.promptFile}（当前会话不要 Read，新会话启动后会自行读取）`,
     `- 任务施工 worktree：${prepared.workspacePath}`,
-    ...projectHintLines,
-    `- 任务分支 / 基线分支：${prepared.worktreeBranch || '（主仓当前分支）'} / ${prepared.baseBranch}`,
+    `- 目标 ZCode 项目：${projectName}`,
     '',
-    '请依次执行：',
-    `1. 用 Read 工具完整读取「提示词原文文件」（${prepared.promptFile}）的全部内容，这是唯一真源。`,
-    ...resolveProjectStep,
-    '3. 调用内置 CreateSession 工具：project 传第 2 步确定的目标项目对象（必须用该项目，不要用代码仓库对应的项目或当前会话所在项目替代），prompt 传第 1 步 Read 到的文件完整原文（逐字一致，不要概括、删减或改写）。',
-    '4. CreateSession 创建出会话后，调用 OpenSession 在界面中打开该新会话（sessionId 取 CreateSession 结果返回的会话 ID）。',
-    `5. 用一句话向用户汇报新会话 sessionId、目标 ZCode 项目（${projectName}）和派工单 ID。若 CreateSession 返回未受理或错误，如实报告原因，不要盲目重复重建。`,
+    '执行步骤：',
+    `0. 工具准备：CreateSession、RenameSession 与 OpenSession 默认属于 deferred 工具（不在直接工具列表里）。若你的直接工具列表中没有它们，先调用 LocalToolSearch（query 传 "select:CreateSession,RenameSession,OpenSession"）加载，再通过 DeferredToolCall（形如 { name: "CreateSession", input: { ... } }）调用。不要因为直接工具列表里看不到这些工具就认为环境不支持。`,
+    ...step1ProjectAndArgs,
+    '2. CreateSession 返回后，从其结果 session.sessionId（形如 sess_...）取新会话 ID，先调用 RenameSession 把新会话标题设为云效任务标题（input 原样传）：',
+    `   ${JSON.stringify({ sessionId: '替换为第1步返回的sessionId', title: sessionTitle })}（注意把 sessionId 值替换为真实 ID，不要照抄占位文字）`,
+    '   若 RenameSession 调用失败，不要重试超过一次，继续下一步 OpenSession（prompt 首行已包含标题，默认命名通常也已正确）。',
+    '3. 调用 OpenSession（input 传 { "sessionId": "该sessionId" }）在界面中打开该新会话。',
+    `4. 用一句话向用户汇报新会话 sessionId、会话标题（${sessionTitle}）、目标 ZCode 项目（${projectName}）和派工单 ID，然后停止。`,
     '',
-    `说明：新会话的工作区根目录会是目标项目目录（用于加载 ${projectName} 的全局规则、AGENTS.md、ROUTER.md 等），实际代码施工由提示词原文与派工单引导到上述任务 worktree 中完成。若当前环境没有 CreateSession / OpenSession 工具，请改为直接用 Read 读取提示词原文文件，并在工作目录 ${prepared.workspacePath} 下按原文要求执行。`,
+    '注意事项（重要）：',
+    '- CreateSession 需要等待新会话运行时冷启动并接纳首条输入，可能耗时 10~60 秒才返回；等待期间界面仍停留在当前会话、而新会话已在后台启动，均属正常现象。请耐心等待返回，严禁因等待或超时盲目重复调用 CreateSession。',
+    `- 若 CreateSession 报目标项目不存在或 project 无效，再调用 ListProjects（query 传 "${projectName}"）核对，或调用 codeup_ensure_session_project 后重试一次；若 OpenSession 未生效，汇报时附上 sessionId 方便手动打开。`,
+    `- 若 CreateSession 报 model 或思考等级（$后缀）不被识别/不匹配，调用 ListModels 核对当前合法模型 id 与 reasoningLevels，将该模型修正为最接近的合法组合后重试一次；仍失败则如实报告，不要静默换成无关模型。`,
+    '- 严禁降级在当前会话执行任务：即使 CreateSession 调用失败或当前环境确实不支持 CreateSession，也只能向用户如实报告原因并停止，绝不允许自己 Read 提示词原文后在当前会话施工。',
   ].join('\n')
 }
 
@@ -2067,10 +2183,15 @@ async function submitTaskDispatch(modal) {
   }
   if (state.modal !== modal) return
 
-  modal.submitStage = '工作区已就绪，正在发送任务提示词…'
+  modal.submitStage = modal.delivery === 'new-session'
+    ? '工作区已就绪，正在发送新会话启动指令…'
+    : '工作区已就绪，正在发送任务提示词…'
   renderModal()
+  const modelParam = modal.delivery === 'new-session'
+    ? resolveCreateSessionModelArg(modal.sessionModel, modal.sessionReasoningLevel, modal.sessionModelOptions)
+    : ''
   const textToSend = modal.delivery === 'new-session'
-    ? buildNewSessionDispatchMessage(prepared, (modal.sessionProjectName || '').trim() || 'agent-home')
+    ? buildNewSessionDispatchMessage(prepared, (modal.sessionProjectName || '').trim() || 'agent-home', modal.subject, modelParam)
     : prepared.prompt
   try {
     await sendTextToChat(textToSend)
@@ -2080,6 +2201,12 @@ async function submitTaskDispatch(modal) {
     const cancelled = /cancel|取消/i.test(String(error?.message || error || ''))
     if (cancelled) {
       modal.error = `已在宿主确认框中取消发送。派工单 ${prepared.workflowId} 与 worktree 已准备好，可重新点击「确认准备并派发」发送。`
+      renderModal()
+      return
+    }
+    if (modal.delivery === 'new-session') {
+      const copied = await copyText(prepared.prompt)
+      modal.error = `无法发送到当前会话（${error?.message || '未知原因'}）${copied ? `。已复制「任务提示词原文」到剪贴板，请在目标项目（${(modal.sessionProjectName || '').trim() || 'agent-home'}）手动新建会话并粘贴执行` : `。提示词原文文件已写入：${prepared.promptFile}，请在目标项目新建会话中让其读取执行`}。`
       renderModal()
       return
     }
@@ -2096,7 +2223,7 @@ async function submitTaskDispatch(modal) {
     ? `；注意有 ${prepared.failedRepos.length} 个仓库未成功准备（${prepared.failedRepos.map(item => item.name).join('、')}）`
     : ''
   toast(modal.delivery === 'new-session'
-    ? `已写入派工单 ${prepared.workflowId} 并发起新会话派发（目标项目：${prepared.targetProject?.name || modal.sessionProjectName || 'agent-home'}，当前会话 Agent 将通过 CreateSession 创建任务会话）${failedNote}。`
+    ? `已写入派工单 ${prepared.workflowId} 并发起新会话派发（目标项目：${prepared.targetProject?.name || modal.sessionProjectName || 'agent-home'}）。当前会话仅调用 CreateSession 做启动中转（新会话冷启动约需数十秒，期间界面短暂停留在当前会话属正常），任务将在新会话执行${failedNote}。`
     : `已写入派工单 ${prepared.workflowId}，提示词已发送到当前 ZCode 对话${failedNote}。`, Boolean(prepared.failedRepos?.length))
 }
 
@@ -2573,7 +2700,7 @@ function bindEvents() {
       const field = target.dataset.taskField
       if (target.type === 'checkbox' || target.tagName === 'SELECT') return
       modal[field] = target.value
-      if (field === 'sessionProjectName') return
+      if (field === 'sessionProjectName' || field === 'sessionModel' || field === 'sessionReasoningLevel') return
       if (field === 'baseBranch') modal.baseBranchManual = true
       if (field === 'worktreeBranch') modal.worktreeBranchManual = true
       modal.promptEdited = false
@@ -2641,11 +2768,34 @@ function bindEvents() {
       state.modal[target.dataset.taskCheck] = target.checked
       return
     }
+    if (target.matches && target.matches('input[data-task-field]') && state.modal?.type === 'task-dispatch') {
+      const modal = state.modal
+      const field = target.dataset.taskField
+      if (field === 'sessionModel' || field === 'sessionReasoningLevel') {
+        modal[field] = target.value.trim()
+        state.dispatchModelPrefs = { model: modal.sessionModel, level: modal.sessionReasoningLevel }
+        if (field === 'sessionModel') renderModal()
+        return
+      }
+    }
     if (target.matches && target.matches('select[data-task-field]') && state.modal?.type === 'task-dispatch') {
       const modal = state.modal
       const field = target.dataset.taskField
       modal[field] = target.value
-      if (field === 'delivery') return
+      if (field === 'delivery') {
+        renderModal()
+        return
+      }
+      if (field === 'sessionModel') {
+        modal.sessionReasoningLevel = ''
+        state.dispatchModelPrefs = { model: modal.sessionModel, level: '' }
+        renderModal()
+        return
+      }
+      if (field === 'sessionReasoningLevel') {
+        state.dispatchModelPrefs = { model: modal.sessionModel, level: modal.sessionReasoningLevel }
+        return
+      }
       if (field === 'mode') {
         modal.worktreeBranchManual = false
         modal.baseBranchManual = false

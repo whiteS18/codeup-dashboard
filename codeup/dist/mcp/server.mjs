@@ -1085,17 +1085,17 @@ function normalizeRepository(rawRepo, fallbackUrl = "", organizationId = "") {
     const httpUrl2 = normalizeCodeupHttpUrl(fallbackUrl);
     const sshUrl2 = isSshGitUrl(fallbackUrl) ? asString2(fallbackUrl).trim() : "";
     const cloneUrl = httpUrl2 || sshUrl2;
-    const path4 = dirNameFromUrl(cloneUrl || fallbackUrl);
-    if (!cloneUrl || !path4) return null;
+    const path5 = dirNameFromUrl(cloneUrl || fallbackUrl);
+    if (!cloneUrl || !path5) return null;
     const pathWithNamespace2 = extractCodeupRepoPathFromUrl(fallbackUrl);
     const owner2 = pathWithNamespace2.includes("/") ? pathWithNamespace2.split("/")[0] : "";
     return {
       id: "",
       organizationId: asString2(organizationId).trim(),
-      name: path4,
-      path: path4,
+      name: path5,
+      path: path5,
       pathWithNamespace: pathWithNamespace2,
-      fullName: pathWithNamespace2 || path4,
+      fullName: pathWithNamespace2 || path5,
       owner: owner2,
       description: "",
       visibility: "",
@@ -1130,18 +1130,18 @@ function normalizeRepository(rawRepo, fallbackUrl = "", organizationId = "") {
     httpUrl = normalizeCodeupHttpUrl(fallbackUrl);
   }
   const sshUrl = asString2(rawRepo.sshUrlToRepo).trim() || asString2(rawRepo.sshUrlToRepository).trim() || (isSshGitUrl(fallbackUrl) ? asString2(fallbackUrl).trim() : "");
-  const path3 = sanitizeRepoDirName(rawRepo.path) || sanitizeRepoDirName(pathWithNamespace.split("/").pop()) || dirNameFromUrl(httpUrl || sshUrl || webUrl || fallbackUrl) || sanitizeRepoDirName(rawRepo.name);
-  if (!httpUrl && !sshUrl || !path3) return null;
-  const name = asString2(rawRepo.name).trim() || path3;
+  const path4 = sanitizeRepoDirName(rawRepo.path) || sanitizeRepoDirName(pathWithNamespace.split("/").pop()) || dirNameFromUrl(httpUrl || sshUrl || webUrl || fallbackUrl) || sanitizeRepoDirName(rawRepo.name);
+  if (!httpUrl && !sshUrl || !path4) return null;
+  const name = asString2(rawRepo.name).trim() || path4;
   const owner = asString2(rawRepo.namespace?.path || rawRepo.namespace?.name).trim() || (pathWithNamespace.includes("/") ? pathWithNamespace.split("/")[0] : "");
   const starCount = Number.isInteger(rawRepo.starCount) ? rawRepo.starCount : null;
   const forkCount = Number.isInteger(rawRepo.forksCount) ? rawRepo.forksCount : null;
   const openIssuesCount = Number.isInteger(rawRepo.openIssuesCount) ? rawRepo.openIssuesCount : null;
   return {
-    id: asString2(rawRepo.id).trim() || pathWithNamespace || path3,
+    id: asString2(rawRepo.id).trim() || pathWithNamespace || path4,
     organizationId: asString2(organizationId).trim(),
     name,
-    path: path3,
+    path: path4,
     pathWithNamespace,
     fullName: pathWithNamespace || name,
     owner,
@@ -1166,10 +1166,10 @@ function createCodeupApi(fetchImpl = globalThis.fetch, options = {}) {
     throw new CodeupError("fetch-unavailable", "\u5F53\u524D\u73AF\u5883\u4E0D\u652F\u6301\u4E91\u6548 HTTP \u8BF7\u6C42\u3002");
   }
   const apiBaseUrl = (asString2(options.baseUrl).trim() || CODEUP_API_BASE_URL).replace(/\/+$/, "");
-  async function request(token, path3, { method = "GET", body, signal } = {}) {
+  async function request(token, path4, { method = "GET", body, signal } = {}) {
     let response;
     try {
-      response = await fetchImpl(`${apiBaseUrl}${path3}`, {
+      response = await fetchImpl(`${apiBaseUrl}${path4}`, {
         method,
         headers: {
           "Content-Type": "application/json",
@@ -3579,6 +3579,169 @@ ${gated}`;
   };
 }
 
+// src/model-catalog.js
+import { readFile as readFile2, readdir as readdir2, stat as stat3 } from "node:fs/promises";
+import os3 from "node:os";
+import path3 from "node:path";
+function clean4(value) {
+  return typeof value === "string" ? value.trim() : "";
+}
+function safeRegExp(pattern) {
+  if (typeof pattern !== "string" || !pattern) return null;
+  try {
+    return new RegExp(pattern);
+  } catch {
+    return null;
+  }
+}
+function matchesModelRule(rule, modelId, templateId) {
+  if (!rule || typeof rule !== "object") return false;
+  if (rule.templateId && rule.templateId !== templateId) return false;
+  if (rule.modelId && rule.modelId !== modelId) return false;
+  const regex = safeRegExp(rule.modelMatch);
+  if (regex && !regex.test(modelId)) return false;
+  return Boolean(rule.modelMatch || rule.modelId);
+}
+function resolveReasoningLevels(modelConfigRules, templateId, modelId, userModelRule) {
+  const mc = modelConfigRules && typeof modelConfigRules === "object" ? modelConfigRules : {};
+  let values = [];
+  const apply = (config) => {
+    const spec = config?.optionSpecs?.reasoningLevel;
+    if (!spec || typeof spec !== "object") return;
+    if (Array.isArray(spec.values)) {
+      values = spec.values.filter((item) => typeof item === "string" && item);
+    }
+  };
+  for (const rule of Array.isArray(mc.modelRules) ? mc.modelRules : []) {
+    if (matchesModelRule(rule, modelId, templateId)) apply(rule.config);
+  }
+  for (const rule of Array.isArray(mc.templateModelRules) ? mc.templateModelRules : []) {
+    if (matchesModelRule(rule, modelId, templateId)) apply(rule.config);
+  }
+  apply(userModelRule?.config);
+  return values;
+}
+function resolveDefaultReasoningLevel(levels) {
+  if (!levels.length) return "";
+  if (levels.includes("max")) return "max";
+  const nonDisabled = levels.filter((level) => level !== "disabled");
+  return (nonDisabled.length ? nonDisabled : levels)[(nonDisabled.length ? nonDisabled : levels).length - 1];
+}
+function computeSessionModels({ providerConfig, builtinConfig } = {}) {
+  const pc = providerConfig && typeof providerConfig === "object" ? providerConfig : {};
+  const bc = builtinConfig && typeof builtinConfig === "object" ? builtinConfig : {};
+  const providerRules = Array.isArray(pc.providerConfigRules?.providerRules) ? pc.providerConfigRules.providerRules : [];
+  const providerById = /* @__PURE__ */ new Map();
+  for (const rule of providerRules) {
+    const id = clean4(rule?.providerId);
+    if (id && !providerById.has(id)) providerById.set(id, rule);
+  }
+  const order = Array.isArray(pc.providerOrder) && pc.providerOrder.length ? pc.providerOrder.map(clean4).filter(Boolean) : providerRules.map((r) => clean4(r?.providerId)).filter(Boolean);
+  for (const rule of providerRules) {
+    const id = clean4(rule?.providerId);
+    if (id && !order.includes(id)) order.push(id);
+  }
+  const templates = Array.isArray(bc.providerConfigRules?.templateRules) ? bc.providerConfigRules.templateRules : [];
+  const templateById = new Map(templates.map((t) => [t.templateId, t]));
+  const modelRules = [
+    ...Array.isArray(pc.modelConfigRules?.providerModelRules) ? pc.modelConfigRules.providerModelRules : [],
+    ...Array.isArray(pc.modelConfigRules?.manualProviderModelRules) ? pc.modelConfigRules.manualProviderModelRules : []
+  ].filter((rule) => rule && typeof rule === "object");
+  const userRuleFor = (providerId, modelId) => {
+    const exact = modelRules.find((rule) => clean4(rule.providerId) === providerId && clean4(rule.modelId) === modelId);
+    if (exact) return exact;
+    return modelRules.find((rule) => clean4(rule.providerId) === providerId && !clean4(rule.modelId) && matchesModelRule(rule, modelId, providerById.get(providerId)?.config?.templateId));
+  };
+  const models = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const providerId of order) {
+    const providerRule = providerById.get(providerId);
+    if (!providerRule) continue;
+    const pCfg = providerRule.config || {};
+    const templateId = clean4(providerRule.templateId || providerRule.config?.templateId);
+    const template = templateById.get(templateId);
+    const providerLabel = clean4(providerRule.providerName) || clean4(pCfg.providerName) || clean4(template?.templateNameMap?.["zh-CN"]) || clean4(template?.templateName) || providerId;
+    const explicitRulesForProvider = modelRules.filter((rule) => clean4(rule.providerId) === providerId);
+    const candidateIds = [
+      ...Array.isArray(pCfg.modelOrder) ? pCfg.modelOrder : [],
+      ...Array.isArray(pCfg.personalModelIds) ? pCfg.personalModelIds : [],
+      ...Array.isArray(pCfg.builtinModelIds) ? pCfg.builtinModelIds : [],
+      ...explicitRulesForProvider.map((rule) => rule.modelId)
+    ].map(clean4).filter(Boolean);
+    for (const modelId of candidateIds) {
+      const key = `${providerId}/${modelId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const userRule = userRuleFor(providerId, modelId);
+      if (userRule?.config && userRule.config.enabled === false) continue;
+      const reasoningLevels = resolveReasoningLevels(bc.modelConfigRules, templateId, modelId, userRule);
+      models.push({
+        id: key,
+        providerId,
+        modelId,
+        providerLabel,
+        reasoningLevels,
+        defaultReasoningLevel: resolveDefaultReasoningLevel(reasoningLevels)
+      });
+    }
+  }
+  const defaultModelSelection = pc.defaultModelSelection && typeof pc.defaultModelSelection === "object" ? pc.defaultModelSelection : null;
+  return { models, defaultModelSelection };
+}
+async function readJsonIfExists(filePath) {
+  try {
+    return JSON.parse(await readFile2(filePath, "utf8"));
+  } catch {
+    return null;
+  }
+}
+async function findBuiltinCatalogPath(zcodeDir) {
+  const runtimeRoot = path3.join(zcodeDir, "v2", "runtime", "provider");
+  const candidates = [];
+  const walk = async (dir, depth) => {
+    if (depth > 4) return;
+    let entries = [];
+    try {
+      entries = await readdir2(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const full = path3.join(dir, entry.name);
+      if (entry.name.startsWith("endpoint-")) {
+        const file = path3.join(full, "zcode-builtin.json");
+        try {
+          const st = await stat3(file);
+          candidates.push({ file, mtimeMs: st.mtimeMs });
+        } catch {
+        }
+      } else {
+        await walk(full, depth + 1);
+      }
+    }
+  };
+  await walk(runtimeRoot, 1);
+  candidates.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  return candidates[0]?.file || null;
+}
+async function listSessionModels({ zcodeDir, homeDir } = {}) {
+  const home = homeDir || os3.homedir();
+  const base = clean4(zcodeDir) || path3.join(home, ".zcode");
+  const providerConfigPath = path3.join(base, "v2", "provider_config.json");
+  const providerConfig = await readJsonIfExists(providerConfigPath);
+  const catalogPath = await findBuiltinCatalogPath(base);
+  const builtinConfig = catalogPath ? await readJsonIfExists(catalogPath) : null;
+  const result = computeSessionModels({
+    providerConfig: providerConfig?.config || null,
+    builtinConfig: builtinConfig?.config || null
+  });
+  return {
+    ...result,
+    configFound: Boolean(providerConfig)
+  };
+}
+
 // src/tools.js
 var SCOPES2 = ["all", "related", "assigned", "participant"];
 var PR_STATES2 = ["all", "open", "merged", "closed"];
@@ -4528,6 +4691,15 @@ function createToolDefinitions(api) {
           project: { kind: "app", projectId: ensured.projectId, sourceServerId: ensured.sourceServerId }
         };
       }
+    },
+    {
+      name: "codeup_list_session_models",
+      title: "\u5217\u51FA\u53EF\u7528\u4E8E\u65B0\u5EFA\u4F1A\u8BDD\u7684\u6A21\u578B\u4E0E\u601D\u8003\u7B49\u7EA7",
+      description: "\u8BFB\u53D6\u672C\u673A ZCode \u6A21\u578B\u914D\u7F6E\uFF08provider_config.json \u4E0E\u5185\u7F6E\u6A21\u578B\u76EE\u5F55\uFF09\uFF0C\u8FD4\u56DE\u5DF2\u542F\u7528\u7684\u6A21\u578B\u5217\u8868\u53CA\u5404\u81EA\u7684 reasoningLevels\u3001defaultReasoningLevel\uFF0C\u4F9B\u6D3E\u53D1\u5F39\u7A97\u9009\u62E9 CreateSession \u7684 model \u53C2\u6570\uFF08\u683C\u5F0F modelId$level\uFF09\u3002\u65E0\u9700\u4E91\u6548 token\u3002",
+      inputSchema: jsonSchema({}, []),
+      async handler() {
+        return listSessionModels();
+      }
     }
   ];
   tools.push(...taskWorkflowTools);
@@ -4557,7 +4729,7 @@ function createToolRouter({ config, api }) {
         }
         return tool.handler(config, args && typeof args === "object" ? args : {});
       }
-      if (name === "codeup_open_external" || name === "codeup_copy_text" || name === "codeup_ensure_session_project") {
+      if (name === "codeup_open_external" || name === "codeup_copy_text" || name === "codeup_ensure_session_project" || name === "codeup_list_session_models") {
         return tool.handler(config, args && typeof args === "object" ? args : {});
       }
       if (!config?.token) throw new ToolError("not-configured", NOT_CONFIGURED_MESSAGE);

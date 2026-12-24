@@ -7,6 +7,7 @@ import { openInSystemBrowser } from './open-url.js'
 import { copyTextToClipboard } from './clipboard.js'
 import { createTaskWorkflowService } from './task-workflow.js'
 import { ensureSessionProject } from './agent-project.js'
+import { listSessionModels } from './model-catalog.js'
 
 const SCOPES = ['all', 'related', 'assigned', 'participant']
 const PR_STATES = ['all', 'open', 'merged', 'closed']
@@ -980,6 +981,15 @@ export function createToolDefinitions(api) {
         }
       },
     },
+    {
+      name: 'codeup_list_session_models',
+      title: '列出可用于新建会话的模型与思考等级',
+      description: '读取本机 ZCode 模型配置（provider_config.json 与内置模型目录），返回已启用的模型列表及各自的 reasoningLevels、defaultReasoningLevel，供派发弹窗选择 CreateSession 的 model 参数（格式 modelId$level）。无需云效 token。',
+      inputSchema: jsonSchema({}, []),
+      async handler() {
+        return listSessionModels()
+      },
+    },
   ]
   tools.push(...taskWorkflowTools)
   return tools
@@ -1009,7 +1019,7 @@ export function createToolRouter({ config, api }) {
         }
         return tool.handler(config, args && typeof args === 'object' ? args : {})
       }
-      if (name === 'codeup_open_external' || name === 'codeup_copy_text' || name === 'codeup_ensure_session_project') {
+      if (name === 'codeup_open_external' || name === 'codeup_copy_text' || name === 'codeup_ensure_session_project' || name === 'codeup_list_session_models') {
         return tool.handler(config, args && typeof args === 'object' ? args : {})
       }
       if (!config?.token) throw new ToolError('not-configured', NOT_CONFIGURED_MESSAGE)

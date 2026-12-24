@@ -29,6 +29,7 @@ description: 使用云效 Codeup 工作台工具查询、创建和修改云效�
 - `codeup_workspace_prepare`：对应 `git-workflow-mcp` 的 `workspace_prepare`，按仓库准备 worktree 并返回 `workspacePath`。
 - `codeup_review_submit`：对应 `git-workflow-mcp` 的 `review_submit`，验收四级评审报告并流转派工单状态。
 - `codeup_ensure_session_project`：确保目标目录（默认 `~/agent-home`）与同名 ZCode 项目存在（不存在则自动创建并注册），返回可直接传给 `CreateSession` 的 `project` 引用；无需云效 token。
+- `codeup_list_session_models`：读取本机 ZCode 模型配置，返回可用于新建会话的已启用模型及各自的 `reasoningLevels` / `defaultReasoningLevel`（供 `CreateSession` 的 `model` 参数使用，格式 `modelId$level`）；无需云效 token。
 
 ## 任务派发提示词中的工具映射
 
@@ -37,7 +38,7 @@ description: 使用云效 Codeup 工作台工具查询、创建和修改云效�
 1. **云效状态流转**：提示词中的「云效 MCP 的 `update_work_item`」用本插件 `codeup_update_work_item`（`workitemId` 用工作项 `id`，不是编号；`status` 传状态 ID，先用 `codeup_get_workitem_workflow` 查项目工作流中「开发中」对应的 ID）。工作项详情可用 `codeup_get_work_item` 拉取最新版本核对。若工具不可用，按提示词降级条款汇报待人工操作清单。
 2. **评审提交**：提示词要求调用 `git-workflow-mcp` 的 `review_submit` 时，使用本插件 `codeup_review_submit`（`workflowId` 取派工单 ID，`reportText` 传完整评审报告原文），不要退化为让人工手动粘贴。报告被退回（`accepted: false` 或 `invalidated`）时先修正报告或重新只读评审。
 3. **子代理/集成模式辅助工具**：提示词中提到的 `git-workflow-mcp` `workspace_prepare` / `prompt_render` 分别用 `codeup_workspace_prepare` / `codeup_prompt_render`（后者支持 `integrationRole`、`sliceId`、`sliceBranch`、`featureSlug` 等参数）。
-4. **工作目录纪律**：所有代码读写、git 命令、测试都在提示词边界块的「工作目录」下执行（用绝对路径或 `git -C <工作目录>`），不要写到当前会话默认目录或其他仓库里。若收到的是 Codeup 工作台的「派发指令」（要求通过 `CreateSession` 把 `.prompt.md` 文件内容派发到新会话），先 Read 该 `.prompt.md` 文件原文，再按指令在指定目标 ZCode 项目（默认 `agent-home`，若未找到项目可用 `codeup_ensure_session_project` 创建）下用 `CreateSession` / `OpenSession` 完成派发，不要改用仓库项目替代，也不要自己在当前会话开始改代码。
+4. **工作目录纪律**：所有代码读写、git 命令、测试都在提示词边界块的「工作目录」下执行（用绝对路径或 `git -C <工作目录>`），不要写到当前会话默认目录或其他仓库里。若收到以「【Codeup 工作台派发指令】」开头、要求做「启动中转」的消息：当前会话**只做 CreateSession / RenameSession / OpenSession 中转**（若直接工具列表没有它们，用 `LocalToolSearch` 搜 `select:CreateSession,RenameSession,OpenSession` 加载后经 `DeferredToolCall` 调用），按消息给定的 `project` 与短启动 `prompt` 原样传给 `CreateSession`，拿到 `sessionId` 后依次调用 `RenameSession`（把标题设为消息给定的云效任务标题）和 `OpenSession`，最后一句话汇报。`CreateSession` 冷启动可能需 10~60 秒返回，耐心等待、不要重复创建。**严禁在当前会话 Read 提示词全文代替新会话施工，严禁任何“在旧会话兜底执行”的做法；CreateSession 失败时只报告原因并停止。**
 
 ## 关键约束：工作项如何关联仓库
 
