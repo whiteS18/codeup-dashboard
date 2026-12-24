@@ -176,7 +176,16 @@ button, input, select, textarea { font: inherit; color: inherit; }
   min-height: 0;
   background: var(--cw-bg);
 }
-.detail-pane-head { display: none; }
+.detail-pane-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  background: var(--cw-surface);
+  border-bottom: 1px solid var(--cw-border);
+}
 .detail-pane-body {
   flex: 1;
   min-height: 0;
@@ -199,15 +208,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
     z-index: 20;
     border-left: 1px solid var(--cw-border);
     box-shadow: -12px 0 32px rgba(0, 0, 0, 0.32);
-  }
-  .detail-pane-head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex: none;
-    padding: 8px 10px;
-    background: var(--cw-surface);
-    border-bottom: 1px solid var(--cw-border);
   }
   .split.detail-open .drawer-backdrop {
     display: block;

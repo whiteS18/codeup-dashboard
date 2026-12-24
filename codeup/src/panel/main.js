@@ -578,14 +578,27 @@ function detailRelationsHtml() {
   return `<div class="code-relation-list">${state.relations.map(record => relationRecordCardHtml(record, { action: 'remove-relation' })).join('')}</div>`
 }
 
-function detailPaneHtml(id, contentHtml) {
+function detailPaneHtml(id, contentHtml, headExtraHtml = '') {
   return `
     <div class="detail-pane"${id ? ` id="${esc(id)}"` : ''}>
       <div class="detail-pane-head">
         <button class="btn btn-sm" data-action="close-detail">← 返回列表</button>
+        ${headExtraHtml}
       </div>
       <div class="detail-pane-body">${contentHtml}</div>
     </div>
+  `
+}
+
+function workItemHeadActionsHtml() {
+  const item = state.detail
+  if (!item) return ''
+  const webUrl = workitemWebUrl(item)
+  return `
+    <span class="spacer"></span>
+    <button class="btn btn-primary btn-sm" data-action="start-workitem-task" ${state.loadingDetail ? 'disabled' : ''}>${isContinueStatus(item) ? '继续任务' : '开始任务'}</button>
+    ${webUrl ? `<button class="btn btn-sm" data-action="open-url" data-url="${esc(webUrl)}">在云效中打开</button>` : ''}
+    ${webUrl ? `<button class="btn btn-sm" data-action="copy" data-text="${esc(webUrl)}">复制地址</button>` : ''}
   `
 }
 
@@ -633,9 +646,6 @@ function detailHtml() {
         ${meta.map(([label, value]) => `<div class="meta-item"><div class="meta-label">${esc(label)}</div><div class="meta-value">${esc(value)}</div></div>`).join('')}
       </div>
       <div class="actions">
-        <button class="btn btn-primary btn-sm" data-action="start-workitem-task" ${state.loadingDetail ? 'disabled' : ''}>${isContinueStatus(item) ? '继续任务' : '开始任务'}</button>
-        ${webUrl ? `<button class="btn btn-sm" data-action="open-url" data-url="${esc(webUrl)}">在云效中打开</button>` : ''}
-        ${webUrl ? `<button class="btn btn-sm" data-action="copy" data-text="${esc(webUrl)}">复制地址</button>` : ''}
         <button class="btn btn-sm" data-action="open-edit" ${state.loadingDetail || state.relationsLoading ? 'disabled' : ''}>编辑工作项</button>
         <button class="btn btn-sm" data-action="reload-detail">刷新详情</button>
       </div>
@@ -684,7 +694,7 @@ function renderItemsView() {
     <div class="${splitClass(Boolean(state.selectedId))}">
       <div class="list-pane" id="item-list">${workItemListHtml()}</div>
       <div class="drawer-backdrop" data-action="close-detail"></div>
-      ${detailPaneHtml('item-detail', detailHtml())}
+      ${detailPaneHtml('item-detail', detailHtml(), workItemHeadActionsHtml())}
     </div>
   `
 }
