@@ -321,8 +321,29 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .code-relation-item.removed { opacity: 0.55; }
 .code-relation-item.removed .code-relation-target { text-decoration: line-through; }
-.code-relation-main { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.code-relation-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.code-relation-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.code-relation-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+.code-relation-repo {
+  min-width: 0;
+  color: var(--cw-text);
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.code-relation-target-group {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
 .code-relation-target {
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-size: 13px;
@@ -337,7 +358,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
   font-size: 12px;
   color: var(--cw-text-muted);
 }
-.code-relation-repo { color: var(--cw-text); font-weight: 550; }
 .code-relation-actions { display: flex; align-items: center; gap: 6px; flex: none; }
 @media (max-width: 420px) {
   .code-relation-item { flex-direction: column; }
@@ -701,19 +721,22 @@ container holding the app. Specify either width or maxWidth, and either height o
       <span>${y(h.userName||h.userId)}</span>
       ${h.roleName?`<span class="muted small">${y(h.roleName)}</span>`:""}
     </button>
-  `).join("");n.innerHTML=p||'<div class="picker-empty">\u65E0\u5339\u914D\u9879\u76EE\u6210\u5458</div>',n.hidden=!1}function Nf(){document.querySelectorAll(".picker-menu").forEach(e=>{e.hidden=!0})}function Tr(e){let t=document.getElementById("modal-members-hint");t&&(t.textContent=e||"")}async function Fl(e){let t=e.type==="edit"?e.item?.space?.id:e.spaceId;if(!t){Tr("");return}if((!l.membersCache||typeof l.membersCache!="object")&&(l.membersCache={}),Array.isArray(l.membersCache[t])){e.members=l.membersCache[t],Tr(`\u53EF\u9009\u9879\u76EE\u6210\u5458 ${e.members.length} \u4EBA\uFF0C\u8F93\u5165\u59D3\u540D\u8FC7\u6EE4`);return}e.membersLoading=!0,Tr("\u6B63\u5728\u52A0\u8F7D\u9879\u76EE\u6210\u5458\u2026");try{let o=await ce("codeup_list_project_members",{organizationId:l.orgId,spaceId:t}),n=Array.isArray(o.items)?o.items:[];if(l.membersCache[t]=n,l.modal!==e)return;e.members=n,e.membersLoading=!1,Tr(`\u53EF\u9009\u9879\u76EE\u6210\u5458 ${n.length} \u4EBA\uFF0C\u8F93\u5165\u59D3\u540D\u8FC7\u6EE4`)}catch(o){if(l.modal!==e)return;e.membersLoading=!1,e.members=Array.isArray(e.members)?e.members:[],Tr(`\u52A0\u8F7D\u9879\u76EE\u6210\u5458\u5931\u8D25\uFF1A${o.message}\uFF08\u53EF\u76F4\u63A5\u8F93\u5165\u7528\u6237 ID\uFF09`)}}function Py(e){let t=new Set(["\u8D1F\u8D23\u4EBA","\u521B\u5EFA\u4EBA","\u53C2\u4E0E\u4EBA","\u6284\u9001","\u5DE5\u4F5C\u9879\u7C7B\u578B","\u6240\u5C5E\u9879\u76EE","\u66F4\u65B0\u65F6\u95F4"]);return(Array.isArray(e.customFieldValues)?e.customFieldValues:[]).map(n=>{let r=String(n?.fieldName||n?.fieldId||"").trim();if(!r||t.has(r))return null;let s=(n.values||[]).map(i=>i.displayValue||i.identifier).filter(Boolean);return s.length===0?null:[r,s.join("\u3001")]}).filter(Boolean)}function Ey(e){let t=e?.repository||null,o=String(e?.projectId||"").trim(),n=t;if(!n&&o){let a=Ho({fullName:o});n=(Array.isArray(l.itemRepos)?l.itemRepos:[]).find(p=>{let h=String(p?.id||"").trim(),f=String(p?.fullName||p?.pathWithNamespace||"").trim(),S=String(p?.name||"").trim();return h&&h===o||f&&(f===o||o.endsWith(`/${f}`)||f.endsWith(`/${o}`))||S&&S===a})||null}let r=n?Ho(n):o?Ho({fullName:o}):"\u672A\u77E5\u4EE3\u7801\u5E93",s=String(t?.fullName||n?.fullName||n?.pathWithNamespace||o||"").trim(),i=String(t?.webUrl||n?.webUrl||"").trim();return{label:r,fullName:s,webUrl:i}}function Bf(e,{action:t="remove-relation",removed:o=!1}={}){let n=Ey(e),r=String(e.relationRecordId||e.id||"").trim(),s=String(e.businessId||r||"").trim(),i=String(e.url||"").trim(),a=i||n.webUrl,u=i?"\u6253\u5F00":"\u6253\u5F00\u4ED3\u5E93",p=[n.label?`<span class="code-relation-repo" title="${y(n.fullName||n.label)}">${y(n.label)}</span>`:"",e.creator?`<span>\u5173\u8054\u4EBA\uFF1A${y(e.creator)}</span>`:"",e.gmtCreate?`<span>${y(Xt(e.gmtCreate))}</span>`:"",o?"<span>\u4FDD\u5B58\u540E\u89E3\u9664</span>":""].filter(Boolean).join(""),h=t==="toggle-remove-relation"?`<button type="button" class="btn btn-sm${o?"":" btn-danger"}" data-action="toggle-remove-relation" data-id="${y(r)}" ${r?"":"disabled"}>${o?"\u64A4\u9500":"\u89E3\u9664"}</button>`:`<button type="button" class="btn btn-sm btn-danger" data-action="remove-relation" data-id="${y(r)}" ${r?"":"disabled"}>\u89E3\u9664</button>`;return`
+  `).join("");n.innerHTML=p||'<div class="picker-empty">\u65E0\u5339\u914D\u9879\u76EE\u6210\u5458</div>',n.hidden=!1}function Nf(){document.querySelectorAll(".picker-menu").forEach(e=>{e.hidden=!0})}function Tr(e){let t=document.getElementById("modal-members-hint");t&&(t.textContent=e||"")}async function Fl(e){let t=e.type==="edit"?e.item?.space?.id:e.spaceId;if(!t){Tr("");return}if((!l.membersCache||typeof l.membersCache!="object")&&(l.membersCache={}),Array.isArray(l.membersCache[t])){e.members=l.membersCache[t],Tr(`\u53EF\u9009\u9879\u76EE\u6210\u5458 ${e.members.length} \u4EBA\uFF0C\u8F93\u5165\u59D3\u540D\u8FC7\u6EE4`);return}e.membersLoading=!0,Tr("\u6B63\u5728\u52A0\u8F7D\u9879\u76EE\u6210\u5458\u2026");try{let o=await ce("codeup_list_project_members",{organizationId:l.orgId,spaceId:t}),n=Array.isArray(o.items)?o.items:[];if(l.membersCache[t]=n,l.modal!==e)return;e.members=n,e.membersLoading=!1,Tr(`\u53EF\u9009\u9879\u76EE\u6210\u5458 ${n.length} \u4EBA\uFF0C\u8F93\u5165\u59D3\u540D\u8FC7\u6EE4`)}catch(o){if(l.modal!==e)return;e.membersLoading=!1,e.members=Array.isArray(e.members)?e.members:[],Tr(`\u52A0\u8F7D\u9879\u76EE\u6210\u5458\u5931\u8D25\uFF1A${o.message}\uFF08\u53EF\u76F4\u63A5\u8F93\u5165\u7528\u6237 ID\uFF09`)}}function Py(e){let t=new Set(["\u8D1F\u8D23\u4EBA","\u521B\u5EFA\u4EBA","\u53C2\u4E0E\u4EBA","\u6284\u9001","\u5DE5\u4F5C\u9879\u7C7B\u578B","\u6240\u5C5E\u9879\u76EE","\u66F4\u65B0\u65F6\u95F4"]);return(Array.isArray(e.customFieldValues)?e.customFieldValues:[]).map(n=>{let r=String(n?.fieldName||n?.fieldId||"").trim();if(!r||t.has(r))return null;let s=(n.values||[]).map(i=>i.displayValue||i.identifier).filter(Boolean);return s.length===0?null:[r,s.join("\u3001")]}).filter(Boolean)}function Ey(e){let t=e?.repository||null,o=String(e?.projectId||"").trim(),n=t;if(!n&&o){let a=Ho({fullName:o});n=(Array.isArray(l.itemRepos)?l.itemRepos:[]).find(p=>{let h=String(p?.id||"").trim(),f=String(p?.fullName||p?.pathWithNamespace||"").trim(),S=String(p?.name||"").trim();return h&&h===o||f&&(f===o||o.endsWith(`/${f}`)||f.endsWith(`/${o}`))||S&&S===a})||null}let r=n?Ho(n):o?Ho({fullName:o}):"\u672A\u77E5\u4EE3\u7801\u5E93",s=String(t?.fullName||n?.fullName||n?.pathWithNamespace||o||"").trim(),i=String(t?.webUrl||n?.webUrl||"").trim();return{label:r,fullName:s,webUrl:i}}function Bf(e,{action:t="remove-relation",removed:o=!1}={}){let n=Ey(e),r=String(e.relationRecordId||e.id||"").trim(),s=String(e.businessId||r||"").trim(),i=String(e.url||"").trim(),a=i||n.webUrl,u=i?"\u6253\u5F00":"\u6253\u5F00\u4ED3\u5E93",p=n.label?`<span class="code-relation-repo" title="${y(n.fullName||n.label)}">${y(n.label)}</span>`:'<span class="code-relation-repo muted">\u672A\u77E5\u4EE3\u7801\u5E93</span>',h=[e.creator?`<span>\u5173\u8054\u4EBA\uFF1A${y(e.creator)}</span>`:"",e.gmtCreate?`<span>${y(Xt(e.gmtCreate))}</span>`:"",o?"<span>\u4FDD\u5B58\u540E\u89E3\u9664</span>":""].filter(Boolean).join(""),f=t==="toggle-remove-relation"?`<button type="button" class="btn btn-sm${o?"":" btn-danger"}" data-action="toggle-remove-relation" data-id="${y(r)}" ${r?"":"disabled"}>${o?"\u64A4\u9500":"\u89E3\u9664"}</button>`:`<button type="button" class="btn btn-sm btn-danger" data-action="remove-relation" data-id="${y(r)}" ${r?"":"disabled"}>\u89E3\u9664</button>`;return`
     <div class="code-relation-item${o?" removed":""}">
       <div class="code-relation-main">
         <div class="code-relation-head">
-          <span class="badge accent">${y(Zf(e.category))}</span>
-          <span class="code-relation-target">${y(s)}</span>
-          ${e.title?`<span class="code-relation-title">${y(e.title)}</span>`:""}
+          ${p}
+          <span class="code-relation-target-group">
+            <span class="badge accent">${y(Zf(e.category))}</span>
+            <span class="code-relation-target">${y(s)}</span>
+          </span>
         </div>
-        ${p?`<div class="code-relation-meta">${p}</div>`:""}
+        ${e.title?`<div class="code-relation-title">${y(e.title)}</div>`:""}
+        ${h?`<div class="code-relation-meta">${h}</div>`:""}
       </div>
       <div class="code-relation-actions">
         ${a?`<button type="button" class="btn btn-sm" data-action="open-url" data-url="${y(a)}">${u}</button>`:""}
-        ${h}
+        ${f}
       </div>
     </div>
   `}function ky(){return l.relationsLoading?'<div class="loading"><span class="spinner"></span>\u6B63\u5728\u52A0\u8F7D\u5173\u8054\u4EE3\u7801\u2026</div>':l.relationsError?`<div class="form-error">\u52A0\u8F7D\u5173\u8054\u4EE3\u7801\u5931\u8D25\uFF1A${y(l.relationsError)}</div>`:l.relations.length===0?'<div class="muted small">\u6682\u65E0\u5173\u8054\u4EE3\u7801\u8D44\u6E90\uFF0C\u53EF\u5728\u300C\u7F16\u8F91\u5DE5\u4F5C\u9879\u300D\u4E2D\u6DFB\u52A0\u5206\u652F\u3001\u63D0\u4EA4\u6216\u5408\u5E76\u8BF7\u6C42\u5173\u8054\u3002</div>':`<div class="code-relation-list">${l.relations.map(e=>Bf(e,{action:"remove-relation"})).join("")}</div>`}function Ql(e,t){return`

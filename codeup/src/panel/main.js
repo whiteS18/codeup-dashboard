@@ -533,8 +533,10 @@ function relationRecordCardHtml(record, { action = 'remove-relation', removed = 
   const recordUrl = String(record.url || '').trim()
   const openUrl = recordUrl || repo.webUrl
   const openLabel = recordUrl ? '打开' : '打开仓库'
+  const repoHtml = repo.label
+    ? `<span class="code-relation-repo" title="${esc(repo.fullName || repo.label)}">${esc(repo.label)}</span>`
+    : '<span class="code-relation-repo muted">未知代码库</span>'
   const meta = [
-    repo.label ? `<span class="code-relation-repo" title="${esc(repo.fullName || repo.label)}">${esc(repo.label)}</span>` : '',
     record.creator ? `<span>关联人：${esc(record.creator)}</span>` : '',
     record.gmtCreate ? `<span>${esc(fmtTime(record.gmtCreate))}</span>` : '',
     removed ? '<span>保存后解除</span>' : '',
@@ -546,10 +548,13 @@ function relationRecordCardHtml(record, { action = 'remove-relation', removed = 
     <div class="code-relation-item${removed ? ' removed' : ''}">
       <div class="code-relation-main">
         <div class="code-relation-head">
-          <span class="badge accent">${esc(relationCategoryLabel(record.category))}</span>
-          <span class="code-relation-target">${esc(target)}</span>
-          ${record.title ? `<span class="code-relation-title">${esc(record.title)}</span>` : ''}
+          ${repoHtml}
+          <span class="code-relation-target-group">
+            <span class="badge accent">${esc(relationCategoryLabel(record.category))}</span>
+            <span class="code-relation-target">${esc(target)}</span>
+          </span>
         </div>
+        ${record.title ? `<div class="code-relation-title">${esc(record.title)}</div>` : ''}
         ${meta ? `<div class="code-relation-meta">${meta}</div>` : ''}
       </div>
       <div class="code-relation-actions">
