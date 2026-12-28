@@ -40,8 +40,8 @@ window.__ModuleLoader__.load({
 
     return {
       inject: [
-        'slots', 'layout', 'locale', 'configForms', 'remote', 'remote.credentials',
-        'remote.models', 'remote.session', 'connection', 'workspaces', 'uiWorkspace',
+        'slots', 'layout', 'locale', 'configForms', 'remote', 'remote:credentials',
+        'remote:models', 'remote:session', 'connection', 'workspaces', 'uiWorkspace',
       ],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'git-workbench: dictionaries')
@@ -49,10 +49,10 @@ window.__ModuleLoader__.load({
         const form = ctx.configForms.get(ENTRY_ID)
         const credentials = ctx.remote.credentials
         const modelsRemote = ctx.remote?.models
-          ?? (typeof ctx.get === 'function' ? ctx.get('remote.models') : null)
+          ?? (typeof ctx.get === 'function' ? ctx.get('remote:models') : null)
           ?? null
         const sessionRemote = ctx.remote?.session
-          ?? (typeof ctx.get === 'function' ? ctx.get('remote.session') : null)
+          ?? (typeof ctx.get === 'function' ? ctx.get('remote:session') : null)
           ?? null
         const rpc = ctx.connection?.rpc ?? null
         const workspaces = ctx.workspaces ?? null

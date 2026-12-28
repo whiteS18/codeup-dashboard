@@ -50,7 +50,7 @@ const plugin = definition.factory((name) => {
 })
 assert.equal(
   JSON.stringify(plugin.inject),
-  JSON.stringify(['slots', 'layout', 'locale', 'configForms', 'remote', 'remote.credentials', 'remote.models', 'remote.session', 'connection', 'workspaces', 'uiWorkspace']),
+  JSON.stringify(['slots', 'layout', 'locale', 'configForms', 'remote', 'remote:credentials', 'remote:models', 'remote:session', 'connection', 'workspaces', 'uiWorkspace']),
 )
 const registrations = []
 const injected = []
@@ -87,8 +87,8 @@ function guardCordisInject(rawCtx, declaredInject) {
   const builtins = new Set(['effect', 'get', 'inject', 'on', 'provide', 'set'])
   const guardRemote = target => new Proxy(target || {}, {
     get(obj, prop, receiver) {
-      if (typeof prop === 'string' && !allowed.has(`remote.${prop}`)) {
-        throw new Error(`cannot get property "remote.${prop}" without inject`)
+      if (typeof prop === 'string' && !allowed.has(`remote:${prop}`)) {
+        throw new Error(`cannot get property "remote.${prop}" without inject "remote:${prop}"`)
       }
       return Reflect.get(obj, prop, receiver)
     },
