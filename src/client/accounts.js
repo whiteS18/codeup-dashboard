@@ -571,6 +571,7 @@
       const [error, setError] = React.useState('')
       const [viewMode, setViewMode] = React.useState('tasks')
       const formId = React.useId()
+      const [prRepoFilter, setPrRepoFilter] = React.useState('')
       const canWrite = snapshot.status === 'ready' && snapshot.writable
       const editingAccount = modal.kind === 'edit'
         ? accounts.find(item => item.id === modal.accountId) ?? null
@@ -816,7 +817,11 @@
           options: viewModeOptions,
           disabled: busy || selectionBusy,
           ariaLabel: t('viewModeSelect'),
-          onChange: nextMode => setViewMode(nextMode === 'repos' || nextMode === 'prs' ? nextMode : 'tasks'),
+          onChange: nextMode => {
+            const resolved = nextMode === 'repos' || nextMode === 'prs' ? nextMode : 'tasks'
+            if (resolved !== 'prs') setPrRepoFilter('')
+            setViewMode(resolved)
+          },
         }),
         h('button', {
           type: 'button', className: `${CN}__button`,
@@ -890,9 +895,9 @@
             }, h(EditIcon), t('manageAccounts')),
           ),
           snapshot.status === 'ready' && selected && (viewMode === 'repos'
-            ? h(RepoWorkbench, { key: `repos:${selected.id}`, t, rpc, workspaces, uiWorkspace, account: selected, accountTools })
+            ? h(RepoWorkbench, { key: `repos:${selected.id}`, t, rpc, workspaces, uiWorkspace, account: selected, accountTools, onOpenRepoPrs: (repo) => { setPrRepoFilter(String(repo?.id || '')); setViewMode('prs') } })
             : viewMode === 'prs'
-              ? h(PullRequestWorkbench, { key: `prs:${selected.id}`, t, rpc, workspaces, uiWorkspace, modelsRemote, sessionRemote, autoPrompt, account: selected, accountTools, onSaveAutoPrompt: saveAutoPromptConfig })
+              ? h(PullRequestWorkbench, { key: `prs:${selected.id}:${prRepoFilter}`, t, rpc, workspaces, uiWorkspace, modelsRemote, sessionRemote, autoPrompt, account: selected, accountTools, initialRepositoryId: prRepoFilter, onSaveAutoPrompt: saveAutoPromptConfig })
               : h(IssueWorkbench, { key: selected.id, t, rpc, workspaces, uiWorkspace, modelsRemote, sessionRemote, autoPrompt, account: selected, accountTools, onSaveAutoPrompt: saveAutoPromptConfig })),
         ),
         h(DialogModal, {

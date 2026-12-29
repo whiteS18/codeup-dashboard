@@ -40,7 +40,7 @@
 ## 三、数据源边界与跨仓契约
 
 1. **远端平台数据源**：通过 `codeup.js` 与 `github.js` 访问云效及 GitHub API；个人访问令牌来自 `DSH_GIT_WORKBENCH_*` 凭证引用；云效 OAuth 授权保存在 DSH credentials 的 `grant` 记录中，二者都只在 Host 侧读取，绝不下发到浏览器端。
-2. **本地工作流文件真源**：默认位于 `<projectBaseDir>/.agent-workflows/`，与 `git-workflow-mcp` 共享同一目录契约。
+2. **本地工作流文件真源**：默认位于 `~/agent-home/.agent-workflows/`（默认克隆基目录 `~/project` 的同级 `agent-home` 目录下；自定义基目录不是 `project` 时保持 `<baseDir>/.agent-workflows/`），与 `git-workflow-mcp` 共享同一目录契约。首次访问新目录时会把旧 `~/project/.agent-workflows/` 中的文件非破坏性复制到新目录（不覆盖新目录已有文件、不删除旧文件）。
 3. **跨仓库真源与 Vendor 关系**：
    - `git-workflow-mcp/prompt-templates.mjs` 是任务与 PR 提示词模板的唯一真源，`workflow-prompts.js` 动态加载该模块。
    - `git-workflow-mcp/lib/` 逐字节 vendor 本仓库 `src/` 中的 `codeup.js`、`github.js`、`clone.js`、`clone-utils.js`、`rich-text.js`、`review-verify.js`。修改上述文件后需保持下游 vendor 一致。

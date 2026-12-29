@@ -7,10 +7,17 @@ import { promisify } from 'node:util'
 const execFileAsync = promisify(execFileCb)
 import os from 'node:os'
 import path from 'node:path'
-import { createCloneService, defaultProjectBaseDir, normalizeBaseBranch } from '../src/clone.js'
+import { createCloneService, defaultAgentHomeDir, defaultProjectBaseDir, normalizeBaseBranch } from '../src/clone.js'
 
 test('defaultProjectBaseDir points to <homedir>/project', () => {
   assert.equal(defaultProjectBaseDir(), path.join(os.homedir(), 'project'))
+})
+
+test('defaultAgentHomeDir maps the default ~/project base to a sibling agent-home directory', () => {
+  assert.equal(defaultAgentHomeDir(), path.join(os.homedir(), 'agent-home'))
+  const projectDir = path.join(os.tmpdir(), 'dsh-agent-home-test', 'project')
+  assert.equal(defaultAgentHomeDir(projectDir), path.join(os.tmpdir(), 'dsh-agent-home-test', 'agent-home'))
+  assert.equal(defaultAgentHomeDir(path.join(os.tmpdir(), 'dsh-agent-home-test', 'custom-work')), '')
 })
 
 test('cloneRepositories clones multiple repositories sequentially, passes askpass without leaking token, and skips existing repos', async () => {

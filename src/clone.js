@@ -31,6 +31,13 @@ export function defaultProjectBaseDir() {
   return path.join(os.homedir(), 'project')
 }
 
+// 默认会话工作区位于克隆基目录 ~/project 的同级 ~/agent-home；自定义基目录保持不变。
+export function defaultAgentHomeDir(baseDir = defaultProjectBaseDir()) {
+  const resolved = path.resolve(baseDir)
+  if (path.basename(resolved).toLowerCase() !== 'project') return ''
+  const parent = path.dirname(resolved)
+  return parent === resolved ? '' : path.join(parent, 'agent-home')
+}
 
 export function createCloneService({
   execFile = execFileAsync,
@@ -906,6 +913,8 @@ export function createCloneService({
     if (!Array.isArray(repositories) || repositories.length === 0) {
       return { baseDir: resolvedBaseDir, empty: true, results: [] }
     }
+    const agentHomeDir = defaultAgentHomeDir(resolvedBaseDir)
+    if (agentHomeDir) await fs.mkdir(agentHomeDir, { recursive: true })
 
     const cleanBranch = sanitizeBranch(branch)
     const cleanWorktreeBranch = sanitizeBranch(worktreeBranch)

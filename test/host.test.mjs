@@ -255,6 +255,8 @@ test('load validates and forwards pageSize and cursor with a default pageSize of
   assert.equal(defaultResult.ok, true)
   assert.equal(received.pageSize, 20)
   assert.equal(received.cursor, null)
+  assert.equal(received.scope, 'related')
+  assert.equal(received.keyword, '')
 
   const cursor = { projectIndex: 1, page: 2, offset: 5, anchorId: 'issue-5' }
   const pagedResult = await call('load', {
@@ -266,8 +268,15 @@ test('load validates and forwards pageSize and cursor with a default pageSize of
   assert.equal(pagedResult.ok, true)
   assert.equal(received.pageSize, 20)
   assert.deepEqual(received.cursor, cursor)
+  assert.equal(received.scope, 'related')
+
+  const keywordResult = await call('load', { accountId: ACCOUNT.id, organizationId: 'org-1', keyword: 'task' })
+  assert.equal(keywordResult.ok, true)
+  assert.equal(received.scope, 'related')
+  assert.equal(received.keyword, 'task')
 
   for (const badPayload of [
+    { accountId: ACCOUNT.id, keyword: 'x'.repeat(201) },
     { accountId: ACCOUNT.id, pageSize: 0 },
     { accountId: ACCOUNT.id, pageSize: 201 },
     { accountId: ACCOUNT.id, pageSize: '20' },
@@ -302,6 +311,10 @@ test('count resolves the account token and forwards filters to api.count', async
   assert.equal(received.scope, 'all')
   assert.ok(received.signal instanceof AbortSignal)
   assert.equal(JSON.stringify(result).includes(TOKEN), false)
+
+  const defaultCount = await call('count', { accountId: ACCOUNT.id, organizationId: 'org-1' })
+  assert.equal(defaultCount.ok, true)
+  assert.equal(received.scope, 'related')
 })
 
 test('apply hides the auto-generated settings form and registers issue RPC', () => {
@@ -1396,7 +1409,7 @@ test('branch linking RPCs validate inputs, forward them with the resolved token 
   }
   const { call } = setup({ api })
   const list = await call('listBranches', {
-    accountId: ACCOUNT.id, organizationId: 'org-1', repositoryId: '101', search: 'feat', page: 2, pageSize: 50,
+    accountId: ACCOUNT.id, organizationId: 'org-1', repositoryId: '101', search: 'feat', page: 2, pageSize: 50, sort: 'updated_desc',
   })
   assert.equal(list.ok, true)
   assert.deepEqual(list.value.items, [{ name: 'feature/x' }])
@@ -1406,6 +1419,7 @@ test('branch linking RPCs validate inputs, forward them with the resolved token 
   assert.equal(seen[0][1].search, 'feat')
   assert.equal(seen[0][1].page, 2)
   assert.equal(seen[0][1].pageSize, 50)
+  assert.equal(seen[0][1].sort, 'updated_desc')
   assert.ok(seen[0][1].signal instanceof AbortSignal)
 
   const linked = await call('listLinkedBranches', { accountId: ACCOUNT.id, organizationId: 'org-1', issueId: 'issue-1' })
@@ -1435,4 +1449,540 @@ test('branch linking RPCs validate inputs, forward them with the resolved token 
   const unsupported = await github.call('listBranches', { accountId: 'account-1', organizationId: 'org-1', repositoryId: '101' })
   assert.equal(unsupported.ok, false)
   assert.equal(unsupported.error.code, 'bad-request')
+})
+test('work item metadata RPCs validate required fields and forward organization/space filters', async () => {
+  const seen = []
+  const api = {
+    async load() { throw new Error('unexpected load call') },
+    async workitemTypes(input) { seen.push(['workitemTypes', input]); return { items: [] } },
+    async listProjectMembers(input) { seen.push(['listProjectMembers', input]); return { items: [] } },
+    async workitemWorkflow(input) { seen.push(['workitemWorkflow', input]); return { statuses: [] } },
+    async workitemTypeFields(input) { seen.push(['workitemTypeFields', input]); return { items: [] } },
+    async listLabels(input) { seen.push(['listLabels', input]); return { items: [] } },
+  }
+  const { call } = setup({ api })
+
+  const types = await call('listWorkitemTypes', {
+    accountId: ACCOUNT.id, organizationId: 'org-1', spaceId: 'project-1', category: 'Bug',
+  })
+  assert.equal(types.ok, true)
+  assert.equal(seen[0][1].token, TOKEN)
+  assert.equal(seen[0][1].organizationId, 'org-1')
+  assert.equal(seen[0][1].spaceId, 'project-1')
+  assert.equal(seen[0][1].category, 'Bug')
+  assert.ok(seen[0][1].signal instanceof AbortSignal)
+
+  const defaultTypes = await call('listWorkitemTypes', { accountId: ACCOUNT.id, spaceId: 'project-1' })
+  assert.equal(defaultTypes.ok, true)
+  assert.equal(seen[1][1].organizationId, '')
+  assert.equal(seen[1][1].category, 'Task')
+
+  const members = await call('listProjectMembers', {
+    accountId: ACCOUNT.id, organizationId: 'org-1', spaceId: 'project-1', name: 'Ali', roleId: 'project.admin',
+  })
+  assert.equal(members.ok, true)
+  assert.equal(seen[2][1].spaceId, 'project-1')
+  assert.equal(seen[2][1].name, 'Ali')
+  assert.equal(seen[2][1].roleId, 'project.admin')
+  assert.equal(seen[2][1].token, TOKEN)
+
+  const workflow = await call('getWorkitemWorkflow', {
+    accountId: ACCOUNT.id, organizationId: 'org-1', spaceId: 'project-1', workitemTypeId: 'type-task',
+  })
+  assert.equal(workflow.ok, true)
+  assert.equal(seen[3][1].spaceId, 'project-1')
+  assert.equal(seen[3][1].workitemTypeId, 'type-task')
+  assert.equal(seen[3][1].organizationId, 'org-1')
+
+  const fields = await call('listWorkitemTypeFields', {
+    accountId: ACCOUNT.id, organizationId: 'org-1', spaceId: 'project-1', workitemTypeId: 'type-task',
+  })
+  assert.equal(fields.ok, true)
+  assert.equal(seen[4][1].spaceId, 'project-1')
+  assert.equal(seen[4][1].workitemTypeId, 'type-task')
+  assert.equal(seen[4][1].organizationId, 'org-1')
+  const labels = await call('listProjectLabels', {
+    accountId: ACCOUNT.id, organizationId: 'org-1', spaceId: 'project-1', page: 2, pageSize: 50,
+  })
+  assert.equal(labels.ok, true)
+  assert.equal(seen[5][1].spaceId, 'project-1')
+  assert.equal(seen[5][1].page, 2)
+  assert.equal(seen[5][1].pageSize, 50)
+  const missingFieldsType = await call('listWorkitemTypeFields', { accountId: ACCOUNT.id, spaceId: 'project-1' })
+  assert.equal(missingFieldsType.ok, false)
+  assert.equal(missingFieldsType.error.code, 'bad-request')
+  const missingSpace = await call('listWorkitemTypes', { accountId: ACCOUNT.id })
+  assert.equal(missingSpace.ok, false)
+  assert.equal(missingSpace.error.code, 'bad-request')
+  const missingMemberSpace = await call('listProjectMembers', { accountId: ACCOUNT.id })
+  assert.equal(missingMemberSpace.ok, false)
+  assert.equal(missingMemberSpace.error.code, 'bad-request')
+  const missingType = await call('getWorkitemWorkflow', { accountId: ACCOUNT.id, spaceId: 'project-1' })
+  assert.equal(missingType.ok, false)
+  assert.equal(missingType.error.code, 'bad-request')
+  assert.equal(seen.length, 6)
+})
+
+test('createWorkitem RPC validates code relations and orchestrates creation plus relation linking', async () => {
+  const seen = []
+  let createdId = 'new-1'
+  let failBranch = ''
+  const api = {
+    async load() { throw new Error('unexpected load call') },
+    async createWorkitem(input) {
+      seen.push(['create', input])
+      return { id: createdId, organizationId: 'org-1', spaceId: input.spaceId, subject: input.subject }
+    },
+    async linkCodeRelation(input) {
+      seen.push(['link', input])
+      if (input.branchName && input.branchName === failBranch) throw new CodeupError('bad-request', '关联失败')
+      return { id: `rel-${seen.length}` }
+    },
+  }
+  const { call } = setup({ api })
+  const basePayload = {
+    accountId: ACCOUNT.id,
+    organizationId: 'org-1',
+    spaceId: 'project-1',
+    workitemTypeId: 'type-task',
+    subject: 'New task',
+    description: 'Task description',
+    formatType: 'MARKDOWN',
+    assignedTo: 'u1',
+    participants: ['u2'],
+    trackers: ['u3'],
+    labels: ['l1'],
+    sprint: 'sprint-1',
+    parentId: 'parent-1',
+    verifier: 'v1',
+    customFieldValues: { cf1: 'value' },
+  }
+
+  const created = await call('createWorkitem', {
+    ...basePayload,
+    codeRelations: [
+      { category: 'codeupBranch', projectId: '101', branchName: 'feature/x', title: 'branch', url: 'https://example.invalid/x' },
+    ],
+  })
+  assert.equal(created.ok, true)
+  assert.equal(created.value.created.id, 'new-1')
+  assert.equal(created.value.codeRelations.length, 1)
+  assert.equal(created.value.relationErrors, undefined)
+  assert.equal(created.value.warning, undefined)
+  assert.equal(seen[0][0], 'create')
+  assert.equal(seen[0][1].token, TOKEN)
+  assert.equal(seen[0][1].organizationId, 'org-1')
+  assert.equal(seen[0][1].spaceId, 'project-1')
+  assert.equal(seen[0][1].workitemTypeId, 'type-task')
+  assert.equal(seen[0][1].subject, 'New task')
+  assert.equal(seen[0][1].description, 'Task description')
+  assert.equal(seen[0][1].formatType, 'MARKDOWN')
+  assert.equal(seen[0][1].assignedTo, 'u1')
+  assert.deepEqual(seen[0][1].participants, ['u2'])
+  assert.deepEqual(seen[0][1].trackers, ['u3'])
+  assert.deepEqual(seen[0][1].labels, ['l1'])
+  assert.equal(seen[0][1].sprint, 'sprint-1')
+  assert.equal(seen[0][1].parentId, 'parent-1')
+  assert.equal(seen[0][1].verifier, 'v1')
+  assert.deepEqual(seen[0][1].customFieldValues, { cf1: 'value' })
+  assert.ok(seen[0][1].signal instanceof AbortSignal)
+  assert.equal(seen[1][0], 'link')
+  assert.equal(seen[1][1].token, TOKEN)
+  assert.equal(seen[1][1].organizationId, 'org-1')
+  assert.equal(seen[1][1].workitemId, 'new-1')
+  assert.equal(seen[1][1].category, 'codeupBranch')
+  assert.equal(seen[1][1].projectId, '101')
+  assert.equal(seen[1][1].branchName, 'feature/x')
+  assert.equal(seen[1][1].title, 'branch')
+  assert.equal(seen[1][1].url, 'https://example.invalid/x')
+
+  createdId = 'new-2'
+  failBranch = 'bad'
+  const partial = await call('createWorkitem', {
+    ...basePayload,
+    subject: 'Partial task',
+    codeRelations: [
+      { category: 'codeupBranch', projectId: '101', branchName: 'feature/x' },
+      { category: 'codeupBranch', projectId: '101', branchName: 'bad' },
+    ],
+  })
+  assert.equal(partial.ok, true)
+  assert.equal(partial.value.created.id, 'new-2')
+  assert.equal(partial.value.codeRelations.length, 1)
+  assert.equal(partial.value.relationErrors.length, 1)
+  assert.match(partial.value.relationErrors[0], /^第 2 项（分支）：关联失败$/)
+  assert.equal(partial.value.warning, '工作项已创建，但部分代码关联失败：第 2 项（分支）：关联失败')
+
+  createdId = 'new-3'
+  failBranch = ''
+  const withoutRelations = await call('createWorkitem', basePayload)
+  assert.equal(withoutRelations.ok, true)
+  assert.equal(withoutRelations.value.created.id, 'new-3')
+  assert.deepEqual(withoutRelations.value.codeRelations, [])
+
+  const beforeInvalid = seen.length
+  for (const [payload, pattern] of [
+    [{ ...basePayload, spaceId: undefined }, /spaceId/],
+    [{ ...basePayload, workitemTypeId: '' }, /workitemTypeId/],
+    [{ ...basePayload, subject: '' }, /subject/],
+    [{ ...basePayload, codeRelations: 'bad' }, /代码关联格式无效（codeRelations）：需要提供数组/],
+    [{ ...basePayload, codeRelations: [null] }, /代码关联校验失败：第 1 项需要是对象/],
+    [{ ...basePayload, codeRelations: [{ category: 'codeupRepository', projectId: '101' }] }, /第 1 项关联类型无效（category=codeupRepository）.*仅支持 codeupBranch、codeupCommit、codeupMergeRequest/],
+    [{ ...basePayload, codeRelations: [{ category: 'codeupBranch' }] }, /第 1 项缺少 代码库（projectId）、分支名（branchName）/],
+    [{ ...basePayload, customFieldValues: [] }, /customFieldValues/],
+  ]) {
+    const invalid = await call('createWorkitem', payload)
+    assert.equal(invalid.ok, false)
+    assert.equal(invalid.error.code, 'bad-request')
+    assert.match(invalid.error.message, pattern)
+  }
+  assert.equal(seen.length, beforeInvalid)
+})
+
+test('updateWorkitem RPC orchestrates fields, relation linking, unlinking, and detail refresh', async () => {
+  const seen = []
+  let detailShouldFail = false
+  const api = {
+    async load() { throw new Error('unexpected load call') },
+    async updateWorkitem(input) {
+      seen.push(['update', input])
+      return { ok: true, updatedFields: Object.keys(input.fields) }
+    },
+    async linkCodeRelation(input) {
+      seen.push(['link', input])
+      if (input.branchName === 'bad') throw new CodeupError('bad-request', '关联失败')
+      return { id: 'rel-new', workitemId: input.workitemId }
+    },
+    async unlinkCodeRelation(input) {
+      seen.push(['unlink', input])
+      if (input.relationRecordId === 'bad') throw new CodeupError('bad-request', '解除失败')
+      return { ok: true, relationRecordId: input.relationRecordId }
+    },
+    async detail(input) {
+      seen.push(['detail', input])
+      if (detailShouldFail) throw new Error('detail refresh failed')
+      return { id: input.issueId, title: 'Refreshed' }
+    },
+  }
+  const { call } = setup({ api })
+
+  const updated = await call('updateWorkitem', {
+    accountId: ACCOUNT.id,
+    organizationId: 'org-1',
+    workitemId: 'w-1',
+    subject: 'Updated',
+    description: '',
+    status: '',
+    assignedTo: 'u1',
+    verifier: 'v1',
+    priority: 'high',
+    parentId: 'p1',
+    sprint: 's1',
+    labels: ['l1'],
+    participants: ['u2'],
+    trackers: ['u3'],
+    customFieldValues: { cf1: 'v1' },
+    fields: { customFieldValues: { cf2: 'v2' }, direct: 'd' },
+    codeRelations: [{ category: 'codeupBranch', projectId: '101', branchName: 'feature/x' }],
+    removeRelationIds: ['rel-1'],
+  })
+  assert.equal(updated.ok, true)
+  assert.equal(updated.value.workitemId, 'w-1')
+  assert.equal(updated.value.updated.ok, true)
+  assert.equal(updated.value.codeRelations.length, 1)
+  assert.equal(updated.value.removedRelations.length, 1)
+  assert.equal(updated.value.item.title, 'Refreshed')
+  assert.equal(updated.value.warning, undefined)
+  const updateCall = seen.find(entry => entry[0] === 'update')
+  assert.equal(updateCall[1].token, TOKEN)
+  assert.equal(updateCall[1].organizationId, 'org-1')
+  assert.equal(updateCall[1].workitemId, 'w-1')
+  assert.deepEqual(updateCall[1].fields, {
+    subject: 'Updated',
+    description: '',
+    assignedTo: 'u1',
+    verifier: 'v1',
+    priority: 'high',
+    parentId: 'p1',
+    sprint: 's1',
+    labels: ['l1'],
+    participants: ['u2'],
+    trackers: ['u3'],
+    customFieldValues: { cf2: 'v2', cf1: 'v1' },
+    direct: 'd',
+    formatType: 'MARKDOWN',
+  })
+  assert.ok(updateCall[1].signal instanceof AbortSignal)
+  const linkCall = seen.find(entry => entry[0] === 'link')
+  assert.equal(linkCall[1].workitemId, 'w-1')
+  assert.equal(linkCall[1].category, 'codeupBranch')
+  assert.equal(linkCall[1].projectId, '101')
+  assert.equal(linkCall[1].branchName, 'feature/x')
+  const unlinkCall = seen.find(entry => entry[0] === 'unlink')
+  assert.equal(unlinkCall[1].workitemId, 'w-1')
+  assert.equal(unlinkCall[1].relationRecordId, 'rel-1')
+  const detailCall = seen.find(entry => entry[0] === 'detail')
+  assert.equal(detailCall[1].issueId, 'w-1')
+  assert.equal(detailCall[1].organizationId, 'org-1')
+
+  seen.length = 0
+  const relationOnly = await call('updateWorkitem', {
+    accountId: ACCOUNT.id,
+    organizationId: 'org-1',
+    workitemId: 'w-1',
+    codeRelations: [
+      { category: 'codeupCommit', projectId: '101', commitSha: 'abc123' },
+      { category: 'codeupBranch', projectId: '101', branchName: 'bad' },
+    ],
+  })
+  assert.equal(relationOnly.ok, true)
+  assert.equal(seen.some(entry => entry[0] === 'update'), false)
+  assert.equal(relationOnly.value.updated, undefined)
+  assert.equal(relationOnly.value.codeRelations.length, 1)
+  assert.equal(relationOnly.value.relationErrors.length, 1)
+  assert.equal(relationOnly.value.warning, '工作项更新已提交，但部分代码关联失败：第 2 项（分支）：关联失败')
+  assert.equal(relationOnly.value.codeRelations[0].id, 'rel-new')
+  assert.equal(relationOnly.value.item.title, 'Refreshed')
+
+  seen.length = 0
+  const combinedErrors = await call('updateWorkitem', {
+    accountId: ACCOUNT.id,
+    organizationId: 'org-1',
+    workitemId: 'w-1',
+    codeRelations: [{ category: 'codeupBranch', projectId: '101', branchName: 'bad' }],
+    removeRelationIds: ['rel-2', 'bad'],
+  })
+  assert.equal(combinedErrors.ok, true)
+  assert.equal(combinedErrors.value.removedRelations.length, 1)
+  assert.deepEqual(combinedErrors.value.unlinkErrors, ['bad：解除失败'])
+  assert.equal(combinedErrors.value.warning, '工作项更新已提交，但部分代码关联失败：第 1 项（分支）：关联失败 部分代码关联解除失败：bad：解除失败')
+
+  seen.length = 0
+  detailShouldFail = true
+  const detailFailed = await call('updateWorkitem', {
+    accountId: ACCOUNT.id, organizationId: 'org-1', workitemId: 'w-1', subject: 'Renamed',
+  })
+  assert.equal(detailFailed.ok, true)
+  assert.equal(detailFailed.value.item, undefined)
+  assert.equal(seen.some(entry => entry[0] === 'detail'), true)
+
+  const beforeInvalid = seen.length
+  for (const [payload, pattern] of [
+    [{ accountId: ACCOUNT.id, organizationId: 'org-1' }, /workitemId/],
+    [{ accountId: ACCOUNT.id, organizationId: 'org-1', workitemId: 'w-1' }, /缺少：要更新的内容/],
+    [{ accountId: ACCOUNT.id, organizationId: 'org-1', workitemId: 'w-1', codeRelations: 'bad' }, /代码关联格式无效/],
+    [{ accountId: ACCOUNT.id, organizationId: 'org-1', workitemId: 'w-1', removeRelationIds: 'bad' }, /关联记录 ID 格式无效（removeRelationIds）：需要提供数组/],
+    [{ accountId: ACCOUNT.id, organizationId: 'org-1', workitemId: 'w-1', removeRelationIds: [''] }, /有 1 项为空/],
+    [{ accountId: ACCOUNT.id, organizationId: 'org-1', workitemId: 'w-1', fields: [] }, /fields/],
+    [{ accountId: ACCOUNT.id, organizationId: 'org-1', workitemId: 'w-1', subject: 'x', codeRelations: [{ category: 'codeupBranch', projectId: '101' }] }, /第 1 项缺少 分支名（branchName）/],
+  ]) {
+    const invalid = await call('updateWorkitem', payload)
+    assert.equal(invalid.ok, false)
+    assert.equal(invalid.error.code, 'bad-request')
+    assert.match(invalid.error.message, pattern)
+  }
+  assert.equal(seen.length, beforeInvalid)
+})
+
+test('code relation RPCs forward workitem filters, validate inputs, and return repository lookups', async () => {
+  const seen = []
+  const api = {
+    async load() { throw new Error('unexpected load call') },
+    async listCodeRelations(input) { seen.push(['listCodeRelations', input]); return { organizationId: 'org-1', workitemId: input.workitemId, records: [] } },
+    async linkCodeRelation(input) { seen.push(['linkCodeRelation', input]); return { id: 'rel-new', ...input } },
+    async unlinkCodeRelation(input) { seen.push(['unlinkCodeRelation', input]); return { ok: true, ...input } },
+    async repositories(input) {
+      seen.push(['repositories', input])
+      return { user: { username: 'tester' }, repositories: [{ id: '101', name: 'backend' }] }
+    },
+  }
+  const { call } = setup({ api })
+
+  const listed = await call('listCodeRelations', {
+    accountId: ACCOUNT.id, organizationId: 'org-1', workitemId: 'w-1', categories: ['codeupBranch', 'codeupCommit'],
+  })
+  assert.equal(listed.ok, true)
+  assert.equal(seen[0][1].token, TOKEN)
+  assert.equal(seen[0][1].organizationId, 'org-1')
+  assert.equal(seen[0][1].workitemId, 'w-1')
+  assert.deepEqual(seen[0][1].categories, ['codeupBranch', 'codeupCommit'])
+  assert.ok(seen[0][1].signal instanceof AbortSignal)
+
+  const defaultList = await call('listCodeRelations', { accountId: ACCOUNT.id, workitemId: 'w-1' })
+  assert.equal(defaultList.ok, true)
+  assert.equal(seen[1][1].organizationId, '')
+  assert.equal(seen[1][1].categories, undefined)
+
+  const commaList = await call('listCodeRelations', {
+    accountId: ACCOUNT.id, organizationId: 'org-1', workitemId: 'w-1', categories: 'codeupBranch, codeupCommit',
+  })
+  assert.equal(commaList.ok, true)
+  assert.deepEqual(seen[2][1].categories, ['codeupBranch', 'codeupCommit'])
+
+  const linked = await call('linkCodeRelation', {
+    accountId: ACCOUNT.id, organizationId: 'org-1', workitemId: 'w-1', category: 'codeupBranch',
+    projectId: '101', branchName: 'feature/x', title: 'branch', url: 'https://example.invalid/x',
+  })
+  assert.equal(linked.ok, true)
+  assert.equal(seen[3][1].token, TOKEN)
+  assert.equal(seen[3][1].organizationId, 'org-1')
+  assert.equal(seen[3][1].workitemId, 'w-1')
+  assert.equal(seen[3][1].category, 'codeupBranch')
+  assert.equal(seen[3][1].projectId, '101')
+  assert.equal(seen[3][1].branchName, 'feature/x')
+  assert.equal(seen[3][1].commitSha, '')
+  assert.equal(seen[3][1].mergeRequestId, '')
+  assert.equal(seen[3][1].sourceBranch, '')
+  assert.equal(seen[3][1].targetBranch, '')
+  assert.equal(seen[3][1].title, 'branch')
+  assert.equal(seen[3][1].url, 'https://example.invalid/x')
+
+  const unlinked = await call('unlinkCodeRelation', {
+    accountId: ACCOUNT.id, organizationId: 'org-1', workitemId: 'w-1', relationRecordId: 'rel-new',
+  })
+  assert.equal(unlinked.ok, true)
+  assert.equal(seen[4][1].workitemId, 'w-1')
+  assert.equal(seen[4][1].relationRecordId, 'rel-new')
+
+  const repos = await call('getWorkItemRepositories', {
+    accountId: ACCOUNT.id, organizationId: 'org-1', issueId: 'issue-1',
+  })
+  assert.equal(repos.ok, true)
+  assert.equal(seen[5][1].token, TOKEN)
+  assert.equal(seen[5][1].organizationId, 'org-1')
+  assert.equal(seen[5][1].issueId, 'issue-1')
+  assert.ok(seen[5][1].signal instanceof AbortSignal)
+  assert.deepEqual(repos.value, { user: { username: 'tester' }, repositories: [{ id: '101', name: 'backend' }] })
+
+  const beforeInvalid = seen.length
+  for (const [endpoint, payload] of [
+    ['listCodeRelations', { accountId: ACCOUNT.id }],
+    ['listCodeRelations', { accountId: ACCOUNT.id, workitemId: 'w-1', categories: 42 }],
+    ['linkCodeRelation', { accountId: ACCOUNT.id, workitemId: 'w-1', projectId: '101', branchName: 'feature/x' }],
+    ['linkCodeRelation', { accountId: ACCOUNT.id, category: 'codeupBranch', projectId: '101', branchName: 'feature/x' }],
+    ['unlinkCodeRelation', { accountId: ACCOUNT.id, workitemId: 'w-1' }],
+    ['unlinkCodeRelation', { accountId: ACCOUNT.id, relationRecordId: 'rel-1' }],
+    ['getWorkItemRepositories', { accountId: ACCOUNT.id }],
+  ]) {
+    const invalid = await call(endpoint, payload)
+    assert.equal(invalid.ok, false)
+    assert.equal(invalid.error.code, 'bad-request')
+  }
+  assert.equal(seen.length, beforeInvalid)
+})
+
+test('createPullRequest RPC validates required fields and forwards normalized reviewer and work item lists', async () => {
+  const seen = []
+  const api = {
+    async load() { throw new Error('unexpected load call') },
+    async createChangeRequest(input) {
+      seen.push(input)
+      return {
+        organizationId: input.organizationId || 'org-1',
+        repositoryId: input.repositoryId,
+        workItemIds: Array.isArray(input.workItemIds) ? input.workItemIds.join(',') : input.workItemIds,
+        item: { id: '101#7', title: input.title },
+      }
+    },
+  }
+  const { call } = setup({ api })
+  const basePayload = {
+    accountId: ACCOUNT.id,
+    organizationId: 'org-1',
+    repositoryId: '101',
+    title: 'Add feature',
+    sourceBranch: 'feature/x',
+    targetBranch: 'master',
+  }
+
+  const created = await call('createPullRequest', {
+    ...basePayload,
+    description: 'MR description',
+    reviewerUserIds: 'u1, u2',
+    workItemIds: ['wi-1', 'wi-2'],
+    sourceProjectId: '101',
+    targetProjectId: '202',
+    triggerAIReviewRun: true,
+  })
+  assert.equal(created.ok, true)
+  assert.equal(seen[0].token, TOKEN)
+  assert.equal(seen[0].organizationId, 'org-1')
+  assert.equal(seen[0].repositoryId, '101')
+  assert.equal(seen[0].title, 'Add feature')
+  assert.equal(seen[0].sourceBranch, 'feature/x')
+  assert.equal(seen[0].targetBranch, 'master')
+  assert.equal(seen[0].description, 'MR description')
+  assert.deepEqual(seen[0].reviewerUserIds, ['u1', 'u2'])
+  assert.deepEqual(seen[0].workItemIds, ['wi-1', 'wi-2'])
+  assert.equal(seen[0].sourceProjectId, '101')
+  assert.equal(seen[0].targetProjectId, '202')
+  assert.equal(seen[0].triggerAIReviewRun, true)
+  assert.ok(seen[0].signal instanceof AbortSignal)
+  assert.deepEqual(created.value, {
+    organizationId: 'org-1',
+    repositoryId: '101',
+    workItemIds: 'wi-1,wi-2',
+    item: { id: '101#7', title: 'Add feature' },
+  })
+
+  const second = await call('createPullRequest', {
+    ...basePayload,
+    organizationId: undefined,
+    reviewerUserIds: ['u1', 'u2'],
+    workItemIds: 'wi-1,wi-2',
+  })
+  assert.equal(second.ok, true)
+  assert.equal(seen[1].organizationId, '')
+  assert.deepEqual(seen[1].reviewerUserIds, ['u1', 'u2'])
+  assert.equal(seen[1].workItemIds, 'wi-1,wi-2')
+  assert.equal(seen[1].description, '')
+  assert.equal(seen[1].sourceProjectId, '')
+  assert.equal(seen[1].targetProjectId, '')
+  assert.equal(seen[1].triggerAIReviewRun, false)
+
+  const beforeInvalid = seen.length
+  for (const [patch, pattern] of [
+    [{ repositoryId: '' }, /repositoryId/],
+    [{ title: '' }, /title/],
+    [{ sourceBranch: '' }, /sourceBranch/],
+    [{ targetBranch: '' }, /targetBranch/],
+    [{ reviewerUserIds: 42 }, /reviewerUserIds/],
+    [{ workItemIds: 42 }, /workItemIds/],
+    [{ triggerAIReviewRun: 'yes' }, /triggerAIReviewRun/],
+  ]) {
+    const invalid = await call('createPullRequest', { ...basePayload, ...patch })
+    assert.equal(invalid.ok, false)
+    assert.equal(invalid.error.code, 'bad-request')
+    assert.match(invalid.error.message, pattern)
+  }
+  assert.equal(seen.length, beforeInvalid)
+})
+
+test('new Codeup RPC endpoints reject unsupported platforms with a clear bad-request', async () => {
+  const ghAccount = { id: 'gh-account-2', platform: 'github', username: 'octocat' }
+  const { call } = setup({
+    config: { accounts: [ghAccount] },
+    token: 'ghp-secret-host-token',
+    api: {
+      codeup: { async load() { throw new Error('unexpected load call') } },
+      github: {},
+    },
+  })
+  for (const [endpoint, payload] of [
+    ['listWorkitemTypes', { spaceId: 'project-1' }],
+    ['listProjectMembers', { spaceId: 'project-1' }],
+    ['getWorkitemWorkflow', { spaceId: 'project-1', workitemTypeId: 'type-task' }],
+    ['createWorkitem', { spaceId: 'project-1', workitemTypeId: 'type-task', subject: 'New task' }],
+    ['updateWorkitem', { workitemId: 'w-1', subject: 'Updated' }],
+    ['listCodeRelations', { workitemId: 'w-1' }],
+    ['linkCodeRelation', { workitemId: 'w-1', category: 'codeupBranch', projectId: '101', branchName: 'feature/x' }],
+    ['unlinkCodeRelation', { workitemId: 'w-1', relationRecordId: 'rel-1' }],
+    ['createPullRequest', { repositoryId: '101', title: 'MR', sourceBranch: 'feature/x', targetBranch: 'master' }],
+    ['getWorkItemRepositories', { issueId: 'w-1' }],
+  ]) {
+    const result = await call(endpoint, { accountId: ghAccount.id, ...payload })
+    assert.equal(result.ok, false, `${endpoint} should be rejected for github`)
+    assert.equal(result.error.code, 'bad-request')
+    assert.match(result.error.message, /^当前平台暂不支持/, endpoint)
+  }
 })

@@ -597,9 +597,9 @@
       await runConfirmedPrWorktreeSession({ rpc, t, workspaces, finalizePrWorkspaceAndPrompt, controller, cloneControllerRef, setCloneState, submission, sendPrompt, promptText, resolvedWorkflowId, savedOrder, prPreStatus, result, results, readyRepos })
     }
 
-    function PullRequestWorkbench({ t, rpc, workspaces, uiWorkspace, modelsRemote, sessionRemote, autoPrompt, account, accountTools }) {
+    function PullRequestWorkbench({ t, rpc, workspaces, uiWorkspace, modelsRemote, sessionRemote, autoPrompt, account, accountTools, initialRepositoryId = '' }) {
       const [organizationId, setOrganizationId] = React.useState('')
-      const [repositoryId, setRepositoryId] = React.useState('all')
+      const [repositoryId, setRepositoryId] = React.useState(initialRepositoryId || 'all')
       const [prState, setPrState] = React.useState('all')
       const [searchInput, setSearchInput] = React.useState('')
       const [searchQuery, setSearchQuery] = React.useState('')
@@ -624,6 +624,7 @@
         { modelsRemote, sessionRemote },
         cloneState.status === 'confirm-prompt',
       )
+      const [createOpen, setCreateOpen] = React.useState(false)
       const sentinelRef = React.useRef(null)
       const loadMoreControllerRef = React.useRef(null)
       const cloneControllerRef = React.useRef(null)
@@ -1423,6 +1424,10 @@
             disabled: loading,
             onClick: () => setReload(value => value + 1),
           }, h(RefreshIcon), loading ? t('refreshing') : t('refresh')),
+          account.platform === 'codeup' && h('button', {
+            type: 'button', className: `${CN}__button ${CN}__buttonPrimary`,
+            'data-action': 'open-create-pr', onClick: () => setCreateOpen(true),
+          }, h(PlusIcon), t('prCreateAction')),
         ),
       ),
       loading && h('p', { className: `${CN}__status`, role: 'status' }, isGitHub ? t('githubPrsLoading') : t('prsLoading')),
@@ -1500,5 +1505,18 @@
         modelCatalogState,
         sessionModel,
         onSessionModelChange: setSessionModel,
-      }))
+      }),
+      createOpen && h(CreatePullRequestModal, {
+        t, rpc, accountId: account.id, organizationId: selectedOrganizationId || data?.selectedOrganizationId || '',
+        repos: repositories,
+        onClose: () => setCreateOpen(false),
+        onCreated: (result) => {
+          setCreateOpen(false)
+          setSelectedPrId(null)
+          const repoId = String(result?.repositoryId || '').trim()
+          if (repoId) setRepositoryId(repoId)
+          setReload(value => value + 1)
+        },
+      }),
+      )
     }

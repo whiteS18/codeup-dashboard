@@ -4,6 +4,7 @@ import {
   buildDefaultWorkflowId,
   createOrderStore,
   defaultWorkflowDir,
+  legacyWorkflowDir,
   sanitizeWorkflowId,
 } from './workflow-order-store.js'
 import { createCoordinationStore } from './workflow-coordination-store.js'
@@ -21,6 +22,7 @@ export {
   WORKFLOW_MODES,
   buildDefaultWorkflowId,
   defaultWorkflowDir,
+  legacyWorkflowDir,
   sanitizeWorkflowId,
 }
 
@@ -29,6 +31,7 @@ export function createWorkflowStore(options = {}) {
   const coordinationStore = createCoordinationStore({
     resolvedDir: orderStore.getWorkflowDir(),
     ownership: SINGLE_WRITER_OWNERSHIP,
+    ensureMigrated: orderStore.ensureWorkflowMigration,
   })
   return { ...orderStore, ...coordinationStore }
 }

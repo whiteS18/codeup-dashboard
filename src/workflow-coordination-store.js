@@ -10,6 +10,7 @@ function coordinationError(code, message) {
 }
 
 async function loadCoordination(context, featureSlug) {
+  if (context.ensureMigrated) await context.ensureMigrated()
   if (!featureSlug) return null
   try {
     return JSON.parse(await readFile(context.coordinationPath(featureSlug), 'utf8'))
@@ -49,9 +50,10 @@ async function tripBreaker(context, featureSlug, reason) {
   })
 }
 
-export function createCoordinationStore({ resolvedDir, ownership }) {
+export function createCoordinationStore({ resolvedDir, ownership, ensureMigrated = null }) {
   const context = {
     ownership,
+    ensureMigrated,
     coordinationPath: featureSlug => path.join(
       resolvedDir,
       `${sanitizeWorkflowId(featureSlug)}-integration.json`,

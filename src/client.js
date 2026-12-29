@@ -31,8 +31,9 @@ window.__ModuleLoader__.load({
     /* include: ./client/links.js */
     /* include: ./client/workflow-orders.js */
     /* include: ./client/prompts.js */
+    /* include: ./client/code-relations.js */
+    /* include: ./client/workitem-forms.js */
     /* include: ./client/issues.js */
-    /* include: ./client/branches.js */
     /* include: ./client/repos.js */
     /* include: ./client/pullrequests.js */
     /* include: ./client/accounts.js */

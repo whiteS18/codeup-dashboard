@@ -50,7 +50,7 @@
       ))
     }
 
-    function RepoDetailPane({ t, platform, repo, cloning, onClone }) {
+    function RepoDetailPane({ t, platform, repo, cloning, onClone, onOpenRepoPrs }) {
       const [copiedAddress, setCopiedAddress] = React.useState('')
       if (!repo) {
         return h('div', { className: `${CN}__detailEmpty` }, t('selectRepoPrompt'))
@@ -98,6 +98,10 @@
               disabled: Boolean(cloning) || !hasCloneUrl,
               onClick: () => onClone?.(repo),
             }, h(DownloadIcon), cloning ? t('cloningToLocal') : t('cloneToLocal')),
+            platform === 'codeup' && typeof onOpenRepoPrs === 'function' && h('button', {
+              type: 'button', className: `${CN}__button`, 'data-action': 'open-repo-prs',
+              onClick: () => onOpenRepoPrs(repo),
+            }, t('viewRepoPrs')),
           ),
         ),
         h('h3', { className: `${CN}__detailTitle` }, repo.name || repo.fullName || repo.pathWithNamespace || repo.id),
@@ -243,7 +247,7 @@
       ))
     }
 
-    function RepoWorkbench({ t, rpc, workspaces, uiWorkspace, account, accountTools }) {
+    function RepoWorkbench({ t, rpc, workspaces, uiWorkspace, account, accountTools, onOpenRepoPrs }) {
       const [organizationId, setOrganizationId] = React.useState('')
       const [searchInput, setSearchInput] = React.useState('')
       const [searchQuery, setSearchQuery] = React.useState('')
@@ -683,6 +687,7 @@
             cloning: (cloneState.status === 'loading' || cloneState.status === 'creating-workspace')
               && cloneState.repo?.id === activeRepo?.id,
             onClone: startCloneRepo,
+            onOpenRepoPrs,
           }),
         ),
       ),

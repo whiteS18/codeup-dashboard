@@ -273,6 +273,7 @@ window.__ModuleLoader__.load({
       repoCloneHttps: 'HTTPS',
       repoCloneSsh: 'SSH',
       repoCopyAddress: '复制地址',
+      viewRepoPrs: '查看该仓库合并请求',
       repoDescription: '仓库简介',
       repoNoDescription: '暂无简介。',
       repoStars: '星标',
@@ -287,7 +288,7 @@ window.__ModuleLoader__.load({
       repoCloneExists: '本地已存在该仓库。',
       repoCloneFailed: '仓库克隆失败，请检查权限或本地目录后重试。',
       repoCloneError: '克隆仓库失败。',
-      repoCreateWorkspacePrompt: '是否打开项目根目录（agents-home）工作区？',
+      repoCreateWorkspacePrompt: '是否打开默认会话工作区（~/agent-home）？',
       repoCreateWorkspaceConfirm: '是',
       repoCreateWorkspaceCancel: '否',
       viewPrs: '查看 PR',
@@ -388,6 +389,112 @@ window.__ModuleLoader__.load({
       reviewVerifyTitle: '校验评审报告（HEAD 与只读一致性）',
       reviewVerifyPlaceholder: '粘贴独立评审输出的四级结论报告（含评审分支、评审时 HEAD、结论、git status 前后对比）…',
       reviewVerifyBtn: '校验报告并更新状态',
+      assignedToLabel: '负责人',
+      participantsLabel: '参与人',
+      trackersLabel: '抄送',
+      trackers: '抄送',
+      createWorkItemAction: '新建工作项',
+      createWorkItemSubmit: '创建',
+      createWorkItemTitle: '新建工作项',
+      editWorkItemAction: '编辑工作项',
+      editWorkItemTitle: '编辑工作项',
+      workitemBasicSection: '基本信息',
+      workitemMetaHint: '除项目、类型、创建人和时间戳外，其余元信息可编辑并与详情面板保持一致。',
+      labelsLoading: '正在读取项目标签…',
+      labelsLoadError: '读取项目标签失败：',
+      labelsSelectPlaceholder: '搜索并选择标签',
+      workitemFieldsUnavailable: '缺少项目或工作项类型，无法读取字段配置。',
+      workitemFieldsLoadError: '读取工作项字段配置失败：',
+      customFieldsLoading: '正在读取字段配置…',
+      workitemPeopleSection: '人员',
+      editWorkItemIntroHint: '修改保存后将同步到云效，并刷新当前工作项。',
+      createWorkItemIntroHint: '填写工作项信息并将同步到云效；标题为必填项，代码关联可选。',
+      relationExistingTitle: '已关联代码',
+      relationAddTitle: '新增代码关联',
+      refreshDetailAction: '刷新详情',
+      defaultTypeSuffix: '（默认）',
+      descriptionMarkdown: '描述（Markdown）',
+      descriptionOptional: '描述（可选）',
+      descriptionPlaceholder: '输入工作项描述',
+      keywordPlaceholder: '按标题或编号搜索',
+      searchAction: '查询',
+      workitemScopeLabel: '工作项范围',
+      scopeRelated: '与我有关',
+      scopeAll: '全部工作项',
+      scopeAssigned: '我负责',
+      scopeParticipant: '我参与',
+      plannedStartLabel: '计划开始时间',
+      plannedEndLabel: '计划完成时间',
+      subjectLabel: '标题',
+      subjectPlaceholder: '输入工作项标题',
+      missingFields: '缺少：',
+      workitemCategoryLabel: '工作项大类',
+      workitemTypesLoading: '正在读取项目工作项类型…',
+      workitemTypesLoadError: '加载工作项类型失败：',
+      workflowStatusesLoadError: '加载工作流状态失败：',
+      workitemCreateError: '创建工作项失败，请重试。',
+      workitemUpdateError: '保存工作项失败，请重试。',
+      membersLoading: '正在加载项目成员…',
+      membersAvailable: '可选项目成员',
+      membersLoadError: '加载项目成员失败：',
+      pickerNoMatch: '无匹配项目成员',
+      pickerUseTypedId: '使用输入的用户 ID：',
+      pickerSearchPlaceholder: '搜索姓名并选择',
+      pickerParticipantsPlaceholder: '搜索并添加参与人',
+      pickerTrackersPlaceholder: '搜索并添加抄送人',
+      remove: '移除',
+      relationsSection: '关联代码资源',
+      relationLoading: '正在读取关联代码…',
+      relationLoadError: '读取关联代码失败：',
+      relationEmpty: '暂无关联代码资源，可在「编辑工作项」中添加分支、提交或合并请求关联。',
+      relationCategoryLabel: '关联类型',
+      relationCategoryBranch: '分支',
+      relationCategoryCommit: '提交',
+      relationCategoryMergeRequest: '合并请求',
+      relationIdentifierBranch: '分支名',
+      relationIdentifierCommit: '提交 SHA',
+      relationIdentifierMergeRequest: '合并请求局部 ID',
+      relationOpenResource: '打开',
+      relationOpenRepo: '打开仓库',
+      relationCreator: '关联人',
+      relationPendingRemove: '保存后解除',
+      relationRemove: '解除',
+      relationUndoRemove: '撤销',
+      unknownRepository: '未知代码库',
+      relationSelectRepo: '请选择代码库',
+      relationReposLoading: '正在加载代码库…',
+      relationReposError: '加载代码库失败：',
+      relationSelectBranch: '请选择分支',
+      relationBranchesLoading: '加载分支中…',
+      relationBranchesError: '加载分支失败：',
+      relationDefaultBranchSuffix: '（默认）',
+      relationBranchesHasMore: '仅显示前 100 个分支。',
+      relationEntryLabel: '代码关联',
+      relationRemoveRow: '移除',
+      relationAddRow: '＋ 添加代码关联',
+      relationTitleLabel: '资源标题（可选）',
+      relationTitlePlaceholder: '例如：feat/login',
+      relationUrlLabel: '直达链接（可选）',
+      relationEditorHint: '云效不支持直接把“仓库”作为外部资源关联；这里通过关联仓库下的分支、提交或合并请求建立工作项与仓库的关联，可添加多条关联多个仓库。',
+      relationExistingEmpty: '当前没有已关联的代码资源。',
+      relationValidationFailed: '代码关联校验失败：',
+      relationUnlinkTitle: '解除代码关联',
+      relationUnlinkConfirm: '确认解除该工作项的这条代码关联吗？解除后该工作项将不再与该代码资源关联。',
+      relationUnlinkSubmit: '解除关联',
+      relationUnlinkError: '解除代码关联失败：',
+      prCreateAction: '新建合并请求',
+      prCreateTitle: '新建合并请求',
+      prCreateSubmit: '创建',
+      prCreating: '正在创建…',
+      prCreateError: '创建合并请求失败，请重试。',
+      prTitleLabel: '标题',
+      prTitlePlaceholder: '合并请求标题',
+      prSourceBranch: '源分支',
+      prTargetBranch: '目标分支',
+      prWorkItemsLabel: '关联工作项 ID（可选）',
+      prWorkItemsPlaceholder: '逗号分隔的工作项 ID',
+      prReviewersLabel: '评审人用户 ID（可选）',
+      prReviewersPlaceholder: '逗号分隔的用户 ID',
     }
 
     const en = {
@@ -637,6 +744,7 @@ window.__ModuleLoader__.load({
       repoCloneHttps: 'HTTPS',
       repoCloneSsh: 'SSH',
       repoCopyAddress: 'Copy address',
+      viewRepoPrs: 'View merge requests',
       repoDescription: 'Description',
       repoNoDescription: 'No description.',
       repoStars: 'Stars',
@@ -651,7 +759,7 @@ window.__ModuleLoader__.load({
       repoCloneExists: 'Repository already exists locally.',
       repoCloneFailed: 'Failed to clone repository. Check permissions or local directory and retry.',
       repoCloneError: 'Could not clone repository.',
-      repoCreateWorkspacePrompt: 'Open the project root (agents-home) workspace?',
+      repoCreateWorkspacePrompt: 'Open the default session workspace (~/agent-home)?',
       repoCreateWorkspaceConfirm: 'Yes',
       repoCreateWorkspaceCancel: 'No',
       viewPrs: 'View PRs',
@@ -752,6 +860,112 @@ window.__ModuleLoader__.load({
       reviewVerifyTitle: 'Verify review report (HEAD & read-only status)',
       reviewVerifyPlaceholder: 'Paste the independent review report here…',
       reviewVerifyBtn: 'Verify report & update status',
+      assignedToLabel: 'Assignee',
+      participantsLabel: 'Participants',
+      trackersLabel: 'Trackers',
+      trackers: 'Trackers',
+      createWorkItemAction: 'New work item',
+      createWorkItemSubmit: 'Create',
+      createWorkItemTitle: 'New work item',
+      editWorkItemAction: 'Edit work item',
+      editWorkItemTitle: 'Edit work item',
+      workitemBasicSection: 'Basic information',
+      workitemMetaHint: 'All metadata except project, type, creator, and timestamps is editable and matches the details panel.',
+      labelsLoading: 'Loading project labels…',
+      labelsLoadError: 'Could not load project labels: ',
+      labelsSelectPlaceholder: 'Search and select labels',
+      workitemFieldsUnavailable: 'Missing project or work item type; cannot load field configuration.',
+      workitemFieldsLoadError: 'Could not load work item field configuration: ',
+      customFieldsLoading: 'Loading field configuration…',
+      workitemPeopleSection: 'People',
+      editWorkItemIntroHint: 'Changes are synced to Yunxiao on save and the work item reloads.',
+      createWorkItemIntroHint: 'The new work item is synced to Yunxiao. Title is required; code links are optional.',
+      relationExistingTitle: 'Linked code',
+      relationAddTitle: 'Add code link',
+      refreshDetailAction: 'Refresh details',
+      defaultTypeSuffix: ' (default)',
+      descriptionMarkdown: 'Description (Markdown)',
+      descriptionOptional: 'Description (optional)',
+      descriptionPlaceholder: 'Enter a work item description',
+      keywordPlaceholder: 'Search by title or serial',
+      searchAction: 'Search',
+      workitemScopeLabel: 'Work item scope',
+      scopeRelated: 'Related to me',
+      scopeAll: 'All work items',
+      scopeAssigned: 'Assigned to me',
+      scopeParticipant: 'Participating',
+      plannedStartLabel: 'Planned start',
+      plannedEndLabel: 'Planned end',
+      subjectLabel: 'Title',
+      subjectPlaceholder: 'Enter a work item title',
+      missingFields: 'Missing: ',
+      workitemCategoryLabel: 'Work item category',
+      workitemTypesLoading: 'Loading work item types…',
+      workitemTypesLoadError: 'Could not load work item types: ',
+      workflowStatusesLoadError: 'Could not load workflow statuses: ',
+      workitemCreateError: 'Could not create the work item. Retry.',
+      workitemUpdateError: 'Could not save the work item. Retry.',
+      membersLoading: 'Loading project members…',
+      membersAvailable: 'Project members available',
+      membersLoadError: 'Could not load project members: ',
+      pickerNoMatch: 'No matching project member',
+      pickerUseTypedId: 'Use typed user ID: ',
+      pickerSearchPlaceholder: 'Search and select a person',
+      pickerParticipantsPlaceholder: 'Search and add participants',
+      pickerTrackersPlaceholder: 'Search and add trackers',
+      remove: 'Remove',
+      relationsSection: 'Linked code resources',
+      relationLoading: 'Loading linked code…',
+      relationLoadError: 'Could not load linked code: ',
+      relationEmpty: 'No linked code resources yet. Add branch, commit, or merge request links in Edit work item.',
+      relationCategoryLabel: 'Link type',
+      relationCategoryBranch: 'Branch',
+      relationCategoryCommit: 'Commit',
+      relationCategoryMergeRequest: 'Merge request',
+      relationIdentifierBranch: 'Branch name',
+      relationIdentifierCommit: 'Commit SHA',
+      relationIdentifierMergeRequest: 'Merge request local ID',
+      relationOpenResource: 'Open',
+      relationOpenRepo: 'Open repository',
+      relationCreator: 'Linked by',
+      relationPendingRemove: 'Will be removed on save',
+      relationRemove: 'Unlink',
+      relationUndoRemove: 'Undo',
+      unknownRepository: 'Unknown repository',
+      relationSelectRepo: 'Select a repository',
+      relationReposLoading: 'Loading repositories…',
+      relationReposError: 'Could not load repositories: ',
+      relationSelectBranch: 'Select a branch',
+      relationBranchesLoading: 'Loading branches…',
+      relationBranchesError: 'Could not load branches: ',
+      relationDefaultBranchSuffix: ' (default)',
+      relationBranchesHasMore: 'Only the first 100 branches are shown.',
+      relationEntryLabel: 'Code link',
+      relationRemoveRow: 'Remove',
+      relationAddRow: '+ Add code link',
+      relationTitleLabel: 'Resource title (optional)',
+      relationTitlePlaceholder: 'e.g. feat/login',
+      relationUrlLabel: 'Direct link (optional)',
+      relationEditorHint: 'Yunxiao cannot directly link a repository as an external resource; branches, commits, and merge requests are linked instead. Add multiple rows to link multiple repositories.',
+      relationExistingEmpty: 'No linked code resources yet.',
+      relationValidationFailed: 'Code link validation failed: ',
+      relationUnlinkTitle: 'Unlink code resource',
+      relationUnlinkConfirm: 'Unlink this code resource from the work item? The work item will no longer be associated with it.',
+      relationUnlinkSubmit: 'Unlink',
+      relationUnlinkError: 'Could not unlink the code resource: ',
+      prCreateAction: 'New merge request',
+      prCreateTitle: 'New merge request',
+      prCreateSubmit: 'Create',
+      prCreating: 'Creating…',
+      prCreateError: 'Could not create the merge request. Retry.',
+      prTitleLabel: 'Title',
+      prTitlePlaceholder: 'Merge request title',
+      prSourceBranch: 'Source branch',
+      prTargetBranch: 'Target branch',
+      prWorkItemsLabel: 'Linked work item IDs (optional)',
+      prWorkItemsPlaceholder: 'Comma-separated work item IDs',
+      prReviewersLabel: 'Reviewer user IDs (optional)',
+      prReviewersPlaceholder: 'Comma-separated user IDs',
     }
     // Bundle fragment of src/client.js — concatenated into dist/client.js by
 // build.mjs at an /* include: */ marker. Lives inside the module factory scope:
@@ -1254,15 +1468,25 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * Sessions always open in the shared agents-home root (the clone baseDir,
-     * e.g. ~/project) so workspace-level rules like AGENTS.md apply. The
-     * worktree repo path stays inside the prompt/order; only the session cwd
-     * moves to the root. Falls back to the repo worktree path when baseDir is
-     * unknown (e.g. a mock or legacy response without it).
+     * Sessions always open in the shared ~/agent-home root (sibling of the
+     * default clone baseDir ~/project) so workspace-level rules like AGENTS.md
+     * apply and generated sessions live under agent-home. The worktree repo
+     * path stays inside the prompt/order; only the session cwd moves to
+     * agent-home. Custom baseDirs that are not named `project` are kept as-is,
+     * and unknown baseDirs fall back to the repo worktree path.
      */
     function resolveSessionWorkspaceRoot(baseDir, fallbackTargetDir = '') {
       const root = String(baseDir || '').trim()
-      if (root) return root
+      if (root) {
+        const normalized = root.replace(/[\\/]+$/, '')
+        const separatorIndex = Math.max(normalized.lastIndexOf('/'), normalized.lastIndexOf('\\'))
+        const baseName = separatorIndex >= 0 ? normalized.slice(separatorIndex + 1) : normalized
+        if (separatorIndex > 0 && baseName.toLowerCase() === 'project') {
+          const parent = normalized.slice(0, separatorIndex)
+          if (parent) return `${parent}${normalized[separatorIndex]}agent-home`
+        }
+        return root
+      }
       return String(fallbackTargetDir || '').trim()
     }
 
@@ -1281,7 +1505,7 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * Open the single shared Workspace at the agents-home root and return it.
+     * Open the single shared Workspace at the agent-home root and return it.
      * One workspace per root: the Host resolves the same path idempotently, so
      * repos never multiply workspace entries.
      */
@@ -4229,6 +4453,1007 @@ function resolveIntegrationRelation({
 // build.mjs at an /* include: */ marker. Lives inside the module factory scope:
 // no imports/exports here; shared helpers come from sibling fragments.
 
+    const CODE_RELATION_CATEGORIES = ['codeupBranch', 'codeupCommit', 'codeupMergeRequest']
+
+    function relationCategoryLabel(t, category) {
+      if (category === 'codeupCommit') return t('relationCategoryCommit')
+      if (category === 'codeupMergeRequest') return t('relationCategoryMergeRequest')
+      return t('relationCategoryBranch')
+    }
+
+    function relationIdentifierLabel(t, category) {
+      if (category === 'codeupCommit') return t('relationIdentifierCommit')
+      if (category === 'codeupMergeRequest') return t('relationIdentifierMergeRequest')
+      return t('relationIdentifierBranch')
+    }
+
+    function relationRecordId(record) {
+      return String(record?.relationRecordId || record?.id || '').trim()
+    }
+
+    function relationRecordTarget(record) {
+      return String(record?.businessId || record?.relationRecordId || record?.id || '').trim()
+    }
+
+    function relationRepoInfo(record, repos, t) {
+      const direct = record?.repository || null
+      const projectId = String(record?.projectId || '').trim()
+      const list = Array.isArray(repos) ? repos : []
+      const repo = direct || list.find(candidate => {
+        const id = String(candidate?.id || '').trim()
+        const full = String(candidate?.fullName || candidate?.pathWithNamespace || '').trim()
+        return (id && id === projectId) || (full && (full === projectId || full.endsWith(`/${projectId}`) || projectId.endsWith(`/${full}`)))
+      }) || null
+      const label = repo
+        ? shortRepoName(repo.fullName || repo.pathWithNamespace || repo.name || repo.id || '')
+        : (projectId ? shortRepoName(projectId) : t('unknownRepository'))
+      const fullName = String(direct?.fullName || repo?.fullName || repo?.pathWithNamespace || projectId || '').trim()
+      const webUrl = safeHttpUrl(direct?.webUrl || repo?.webUrl || '')
+      return { label, fullName, webUrl }
+    }
+
+    function CodeRelationCard({ t, record, repos, onRemove, removed = false, busy = false, toggle = false }) {
+      const id = relationRecordId(record)
+      const repo = relationRepoInfo(record, repos, t)
+      const target = relationRecordTarget(record)
+      const recordUrl = safeHttpUrl(record?.url || '')
+      const openUrl = recordUrl || repo.webUrl || ''
+      const openLabel = recordUrl ? t('relationOpenResource') : t('relationOpenRepo')
+      const meta = [
+        record?.creator ? `${t('relationCreator')}：${record.creator}` : '',
+        record?.gmtCreate ? formatDate(record.gmtCreate) : '',
+        removed ? t('relationPendingRemove') : '',
+      ].filter(Boolean)
+      const actionLabel = toggle ? (removed ? t('relationUndoRemove') : t('relationRemove')) : t('relationRemove')
+      return h('div', { className: `${CN}__codeRelationItem${removed ? ' is-removed' : ''}`.trim(), 'data-role': 'code-relation-item' },
+        h('div', { className: `${CN}__codeRelationMain` },
+          h('div', { className: `${CN}__codeRelationHead` },
+            h('span', { className: `${CN}__codeRelationRepo`, title: repo.fullName || repo.label }, repo.label),
+            h('span', { className: `${CN}__codeRelationTargetGroup` },
+              h('span', { className: `${CN}__issueBadge ${CN}__issueBadgeRelation` }, relationCategoryLabel(t, record?.category)),
+              h('span', { className: `${CN}__codeRelationTarget` }, target || '—'),
+            ),
+          ),
+          record?.title && h('div', { className: `${CN}__codeRelationTitle` }, record.title),
+          meta.length > 0 && h('div', { className: `${CN}__codeRelationMeta` }, meta.map((line, index) => h('span', { key: index }, line))),
+        ),
+        h('div', { className: `${CN}__codeRelationActions` },
+          openUrl && h('a', {
+            className: `${CN}__button ${CN}__buttonSm`, href: openUrl, target: '_blank', rel: 'noopener noreferrer',
+          }, openLabel, h(ExternalIcon)),
+          typeof onRemove === 'function' && h('button', {
+            type: 'button',
+            className: `${CN}__button ${CN}__buttonSm}${removed ? '' : ` ${CN}__buttonDangerGhost`}`,
+            'data-action': toggle ? 'toggle-remove-code-relation' : 'unlink-code-relation',
+            'data-relation-id': id,
+            disabled: !id || busy,
+            onClick: () => onRemove(record),
+          }, actionLabel),
+        ),
+      )
+    }
+
+    function CodeRelationsPanel({ t, state, onRemove }) {
+      const records = Array.isArray(state?.records) ? state.records : []
+      const status = state?.status || 'idle'
+      return h('section', { className: `${CN}__codeRelations`, 'data-role': 'code-relations-section', 'aria-label': t('relationsSection') },
+        h('h4', null, records.length > 0 ? `${t('relationsSection')}（${records.length}）` : t('relationsSection')),
+        status === 'loading' && h('p', { className: `${CN}__status`, role: 'status' }, t('relationLoading')),
+        status === 'error' && h('p', { className: `${CN}__error`, role: 'alert' }, `${t('relationLoadError')} ${state.error || ''}`.trim()),
+        status === 'ready' && records.length === 0 && h('p', { className: `${CN}__mutedNote` }, t('relationEmpty')),
+        status === 'ready' && records.length > 0 && h('div', { className: `${CN}__codeRelationList` },
+          records.map(record => h(CodeRelationCard, {
+            key: relationRecordId(record) || `${record.category}-${relationRecordTarget(record)}`,
+            t, record, repos: state?.repos,
+            onRemove: typeof onRemove === 'function' ? onRemove : undefined,
+          }))),
+      )
+    }
+    // Bundle fragment of src/client.js — concatenated into dist/client.js by
+// build.mjs at an /* include: */ marker. Lives inside the module factory scope:
+// no imports/exports here; shared helpers come from sibling fragments.
+
+    const WORKITEM_CREATE_CATEGORIES = [
+      { value: 'Req', label: '需求（Req）' },
+      { value: 'Task', label: '任务（Task）' },
+      { value: 'Bug', label: '缺陷（Bug）' },
+    ]
+
+    function toPickerPerson(person) {
+      if (!person) return null
+      const userId = String(person.userId ?? person.id ?? '').trim()
+      if (!userId) return null
+      return { userId, userName: String(person.userName ?? person.name ?? userId).trim() }
+    }
+
+    function peopleToPicker(list) {
+      return (Array.isArray(list) ? list : []).map(toPickerPerson).filter(Boolean)
+    }
+
+    function pickerIds(list) {
+      return (Array.isArray(list) ? list : []).map(person => person?.userId).filter(Boolean)
+    }
+
+    function sameIdSet(left, right) {
+      const a = [...new Set(left)].sort()
+      const b = [...new Set(right)].sort()
+      return a.length === b.length && a.every((value, index) => value === b[index])
+    }
+
+    function splitListInput(value) {
+      return String(value || '').split(/[\s,，;；]+/).map(item => item.trim()).filter(Boolean)
+    }
+
+    function emptyRelationEntry() {
+      return {
+        projectId: '', category: 'codeupBranch', identifier: '', title: '', url: '',
+        branches: [], branchesLoading: false, branchesHasMore: false, branchError: '', branchRequestId: 0,
+      }
+    }
+
+    function relationEntryPatch(list, index, patch) {
+      return list.map((entry, at) => (at === index ? { ...entry, ...patch } : entry))
+    }
+
+    function collectCodeRelationRows(entries, t) {
+      const failures = []
+      const relations = []
+      const list = Array.isArray(entries) ? entries : []
+      list.forEach((entry, index) => {
+        const position = `第 ${index + 1} 项`
+        const projectId = String(entry?.projectId || '').trim()
+        const category = entry?.category || 'codeupBranch'
+        const identifier = String(entry?.identifier || '').trim()
+        const title = String(entry?.title || '').trim()
+        const url = String(entry?.url || '').trim()
+        if (!projectId && !identifier && !title && !url) return
+        if (!projectId) failures.push(`${position}缺少代码库`)
+        if (!identifier) failures.push(`${position}缺少${t ? relationIdentifierLabel(t, category) : category}`)
+        if (!projectId || !identifier) return
+        const relation = { category, projectId }
+        if (category === 'codeupBranch') relation.branchName = identifier
+        else if (category === 'codeupCommit') relation.commitSha = identifier
+        else relation.mergeRequestId = identifier
+        if (title) relation.title = title
+        if (url) relation.url = url
+        relations.push(relation)
+      })
+      return { relations, failures }
+    }
+
+    function FormField({ id, label, hint, full = false, span = '', children }) {
+      return h('div', { className: `${CN}__field${full ? ' is-full' : ''}${span ? ` ${span}` : ''}` },
+        label && h('label', { htmlFor: id }, label),
+        children,
+        hint && h('span', { className: `${CN}__fieldHint` }, hint),
+      )
+    }
+
+    function FormCard({ title, hint, children }) {
+      return h('section', { className: `${CN}__formCard` },
+        h('div', { className: `${CN}__formCardHead` },
+          h('h3', { className: `${CN}__formCardTitle` }, title),
+          hint && h('span', { className: `${CN}__fieldHint` }, hint),
+        ),
+        children,
+      )
+    }
+
+    function formInput(id, value, onChange, props = {}) {
+      return h('input', {
+        id, value: value ?? '', onChange: event => onChange(event.target.value),
+        className: `${CN}__textInput`, ...props,
+      })
+    }
+
+    function formTextarea(id, value, onChange, props = {}) {
+      return h('textarea', {
+        id, value: value ?? '', onChange: event => onChange(event.target.value),
+        className: `${CN}__textArea`, ...props,
+      })
+    }
+
+    function formSelect(id, value, options, onChange, props = {}) {
+      return h('select', {
+        id, value: value ?? '', onChange: event => onChange(event.target.value),
+        className: `${CN}__textInput ${CN}__formSelect`, ...props,
+      }, (Array.isArray(options) ? options : []).map(item =>
+        h('option', { key: String(item.value), value: String(item.value) }, item.label)))
+    }
+
+    function PeoplePicker({ t, id, field, members, value, onChange, multiple = false, placeholder = '', disabled = false }) {
+      const [query, setQuery] = React.useState('')
+      const [open, setOpen] = React.useState(false)
+      const selected = Array.isArray(value) ? value.filter(Boolean) : (value ? [value] : [])
+      const selectedIds = new Set(selected.map(person => person.userId))
+      const keyword = query.trim().toLowerCase()
+      const pool = Array.isArray(members) ? members : []
+      const options = pool
+        .filter(member => !(multiple && selectedIds.has(member.userId)))
+        .filter(member => !keyword || String(member.userName || '').toLowerCase().includes(keyword) || String(member.userId || '').toLowerCase().includes(keyword))
+        .slice(0, 100)
+
+      const pick = (person) => {
+        if (multiple) {
+          if (!selectedIds.has(person.userId)) onChange([...selected, person])
+          setQuery('')
+          return
+        }
+        onChange(person)
+        setQuery('')
+        setOpen(false)
+      }
+      const remove = (person) => onChange(selected.filter(item => item.userId !== person.userId))
+      const useTypedId = () => {
+        const trimmed = query.trim()
+        if (!trimmed) return
+        pick({ userId: trimmed, userName: trimmed })
+      }
+      const menu = h('div', { className: `${CN}__pickerMenu`, role: 'listbox', 'data-role': 'people-picker-menu' },
+        options.map(member => h('button', {
+          key: member.userId, type: 'button', role: 'option',
+          className: `${CN}__pickerOption`,
+          'data-action': 'pick-person', 'data-field': field, 'data-person-id': member.userId,
+          onMouseDown: event => event.preventDefault(),
+          onClick: () => pick(toPickerPerson(member)),
+        }, h('span', null, member.userName || member.userId),
+          member.roleName && h('span', { className: `${CN}__pickerRole` }, member.roleName))),
+        options.length === 0 && h('div', { className: `${CN}__pickerEmpty` }, t('pickerNoMatch')),
+        query.trim() && h('button', {
+          type: 'button', className: `${CN}__pickerOption`, 'data-action': 'pick-typed-person', 'data-field': field,
+          onMouseDown: event => event.preventDefault(), onClick: useTypedId,
+        }, t('pickerUseTypedId'), ` ${query.trim()}`),
+      )
+      return h('div', { className: `${CN}__peoplePicker`, 'data-field': field, 'data-multiple': multiple ? 'true' : 'false' },
+        multiple && selected.length > 0 && h('div', { className: `${CN}__pickerChips` },
+          selected.map(person => h('span', { key: person.userId, className: `${CN}__pickerChip`, 'data-user-id': person.userId },
+            h('span', null, person.userName || person.userId),
+            h('button', {
+              type: 'button', className: `${CN}__pickerChipRemove`, title: t('remove'),
+              'data-action': 'remove-person', 'data-field': field, 'data-person-id': person.userId,
+              onMouseDown: event => event.preventDefault(),
+              onClick: () => remove(person),
+            }, '×')))),
+        h('input', {
+          id, type: 'text', autoComplete: 'off', disabled,
+          className: `${CN}__textInput`, 'data-role': 'people-picker-input',
+          value: multiple ? query : (open ? query : (selected[0]?.userName || '')),
+          placeholder,
+          onFocus: () => { setOpen(true); if (!multiple) setQuery('') },
+          onChange: event => { setQuery(event.target.value); setOpen(true) },
+          onBlur: () => { setOpen(false); setQuery('') },
+        }),
+        open && !disabled && menu,
+      )
+    }
+
+    function RelationEditor({ t, rpc, accountId, organizationId, repos, entries, setEntries, allowEmpty = false, placeholder = '' }) {
+      const list = Array.isArray(entries) ? entries : []
+      const repoOptions = [{ value: '', label: placeholder || t('relationSelectRepo') },
+        ...(Array.isArray(repos) ? repos : []).map(repo => ({
+          value: String(repo.id || ''), label: shortRepoName(String(repo.name || repo.fullName || repo.pathWithNamespace || repo.id || '')),
+        }))]
+      const loadBranches = (index, projectId) => {
+        const current = list[index] || emptyRelationEntry()
+        const requestId = (current.branchRequestId || 0) + 1
+        setEntries(previous => relationEntryPatch(previous, index, { branchRequestId: requestId, branchesLoading: true, branchError: '' }))
+        void callRpc(rpc, 'listBranches', {
+          accountId, organizationId, repositoryId: projectId, page: 1, pageSize: 100, sort: 'name_asc',
+        }).then(result => {
+          setEntries(previous => {
+            const entry = previous[index]
+            if (!entry || entry.branchRequestId !== requestId) return previous
+            return relationEntryPatch(previous, index, {
+              branches: Array.isArray(result?.items) ? result.items : [],
+              branchesHasMore: Boolean(result?.hasMore), branchesLoading: false, branchError: '',
+            })
+          })
+        }).catch(error => {
+          setEntries(previous => {
+            const entry = previous[index]
+            if (!entry || entry.branchRequestId !== requestId) return previous
+            return relationEntryPatch(previous, index, {
+              branches: [], branchesHasMore: false, branchesLoading: false,
+              branchError: `${t('relationBranchesError')} ${error?.message || ''}`.trim(),
+            })
+          })
+        })
+      }
+      const patchEntry = (index, patch) => setEntries(previous => relationEntryPatch(previous, index, patch))
+      const changeRepo = (index, projectId) => {
+        patchEntry(index, { projectId, identifier: '', branches: [], branchesHasMore: false, branchError: '', branchesLoading: false })
+        const entry = list[index]
+        if (projectId && (entry?.category || 'codeupBranch') === 'codeupBranch') loadBranches(index, projectId)
+      }
+      const changeCategory = (index, category) => {
+        patchEntry(index, { category, identifier: '', branches: [], branchesHasMore: false, branchError: '', branchesLoading: false })
+        const entry = list[index]
+        if (category === 'codeupBranch' && entry?.projectId) loadBranches(index, entry.projectId)
+      }
+      const identifierControl = (entry, index) => {
+        const category = entry?.category || 'codeupBranch'
+        if (category !== 'codeupBranch') {
+          return formInput(`relation-identifier-${index}`, entry?.identifier, value => patchEntry(index, { identifier: value }), {
+            placeholder: relationIdentifierLabel(t, category), 'data-relation-field': 'identifier', 'data-relation-index': index,
+          })
+        }
+        const branches = Array.isArray(entry?.branches) ? [...entry.branches] : []
+        branches.sort((left, right) => {
+          if (Boolean(left.defaultBranch) !== Boolean(right.defaultBranch)) return left.defaultBranch ? -1 : 1
+          return String(left.name || '').localeCompare(String(right.name || ''))
+        })
+        const options = [{ value: '', label: entry?.branchesLoading ? t('relationBranchesLoading') : t('relationSelectBranch') },
+          ...branches.map(branch => ({ value: branch.name, label: `${branch.name}${branch.defaultBranch ? t('relationDefaultBranchSuffix') : ''}` }))]
+        return h('div', { className: `${CN}__relationIdentifier` },
+          formSelect(`relation-identifier-${index}`, entry?.identifier || '', options, value => patchEntry(index, { identifier: value }), {
+            disabled: Boolean(entry?.branchesLoading), 'data-relation-field': 'identifier', 'data-relation-index': index,
+          }),
+          entry?.branchError && h('span', { className: `${CN}__fieldError` }, entry.branchError),
+          entry?.branchesHasMore && h('span', { className: `${CN}__fieldHint` }, t('relationBranchesHasMore')),
+        )
+      }
+      const rows = list.map((entry, index) => {
+        const category = entry?.category || 'codeupBranch'
+        return h('div', { key: index, className: `${CN}__relationEntry`, 'data-relation-index': index },
+          h('div', { className: `${CN}__relationEntryHead` },
+            h('span', { className: `${CN}__formSectionTitle` }, `${t('relationEntryLabel')} ${index + 1}`),
+            (list.length > 1 || allowEmpty) && h('button', {
+              type: 'button', className: `${CN}__button ${CN}__buttonSm`,
+              'data-action': 'remove-relation-row', 'data-index': index,
+              onClick: () => setEntries(previous => previous.filter((_, at) => at !== index)),
+            }, t('relationRemoveRow')),
+          ),
+          h('div', { className: `${CN}__relationGrid` },
+            h(FormField, { id: `relation-repo-${index}`, label: t('repository'), span: 'span-2' },
+              formSelect(`relation-repo-${index}`, entry?.projectId || '', repoOptions, value => changeRepo(index, value), {
+                'data-relation-field': 'projectId', 'data-relation-index': index,
+              })),
+            h(FormField, { id: `relation-category-${index}`, label: t('relationCategoryLabel'), span: 'span-2' },
+              formSelect(`relation-category-${index}`, category, [
+                { value: 'codeupBranch', label: relationCategoryLabel(t, 'codeupBranch') },
+                { value: 'codeupCommit', label: relationCategoryLabel(t, 'codeupCommit') },
+                { value: 'codeupMergeRequest', label: relationCategoryLabel(t, 'codeupMergeRequest') },
+              ], value => changeCategory(index, value), { 'data-relation-field': 'category', 'data-relation-index': index })),
+            h(FormField, { id: `relation-identifier-${index}`, label: relationIdentifierLabel(t, category), span: 'span-2' }, identifierControl(entry, index)),
+            h(FormField, { id: `relation-title-${index}`, label: t('relationTitleLabel'), span: 'span-3' },
+              formInput(`relation-title-${index}`, entry?.title || '', value => patchEntry(index, { title: value }), {
+                placeholder: t('relationTitlePlaceholder'), 'data-relation-field': 'title', 'data-relation-index': index,
+              })),
+            h(FormField, { id: `relation-url-${index}`, label: t('relationUrlLabel'), span: 'span-3' },
+              formInput(`relation-url-${index}`, entry?.url || '', value => patchEntry(index, { url: value }), {
+                placeholder: 'https://codeup.aliyun.com/...', 'data-relation-field': 'url', 'data-relation-index': index,
+              })),
+          ),
+        )
+      })
+      return h('div', { className: `${CN}__relationEditor`, 'data-role': 'relation-editor' },
+        list.length > 0 && h('div', { className: `${CN}__relationList` }, rows),
+        h('button', {
+          type: 'button', className: `${CN}__button ${CN}__buttonSm ${CN}__relationAddBtn`, 'data-action': 'add-relation-row',
+          onClick: () => setEntries(previous => [...previous, emptyRelationEntry()]),
+        }, t('relationAddRow')),
+      )
+    }
+
+    function customFieldValuesOf(item) {
+      return Array.isArray(item?.customFieldValues) ? item.customFieldValues.filter(field => field && field.fieldId) : []
+    }
+
+    function resolveCustomFieldConfig(fields, fieldId, fieldName) {
+      const list = Array.isArray(fields) ? fields : []
+      return list.find(field => field && String(field.id) === String(fieldId))
+        || list.find(field => field && field.name && fieldName && String(field.name) === String(fieldName))
+        || null
+    }
+
+    function resolvePlannedFieldId(item, fields, matcher, fallbackId) {
+      const itemField = customFieldValuesOf(item).find(field => field && matcher(field))
+      if (itemField?.fieldId) return String(itemField.fieldId)
+      const cfg = (Array.isArray(fields) ? fields : []).find(field => field && matcher(field))
+      if (cfg?.id) return String(cfg.id)
+      return fallbackId
+    }
+
+    function customFieldFormat(cfg, itemField, fieldId) {
+      if (cfg?.format) return String(cfg.format).trim()
+      if (itemField?.fieldFormat) return String(itemField.fieldFormat).trim()
+      const pseudo = { fieldId, fieldName: itemField?.fieldName }
+      if (isPlannedStartField(pseudo) || isPlannedEndField(pseudo)) return 'date'
+      return 'string'
+    }
+
+    function customFieldDisplayMap(item) {
+      const map = {}
+      for (const field of customFieldValuesOf(item)) {
+        map[field.fieldId] = (Array.isArray(field.values) ? field.values : [])
+          .map(value => String(value?.displayValue || value?.identifier || '').trim())
+          .filter(Boolean)
+      }
+      return map
+    }
+
+    function customFieldInitialValue(itemField, format) {
+      const values = Array.isArray(itemField?.values) ? itemField.values : []
+      const ids = values.map(value => String(value?.identifier || value?.displayValue || '').trim()).filter(Boolean)
+      const displays = values.map(value => String(value?.displayValue || value?.identifier || '').trim()).filter(Boolean)
+      if (format === 'multiList' || format === 'multiUser' || format === 'tag') return ids
+      if (format === 'date') {
+        const raw = displays[0] || ids[0] || ''
+        const match = String(raw).match(/^(\d{4}-\d{2}-\d{2})/)
+        return match ? match[1] : String(raw).slice(0, 10)
+      }
+      if (format === 'dateTime') {
+        const raw = displays[0] || ids[0] || ''
+        const match = String(raw).match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/)
+        return match ? `${match[1]}T${match[2]}` : String(raw).slice(0, 16).replace(' ', 'T')
+      }
+      if (format === 'int' || format === 'float' || format === 'string' || format === 'text') {
+        return displays[0] || ids[0] || ''
+      }
+      return ids[0] ?? displays[0] ?? ''
+    }
+
+    function initialCustomValues(item, fields) {
+      const out = {}
+      for (const field of customFieldValuesOf(item)) {
+        const cfg = resolveCustomFieldConfig(fields, field.fieldId, field.fieldName)
+        out[field.fieldId] = customFieldInitialValue(field, customFieldFormat(cfg, field, field.fieldId))
+      }
+      const startId = resolvePlannedFieldId(item, fields, isPlannedStartField, '79')
+      const endId = resolvePlannedFieldId(item, fields, isPlannedEndField, '80')
+      if (!Object.hasOwn(out, startId)) out[startId] = ''
+      if (!Object.hasOwn(out, endId)) out[endId] = ''
+      return out
+    }
+
+    function sameCustomFieldValue(left, right) {
+      const a = Array.isArray(left) ? [...left].map(String).sort() : String(left ?? '')
+      const b = Array.isArray(right) ? [...right].map(String).sort() : String(right ?? '')
+      if (Array.isArray(a) || Array.isArray(b)) return JSON.stringify(a) === JSON.stringify(b)
+      return a === b
+    }
+
+    function sameCustomValues(left, right) {
+      const keys = new Set([...Object.keys(left || {}), ...Object.keys(right || {})])
+      for (const key of keys) {
+        if (!sameCustomFieldValue(left?.[key], right?.[key])) return false
+      }
+      return true
+    }
+
+    function customFieldApiValue(format, value, fieldId, plannedEndId) {
+      if (Array.isArray(value)) return value.map(item => String(item).trim()).filter(Boolean)
+      const text = String(value ?? '').trim()
+      if (!text) return ''
+      if (format === 'date') return fieldId === plannedEndId ? `${text} 23:59:59` : `${text} 00:00:00`
+      if (format === 'dateTime') {
+        const normalized = text.replace('T', ' ')
+        return normalized.length === 16 ? `${normalized}:00` : normalized
+      }
+      return text
+    }
+
+    function customFieldOptions(cfg, currentValues = [], displayValues = []) {
+      const options = (Array.isArray(cfg?.options) ? cfg.options : [])
+        .map(option => ({
+          value: String(option?.value ?? option?.id ?? '').trim(),
+          label: String(option?.displayValue || option?.value || option?.id || '').trim(),
+        }))
+        .filter(option => option.value)
+      const known = new Set(options.map(option => option.value))
+      const currents = Array.isArray(currentValues) ? currentValues : [currentValues]
+      currents.forEach((current, index) => {
+        const value = String(current ?? '').trim()
+        if (!value || known.has(value)) return
+        options.unshift({ value, label: String(displayValues?.[index] || value) })
+        known.add(value)
+      })
+      return options
+    }
+
+    function MultiOptionChips({ t, id, options, value, onChange, disabled = false }) {
+      const selected = new Set((Array.isArray(value) ? value : []).map(String))
+      const toggle = (key) => {
+        const next = new Set(selected)
+        if (next.has(key)) next.delete(key)
+        else next.add(key)
+        onChange([...next])
+      }
+      return h('div', { className: `${CN}__chipOptions`, id, role: 'group' },
+        options.map(option => h('button', {
+          key: option.value,
+          type: 'button',
+          disabled,
+          'aria-pressed': selected.has(String(option.value)),
+          className: `${CN}__chipOption${selected.has(String(option.value)) ? ' is-selected' : ''}`,
+          onClick: () => toggle(String(option.value)),
+        }, option.label)))
+    }
+
+    function initWorkItemForm(editing, item, defaultProjectId) {
+      const base = {
+        spaceId: editing ? (item?.space?.id || '') : (defaultProjectId || item?.space?.id || ''),
+        category: 'Task',
+        workitemTypeId: '',
+        types: [], typesLoading: !editing,
+        status: editing ? (item?.status?.id || '') : '',
+        statuses: [], statusesLoading: editing,
+        subject: editing ? (item?.subject || item?.title || '') : '',
+        description: editing ? (item?.description || '') : '',
+        assignedTo: editing ? toPickerPerson(item?.assignedTo) : null,
+        participants: editing ? peopleToPicker(item?.participants) : [],
+        trackers: editing ? peopleToPicker(item?.trackers) : [],
+        labels: editing ? peopleToPicker(item?.labels) : [],
+        customValues: editing ? initialCustomValues(item, []) : {},
+        members: [], membersLoading: false, membersHint: '',
+        statusesError: '', error: '', submitting: false,
+      }
+      return base
+    }
+
+    function WorkItemFormModal({
+      t, rpc, accountId, organizationId, platform, mode, issue, detail, relations, projects, defaultProjectId, onClose, onSaved,
+    }) {
+      const editing = mode === 'edit'
+      const item = detail || issue || {}
+      const [form, setForm] = React.useState(() => initWorkItemForm(editing, item, defaultProjectId))
+      const [newRelations, setNewRelations] = React.useState(() => (editing ? [] : [emptyRelationEntry()]))
+      const [removedIds, setRemovedIds] = React.useState([])
+      const [reposState, setReposState] = React.useState({ status: 'loading', items: [], error: '' })
+      const [fieldConfig, setFieldConfig] = React.useState({ status: editing ? 'loading' : 'idle', fields: [], error: '' })
+      const [labelState, setLabelState] = React.useState({ status: editing ? 'loading' : 'idle', items: [], error: '' })
+      const patchForm = React.useCallback(patch => setForm(previous => ({ ...previous, ...patch })), [])
+
+      React.useEffect(() => {
+        const controller = new AbortController()
+        callRpc(rpc, 'listRepos', { accountId, organizationId, page: 1, pageSize: 100 }, controller.signal).then(data => {
+          if (controller.signal.aborted) return
+          setReposState({ status: 'ready', items: Array.isArray(data?.items) ? data.items : [], error: '' })
+        }).catch(error => {
+          if (controller.signal.aborted) return
+          setReposState({ status: 'error', items: [], error: error?.message || t('relationReposError') })
+        })
+        return () => { controller.abort() }
+      }, [rpc, accountId, organizationId, t])
+
+      React.useEffect(() => {
+        const spaceId = form.spaceId || item?.space?.id || ''
+        if (!spaceId) return
+        const controller = new AbortController()
+        setForm(previous => ({ ...previous, membersLoading: true, membersHint: t('membersLoading') }))
+        callRpc(rpc, 'listProjectMembers', { accountId, organizationId, spaceId }, controller.signal).then(result => {
+          if (controller.signal.aborted) return
+          const members = Array.isArray(result?.items) ? result.items : []
+          setForm(previous => ({ ...previous, members, membersLoading: false, membersHint: `${t('membersAvailable')} ${members.length}` }))
+        }).catch(error => {
+          if (controller.signal.aborted) return
+          setForm(previous => ({ ...previous, members: [], membersLoading: false, membersHint: `${t('membersLoadError')} ${error?.message || ''}`.trim() }))
+        })
+        return () => { controller.abort() }
+      }, [rpc, accountId, organizationId, form.spaceId, t])
+
+      React.useEffect(() => {
+        if (editing || !form.spaceId) return
+        const controller = new AbortController()
+        setForm(previous => ({ ...previous, typesLoading: true }))
+        callRpc(rpc, 'listWorkitemTypes', {
+          accountId, organizationId, spaceId: form.spaceId, category: form.category,
+        }, controller.signal).then(result => {
+          if (controller.signal.aborted) return
+          const types = Array.isArray(result?.items) ? result.items : []
+          setForm(previous => {
+            const preferred = types.find(type => type.defaultType) || types[0]
+            const keep = types.some(type => type.id === previous.workitemTypeId)
+            return { ...previous, types, typesLoading: false, workitemTypeId: keep ? previous.workitemTypeId : (preferred?.id || '') }
+          })
+        }).catch(error => {
+          if (controller.signal.aborted) return
+          setForm(previous => ({ ...previous, types: [], typesLoading: false, error: `${t('workitemTypesLoadError')} ${error?.message || ''}`.trim() }))
+        })
+        return () => { controller.abort() }
+      }, [rpc, accountId, organizationId, editing, form.spaceId, form.category, t])
+
+      React.useEffect(() => {
+        if (!editing) return
+        const spaceId = item?.space?.id || form.spaceId
+        const workitemTypeId = item?.workitemType?.id || ''
+        if (!spaceId || !workitemTypeId) {
+          setForm(previous => ({ ...previous, statusesLoading: false }))
+          return
+        }
+        const controller = new AbortController()
+        callRpc(rpc, 'getWorkitemWorkflow', { accountId, organizationId, spaceId, workitemTypeId }, controller.signal).then(result => {
+          if (controller.signal.aborted) return
+          setForm(previous => ({ ...previous, statuses: Array.isArray(result?.statuses) ? result.statuses : [], statusesLoading: false, statusesError: '' }))
+        }).catch(error => {
+          if (controller.signal.aborted) return
+          setForm(previous => ({ ...previous, statuses: [], statusesLoading: false, statusesError: `${t('workflowStatusesLoadError')} ${error?.message || ''}`.trim() }))
+        })
+        return () => { controller.abort() }
+      }, [rpc, accountId, organizationId, editing, item, form.spaceId, t])
+
+      React.useEffect(() => {
+        if (!editing) return
+        const spaceId = item?.space?.id || form.spaceId
+        const workitemTypeId = item?.workitemType?.id || ''
+        if (!spaceId || !workitemTypeId) {
+          setFieldConfig({ status: 'error', fields: [], error: t('workitemFieldsUnavailable') })
+          return
+        }
+        const controller = new AbortController()
+        callRpc(rpc, 'listWorkitemTypeFields', { accountId, organizationId, spaceId, workitemTypeId }, controller.signal).then(result => {
+          if (controller.signal.aborted) return
+          const fields = Array.isArray(result?.items) ? result.items : []
+          setFieldConfig({ status: 'ready', fields, error: '' })
+          setForm(previous => {
+            const fallback = initialCustomValues(item, [])
+            if (!sameCustomValues(previous.customValues, fallback)) return previous
+            return { ...previous, customValues: initialCustomValues(item, fields) }
+          })
+        }).catch(error => {
+          if (controller.signal.aborted) return
+          setFieldConfig({ status: 'error', fields: [], error: `${t('workitemFieldsLoadError')} ${error?.message || ''}`.trim() })
+        })
+        return () => { controller.abort() }
+      }, [])
+
+      React.useEffect(() => {
+        if (!editing) return
+        const spaceId = item?.space?.id || form.spaceId
+        if (!spaceId) return
+        const controller = new AbortController()
+        callRpc(rpc, 'listProjectLabels', { accountId, organizationId, spaceId, page: 1, pageSize: 100 }, controller.signal).then(result => {
+          if (controller.signal.aborted) return
+          setLabelState({ status: 'ready', items: Array.isArray(result?.items) ? result.items : [], error: '' })
+        }).catch(error => {
+          if (controller.signal.aborted) return
+          setLabelState({ status: 'error', items: [], error: `${t('labelsLoadError')} ${error?.message || ''}`.trim() })
+        })
+        return () => { controller.abort() }
+      }, [])
+
+      const setError = (message) => patchForm({ error: message })
+      const existingRelations = Array.isArray(relations) ? relations : []
+      const repoItems = reposState.items
+      const repoPlaceholder = reposState.status === 'loading' ? t('relationReposLoading') : t('relationSelectRepo')
+      const toggleRemoved = (record) => {
+        const id = relationRecordId(record)
+        if (!id) return
+        setRemovedIds(previous => previous.includes(id) ? previous.filter(value => value !== id) : [...previous, id])
+      }
+
+      const submitCreate = async () => {
+        const subject = String(form.subject || '').trim()
+        const collected = collectCodeRelationRows(newRelations, t)
+        const missing = []
+        if (!form.spaceId) missing.push(t('project'))
+        if (!form.workitemTypeId) missing.push(t('type'))
+        if (!subject) missing.push(t('subjectLabel'))
+        if (missing.length > 0 || collected.failures.length > 0) {
+          setError([missing.length > 0 ? `${t('missingFields')}${missing.join('、')}` : '', collected.failures.length > 0 ? `${t('relationValidationFailed')}${collected.failures.join('；')}` : ''].filter(Boolean).join('；'))
+          return
+        }
+        const payload = {
+          accountId, organizationId, spaceId: form.spaceId, workitemTypeId: form.workitemTypeId,
+          subject, description: String(form.description || ''),
+          assignedTo: form.assignedTo?.userId || '',
+          participants: pickerIds(form.participants), trackers: pickerIds(form.trackers),
+        }
+        if (collected.relations.length > 0) payload.codeRelations = collected.relations
+        patchForm({ submitting: true, error: '' })
+        try {
+          const result = await callRpc(rpc, 'createWorkitem', payload)
+          patchForm({ submitting: false })
+          onSaved({ createdId: result?.created?.id || '', warning: result?.warning || '', action: 'created' })
+        } catch (error) {
+          patchForm({ submitting: false, error: error?.message || t('workitemCreateError') })
+        }
+      }
+
+      const submitEdit = async () => {
+        const subject = String(form.subject || '').trim()
+        const collected = collectCodeRelationRows(newRelations, t)
+        if (!subject) { setError(`${t('missingFields')}${t('subjectLabel')}`); return }
+        if (collected.failures.length > 0) {
+          setError(`${t('relationValidationFailed')}${collected.failures.join('；')}`)
+          return
+        }
+        const payload = { accountId, organizationId, workitemId: item.id, subject, description: String(form.description || '') }
+        if (form.status && form.status !== (item?.status?.id || '')) payload.status = form.status
+        const initialAssigned = toPickerPerson(item?.assignedTo)?.userId || ''
+        if (form.assignedTo?.userId && form.assignedTo.userId !== initialAssigned) payload.assignedTo = form.assignedTo.userId
+        const initialParticipants = pickerIds(peopleToPicker(item?.participants))
+        if (!sameIdSet(pickerIds(form.participants), initialParticipants)) payload.participants = pickerIds(form.participants)
+        const initialTrackers = pickerIds(peopleToPicker(item?.trackers))
+        if (!sameIdSet(pickerIds(form.trackers), initialTrackers)) payload.trackers = pickerIds(form.trackers)
+        const initialLabels = pickerIds(peopleToPicker(item?.labels))
+        if (!sameIdSet(pickerIds(form.labels || []), initialLabels)) payload.labels = pickerIds(form.labels || [])
+        const initialCustom = initialCustomValues(item, fieldConfig.fields)
+        const plannedEndId = resolvePlannedFieldId(item, fieldConfig.fields, isPlannedEndField, '80')
+        const customPayload = {}
+        for (const [fieldId, value] of Object.entries(form.customValues || {})) {
+          const itemField = customFieldValuesOf(item).find(field => field.fieldId === fieldId) || null
+          const cfg = resolveCustomFieldConfig(fieldConfig.fields, fieldId, itemField?.fieldName)
+          const format = customFieldFormat(cfg, itemField, fieldId)
+          if (sameCustomFieldValue(initialCustom[fieldId], value)) continue
+          const apiValue = customFieldApiValue(format, value, fieldId, plannedEndId)
+          if (apiValue === '') continue
+          customPayload[fieldId] = apiValue
+        }
+        if (Object.keys(customPayload).length > 0) payload.customFieldValues = customPayload
+        if (collected.relations.length > 0) payload.codeRelations = collected.relations
+        if (removedIds.length > 0) payload.removeRelationIds = removedIds
+        patchForm({ submitting: true, error: '' })
+        try {
+          const result = await callRpc(rpc, 'updateWorkitem', payload)
+          patchForm({ submitting: false })
+          onSaved({ createdId: item.id, warning: result?.warning || '', action: 'updated' })
+        } catch (error) {
+          patchForm({ submitting: false, error: error?.message || t('workitemUpdateError') })
+        }
+      }
+
+      const submit = () => { if (form.submitting) return; void (editing ? submitEdit() : submitCreate()) }
+      const busy = form.submitting || form.typesLoading || (editing && form.statusesLoading)
+      const footer = [
+        h('button', { key: 'cancel', type: 'button', className: `${CN}__button`, disabled: form.submitting, onClick: onClose }, t('cancel')),
+        h('button', {
+          key: 'submit', type: 'button', className: `${CN}__button ${CN}__buttonPrimary`,
+          'data-action': 'submit-workitem', disabled: busy, onClick: submit,
+        }, editing ? t('saveChanges') : t('createWorkItemSubmit')),
+      ]
+
+      const projectOptions = (Array.isArray(projects) ? projects : []).map(project => ({ value: project.id, label: project.name || project.id }))
+      if (form.spaceId && !projectOptions.some(option => option.value === form.spaceId)) {
+        projectOptions.push({ value: form.spaceId, label: item?.space?.name || form.spaceId })
+      }
+      const typeOptions = form.types.map(type => ({
+        value: type.id, label: `${type.name || type.id}${type.defaultType ? t('defaultTypeSuffix') : ''}`,
+      }))
+      const statusOptions = form.statuses.map(status => ({ value: status.id, label: status.displayName || status.name || status.id }))
+      if (!statusOptions.some(option => option.value === form.status) && form.status) {
+        statusOptions.unshift({ value: form.status, label: item?.status?.displayName || item?.status?.name || form.status })
+      }
+      const assigneeField = h(FormField, { key: 'assigned', id: `${mode}-assignee`, label: t('assignedTo') },
+        h(PeoplePicker, { t, id: `${mode}-assignee`, field: 'assignedTo', members: form.members, value: form.assignedTo,
+          onChange: person => patchForm({ assignedTo: person }), placeholder: editing ? (item?.assignedTo?.name || t('pickerSearchPlaceholder')) : (form.membersLoading ? t('membersLoading') : t('pickerSearchPlaceholder')) }))
+      const participantField = h(FormField, { key: 'participants', id: `${mode}-participants`, label: t('participants') },
+        h(PeoplePicker, { t, id: `${mode}-participants`, field: 'participants', members: form.members, value: form.participants, multiple: true,
+          onChange: people => patchForm({ participants: people }), placeholder: t('pickerParticipantsPlaceholder') }))
+      const trackerField = h(FormField, { key: 'trackers', id: `${mode}-trackers`, label: t('trackers') },
+        h(PeoplePicker, { t, id: `${mode}-trackers`, field: 'trackers', members: form.members, value: form.trackers, multiple: true,
+          onChange: people => patchForm({ trackers: people }), placeholder: t('pickerTrackersPlaceholder') }))
+      const typeBadge = editing ? workitemTypeBadge(t, item) : null
+      const intro = h('div', { className: `${CN}__workItemIntro` },
+        editing && h('span', { className: `${CN}__issueSerial` }, item.serialNumber || item.id),
+        editing && typeBadge && h('span', { className: `${CN}__issueBadge ${typeBadge.className}`.trim() }, typeBadge.label),
+        h('span', { className: `${CN}__workItemIntroHint` }, editing ? t('editWorkItemIntroHint') : t('createWorkItemIntroHint')),
+      )
+      const createBasic = [
+        h(FormField, { key: 'space', id: 'workitem-space', label: t('project') },
+          formSelect('workitem-space', form.spaceId, projectOptions, value => patchForm({ spaceId: value }), { disabled: form.submitting })),
+        h(FormField, { key: 'category', id: 'workitem-category', label: t('workitemCategoryLabel') },
+          formSelect('workitem-category', form.category, WORKITEM_CREATE_CATEGORIES, value => patchForm({ category: value }), { disabled: form.submitting })),
+        h(FormField, { key: 'type', id: 'workitem-type', label: t('type'),
+          hint: form.typesLoading ? t('workitemTypesLoading') : '' },
+          formSelect('workitem-type', form.workitemTypeId, typeOptions, value => patchForm({ workitemTypeId: value }), { disabled: form.typesLoading || form.submitting })),
+        h(FormField, { key: 'subject', id: 'workitem-subject', label: t('subjectLabel'), full: true },
+          formInput('workitem-subject', form.subject, value => patchForm({ subject: value }), { placeholder: t('subjectPlaceholder'), disabled: form.submitting })),
+      ]
+      const readonlyField = (key, label, value) => h(FormField, { key, label },
+        h('div', { className: `${CN}__metaText`, 'data-role': 'workitem-readonly-meta' }, value || '—'))
+      const fieldDisplayMap = customFieldDisplayMap(item)
+      const labelMembers = labelState.items.map(label => ({ userId: label.id, userName: label.name, roleName: '' }))
+      const plannedStart = plannedDetailEntry(item, isPlannedStartField, t('plannedStartLabel'))
+      const plannedEnd = plannedDetailEntry(item, isPlannedEndField, t('plannedEndLabel'))
+      const plannedStartId = resolvePlannedFieldId(item, fieldConfig.fields, isPlannedStartField, '79')
+      const plannedEndId = resolvePlannedFieldId(item, fieldConfig.fields, isPlannedEndField, '80')
+      const itemFields = customFieldValuesOf(item)
+      const fieldCfgFor = (fieldId, fieldName) => resolveCustomFieldConfig(fieldConfig.fields, fieldId, fieldName)
+      const patchCustomValue = (fieldId, value) => setForm(previous => ({
+        ...previous,
+        customValues: { ...(previous.customValues || {}), [fieldId]: value },
+      }))
+      const renderCustomControl = (cfg, fieldId, fieldName, value, onChange, extra = {}) => {
+        const itemField = itemFields.find(field => field.fieldId === fieldId) || null
+        const format = customFieldFormat(cfg, itemField, fieldId)
+        const controlId = extra.id || `${mode}-custom-${fieldId}`
+        const disabled = Boolean(form.submitting || extra.disabled)
+        const displayValues = fieldDisplayMap[fieldId] || []
+        if (format === 'list' || format === 'sprint' || format === 'version') {
+          const options = customFieldOptions(cfg, value, displayValues)
+          if (options.length > 0) return formSelect(controlId, value ?? '', options, onChange, { disabled, 'data-field-format': format })
+          return formInput(controlId, value ?? '', onChange, { disabled, 'data-field-format': format })
+        }
+        if (format === 'multiList' || format === 'tag') {
+          const options = format === 'tag'
+            ? labelState.items.map(label => ({ value: String(label.id), label: label.name || label.id }))
+            : customFieldOptions(cfg, Array.isArray(value) ? value : [], displayValues)
+          if (options.length > 0) return h(MultiOptionChips, { t, id: controlId, options, value: value ?? [], onChange, disabled })
+          return formInput(controlId, Array.isArray(value) ? value.join(',') : (value ?? ''), next => onChange(String(next).split(',').map(item => item.trim()).filter(Boolean)), { disabled })
+        }
+        if (format === 'date') return formInput(controlId, value ?? '', onChange, { type: 'date', disabled, 'data-field-format': format })
+        if (format === 'dateTime') return formInput(controlId, value ?? '', onChange, { type: 'datetime-local', disabled, 'data-field-format': format })
+        if (format === 'int' || format === 'float') return formInput(controlId, value ?? '', onChange, { type: 'number', step: format === 'float' ? 'any' : '1', disabled, 'data-field-format': format })
+        if (format === 'user') {
+          const person = value ? (form.members.find(member => member.userId === value) || { userId: value, userName: displayValues[0] || value }) : null
+          return h(PeoplePicker, { t, id: controlId, field: `cf-${fieldId}`, members: form.members, value: person,
+            onChange: picked => onChange(picked?.userId || ''), placeholder: t('pickerSearchPlaceholder'), disabled })
+        }
+        if (format === 'multiUser') {
+          const ids = Array.isArray(value) ? value : (value ? [value] : [])
+          const persons = ids.map((id, index) => form.members.find(member => member.userId === id) || { userId: id, userName: displayValues[index] || id })
+          return h(PeoplePicker, { t, id: controlId, field: `cf-${fieldId}`, members: form.members, value: persons, multiple: true,
+            onChange: picked => onChange(pickerIds(picked)), placeholder: t('pickerParticipantsPlaceholder'), disabled })
+        }
+        if (format === 'file' || format === 'cascading') {
+          return h('div', { className: `${CN}__metaText`, 'data-role': 'workitem-readonly-meta' }, displayValues.join('、') || String(value ?? '') || '—')
+        }
+        if (format === 'text') return formTextarea(controlId, value ?? '', onChange, { disabled, className: `${CN}__textArea ${CN}__textAreaCompact}` })
+        return formInput(controlId, value ?? '', onChange, { disabled, 'data-field-format': format })
+      }
+      const plannedStartControlId = `${mode}-custom-${plannedStartId}`
+      const plannedEndControlId = `${mode}-custom-${plannedEndId}`
+      const labelField = h(FormField, { key: 'labels', id: `${mode}-labels`, label: t('labels'),
+        hint: labelState.status === 'loading' ? t('labelsLoading') : (labelState.error || '') },
+        h(PeoplePicker, { t, id: `${mode}-labels`, field: 'labels', members: labelMembers, value: form.labels || [], multiple: true,
+          onChange: people => patchForm({ labels: people }), placeholder: t('labelsSelectPlaceholder'), disabled: form.submitting }))
+      const editMetaFields = [
+        h(FormField, { key: 'subject', id: 'workitem-subject', label: t('subjectLabel'), full: true },
+          formInput('workitem-subject', form.subject, value => patchForm({ subject: value }), { disabled: form.submitting })),
+        readonlyField('space', t('project'), item?.space?.name || '—'),
+        readonlyField('type', t('type'), item?.workitemType?.name || item?.categoryId || '—'),
+        h(FormField, { key: 'status', id: 'workitem-status', label: t('status'),
+          hint: form.statusesError || '' },
+          formSelect('workitem-status', form.status, statusOptions, value => patchForm({ status: value }), { disabled: form.statusesLoading || form.submitting })),
+        assigneeField,
+        participantField,
+        trackerField,
+        readonlyField('creator', t('creator'), item?.creator?.name || '—'),
+        labelField,
+        h(FormField, { key: 'plannedStart', id: plannedStartControlId, label: plannedStart.label },
+          renderCustomControl(fieldCfgFor(plannedStartId, plannedStart.label) || { format: 'date' }, plannedStartId, plannedStart.label,
+            form.customValues?.[plannedStartId] ?? '', value => patchCustomValue(plannedStartId, value), { id: plannedStartControlId })),
+        h(FormField, { key: 'plannedEnd', id: plannedEndControlId, label: plannedEnd.label },
+          renderCustomControl(fieldCfgFor(plannedEndId, plannedEnd.label) || { format: 'date' }, plannedEndId, plannedEnd.label,
+            form.customValues?.[plannedEndId] ?? '', value => patchCustomValue(plannedEndId, value), { id: plannedEndControlId })),
+        readonlyField('createdAt', t('createdAt'), formatDate(item?.gmtCreate)),
+        readonlyField('updatedAt', t('updatedAt'), formatDate(item?.gmtModified)),
+      ].filter(Boolean)
+      const editableCustomFields = editing
+        ? itemFields.filter(field => field.fieldId !== plannedStartId && field.fieldId !== plannedEndId)
+        : []
+      const existingBlock = existingRelations.length === 0
+        ? h('p', { className: `${CN}__mutedNote` }, t('relationExistingEmpty'))
+        : h('div', { className: `${CN}__codeRelationList` }, existingRelations.map(record => h(CodeRelationCard, {
+            key: relationRecordId(record), t, record, repos: repoItems,
+            removed: removedIds.includes(relationRecordId(record)), toggle: true,
+            onRemove: toggleRemoved, busy: form.submitting,
+          })))
+      const existingSection = editing && h('div', { className: `${CN}__existingRelations` },
+        h('div', { className: `${CN}__formSubTitle` }, t('relationExistingTitle')),
+        existingBlock,
+      )
+      const basicSections = editing
+        ? [h(FormCard, { key: 'basic', title: t('workitemBasicSection'), hint: t('workitemMetaHint') },
+            h('div', { className: `${CN}__formGrid is-two` }, editMetaFields),
+            form.membersHint && h('div', { className: `${CN}__fieldHint` }, form.membersHint),
+          )]
+        : [
+            h(FormCard, { key: 'basic', title: t('workitemBasicSection') },
+              h('div', { className: `${CN}__formGrid is-three` }, createBasic),
+            ),
+            h(FormCard, { key: 'people', title: t('workitemPeopleSection'), hint: form.membersHint || '' },
+              h('div', { className: `${CN}__formGrid is-three` }, [assigneeField, participantField, trackerField]),
+            ),
+          ]
+      const body = h('div', { className: `${CN}__workItemForm` },
+        intro,
+        ...basicSections,
+        h(FormCard, { title: t('descriptionMarkdown') },
+          formTextarea('workitem-description', form.description, value => patchForm({ description: value }), {
+            placeholder: t('descriptionPlaceholder'), disabled: form.submitting, 'aria-label': t('descriptionMarkdown'),
+          }),
+        ),
+        editing && editableCustomFields.length > 0 && h(FormCard, {
+          title: t('otherFields'),
+          hint: fieldConfig.status === 'loading' ? t('customFieldsLoading') : (fieldConfig.error || ''),
+        }, h('div', { className: `${CN}__formGrid is-two` }, editableCustomFields.map(field => {
+          const cfg = fieldCfgFor(field.fieldId, field.fieldName)
+          const controlId = `${mode}-custom-${field.fieldId}`
+          return h(FormField, { key: field.fieldId, id: controlId, label: field.fieldName || field.fieldId },
+            renderCustomControl(cfg, field.fieldId, field.fieldName, form.customValues?.[field.fieldId] ?? '',
+              value => patchCustomValue(field.fieldId, value), { id: controlId }))
+        }))),
+        h(FormCard, { title: t('relationsSection') },
+          h('p', { className: `${CN}__fieldHint` }, t('relationEditorHint')),
+          existingSection,
+          editing && h('div', { className: `${CN}__formSubTitle` }, t('relationAddTitle')),
+          h(RelationEditor, { t, rpc, accountId, organizationId, repos: repoItems, entries: newRelations, setEntries: setNewRelations, allowEmpty: editing, placeholder: repoPlaceholder }),
+          reposState.status === 'error' && h('p', { className: `${CN}__error`, role: 'alert' }, `${t('relationReposError')} ${reposState.error}`.trim()),
+        ),
+        form.error && h('p', { className: `${CN}__workItemFormError`, role: 'alert', 'data-role': 'workitem-form-error' }, form.error),
+      )
+      return h(DialogModal, {
+        open: true,
+        title: editing ? t('editWorkItemTitle') : t('createWorkItemTitle'),
+        closeLabel: t('close'),
+        onClose: form.submitting ? () => {} : onClose,
+        footer,
+        className: `${CN}__workItemModal`,
+      }, body)
+    }
+
+    function CreatePullRequestModal({ t, rpc, accountId, organizationId, repos, onClose, onCreated }) {
+      const [form, setForm] = React.useState({
+        repositoryId: '', title: '', sourceBranch: '', targetBranch: '', description: '',
+        workItemIds: '', reviewerUserIds: '', submitting: false, error: '',
+      })
+      const [repoList, setRepoList] = React.useState(() => (Array.isArray(repos) ? repos : []))
+      const patch = React.useCallback(patchValue => setForm(previous => ({ ...previous, ...patchValue })), [])
+      React.useEffect(() => {
+        if (repoList.length > 0) return
+        const controller = new AbortController()
+        callRpc(rpc, 'listRepos', { accountId, organizationId, page: 1, pageSize: 100 }, controller.signal).then(data => {
+          if (controller.signal.aborted) return
+          setRepoList(Array.isArray(data?.items) ? data.items : [])
+        }).catch(() => {})
+        return () => { controller.abort() }
+      }, [])
+      const submit = async () => {
+        if (form.submitting) return
+        const missing = []
+        if (!form.repositoryId) missing.push(t('repository'))
+        if (!form.title.trim()) missing.push(t('prTitleLabel'))
+        if (!form.sourceBranch.trim()) missing.push(t('prSourceBranch'))
+        if (!form.targetBranch.trim()) missing.push(t('prTargetBranch'))
+        if (missing.length > 0) { patch({ error: `${t('missingFields')}${missing.join('、')}` }); return }
+        const payload = {
+          accountId, organizationId, repositoryId: form.repositoryId, title: form.title.trim(),
+          sourceBranch: form.sourceBranch.trim(), targetBranch: form.targetBranch.trim(),
+          description: form.description, workItemIds: form.workItemIds.trim(),
+          reviewerUserIds: splitListInput(form.reviewerUserIds),
+        }
+        patch({ submitting: true, error: '' })
+        try {
+          const result = await callRpc(rpc, 'createPullRequest', payload)
+          patch({ submitting: false })
+          onCreated(result)
+        } catch (error) {
+          patch({ submitting: false, error: error?.message || t('prCreateError') })
+        }
+      }
+      const repoOptions = [{ value: '', label: t('relationSelectRepo') },
+        ...repoList.map(repo => ({ value: String(repo.id || ''), label: shortRepoName(String(repo.name || repo.fullName || repo.pathWithNamespace || repo.id || '')) }))]
+      const footer = [
+        h('button', { key: 'cancel', type: 'button', className: `${CN}__button`, disabled: form.submitting, onClick: onClose }, t('cancel')),
+        h('button', { key: 'submit', type: 'button', className: `${CN}__button ${CN}__buttonPrimary`, 'data-action': 'submit-pull-request', disabled: form.submitting, onClick: () => { void submit() } },
+          form.submitting ? t('prCreating') : t('prCreateSubmit')),
+      ]
+      return h(DialogModal, { open: true, title: t('prCreateTitle'), closeLabel: t('close'), onClose: form.submitting ? () => {} : onClose, footer, className: `${CN}__prCreateModal` },
+        h('div', { className: `${CN}__formGrid` },
+          h(FormField, { id: 'pr-repo', label: t('repository'), full: true },
+            formSelect('pr-repo', form.repositoryId, repoOptions, value => patch({ repositoryId: value }))),
+          h(FormField, { id: 'pr-title', label: t('prTitleLabel'), full: true },
+            formInput('pr-title', form.title, value => patch({ title: value }), { placeholder: t('prTitlePlaceholder') })),
+          h(FormField, { id: 'pr-source', label: t('prSourceBranch') },
+            formInput('pr-source', form.sourceBranch, value => patch({ sourceBranch: value }), { placeholder: 'feature/xxx' })),
+          h(FormField, { id: 'pr-target', label: t('prTargetBranch') },
+            formInput('pr-target', form.targetBranch, value => patch({ targetBranch: value }), { placeholder: 'master' })),
+          h(FormField, { id: 'pr-description', label: t('descriptionOptional'), full: true },
+            formTextarea('pr-description', form.description, value => patch({ description: value }))),
+          h(FormField, { id: 'pr-workitems', label: t('prWorkItemsLabel'), full: true },
+            formInput('pr-workitems', form.workItemIds, value => patch({ workItemIds: value }), { placeholder: t('prWorkItemsPlaceholder') })),
+          h(FormField, { id: 'pr-reviewers', label: t('prReviewersLabel'), full: true },
+            formInput('pr-reviewers', form.reviewerUserIds, value => patch({ reviewerUserIds: value }), { placeholder: t('prReviewersPlaceholder') })),
+        ),
+        form.error && h('p', { className: `${CN}__error`, role: 'alert', 'data-role': 'pr-form-error' }, form.error),
+      )
+    }
+    // Bundle fragment of src/client.js — concatenated into dist/client.js by
+// build.mjs at an /* include: */ marker. Lives inside the module factory scope:
+// no imports/exports here; shared helpers come from sibling fragments.
+
     function DetailRow({ label, value }) {
       return h('div', { className: `${CN}__detailRow` },
         h('dt', null, label),
@@ -4236,9 +5461,87 @@ function resolveIntegrationRelation({
       )
     }
 
-    function IssueDetailPane({ t, rpc, platform, accountId, organizationId, issue, onOpenReviewHandoff }) {
+    const STANDARD_DETAIL_FIELD_LABELS = new Set(['负责人', '创建人', '参与人', '抄送', '工作项类型', '所属项目', '更新时间'])
+
+    function detailFieldLabelText(field) {
+      return String(field?.fieldName || field?.fieldLabel || field?.name || field?.fieldId || field?.id || '').trim()
+    }
+
+    function detailFieldDisplayValues(field) {
+      const values = Array.isArray(field?.values) ? field.values : []
+      const fromValues = values.map(item => (typeof item === 'string' ? item : (item?.displayValue || item?.identifier || ''))).filter(Boolean)
+      if (fromValues.length > 0) return fromValues
+      const fromDisplay = Array.isArray(field?.displayValues) ? field.displayValues.filter(Boolean) : []
+      return fromDisplay.length > 0 ? fromDisplay : (field?.displayValue ? [String(field.displayValue)] : [])
+    }
+
+    function isPlannedStartField(field) {
+      return String(field?.fieldId || field?.id || '').trim() === '79' || /计划开始/.test(detailFieldLabelText(field))
+    }
+
+    function isPlannedEndField(field) {
+      return String(field?.fieldId || field?.id || '').trim() === '80' || /计划(完成|结束)/.test(detailFieldLabelText(field))
+    }
+
+    function formatPlannedDateText(text) {
+      const value = String(text || '').trim()
+      const match = value.match(/^(\d{4}-\d{2}-\d{2})(?:[ T]\d{2}:\d{2}(?::\d{2})?)?$/)
+      return match ? match[1] : value
+    }
+
+    function plannedDetailEntry(detail, matcher, fallbackLabel) {
+      const fields = Array.isArray(detail?.customFieldValues) ? detail.customFieldValues : []
+      const field = fields.find(candidate => candidate && matcher(candidate))
+      const label = field ? (detailFieldLabelText(field) || fallbackLabel) : fallbackLabel
+      const values = field ? detailFieldDisplayValues(field) : []
+      return { label, value: values.length > 0 ? formatPlannedDateText(values.join('、')) : '—' }
+    }
+
+    function detailCustomFieldEntries(detail) {
+      const fields = Array.isArray(detail?.customFieldValues) ? detail.customFieldValues : []
+      return fields
+        .map(field => {
+          const label = detailFieldLabelText(field)
+          if (!label || STANDARD_DETAIL_FIELD_LABELS.has(label) || isPlannedStartField(field) || isPlannedEndField(field)) return null
+          const values = detailFieldDisplayValues(field)
+          if (values.length === 0) return null
+          return { label, value: values.join('、') }
+        })
+        .filter(Boolean)
+    }
+
+    function detailMetaRows(t, platform, detail, issue) {
+      const statusName = detail?.status?.name || detail?.status?.displayName || detail?.statusName || issue?.statusName || '—'
+      const labels = Array.isArray(detail?.labels) ? detail.labels : []
+      const plannedStart = plannedDetailEntry(detail, isPlannedStartField, t('plannedStartLabel'))
+      const plannedEnd = plannedDetailEntry(detail, isPlannedEndField, t('plannedEndLabel'))
+      return [
+        { label: platform === 'github' ? t('repository') : t('project'), value: detail?.space?.name || issue?.space?.name || '—' },
+        { label: t('type'), value: detail?.workitemType?.name || detail?.categoryId || '—' },
+        { label: t('status'), value: statusName },
+        { label: t('assignedTo'), value: detail?.assignedTo?.name || '—' },
+        { label: t('participants'), value: displayNames(detail?.participants || []) },
+        { label: t('trackers'), value: displayNames(detail?.trackers || []) },
+        { label: t('creator'), value: detail?.creator?.name || '—' },
+        labels.length > 0 && { label: t('labels'), value: displayNames(labels) },
+        { label: plannedStart.label, value: plannedStart.value },
+        { label: plannedEnd.label, value: plannedEnd.value },
+        { label: t('createdAt'), value: formatDate(detail?.gmtCreate) },
+        { label: t('updatedAt'), value: formatDate(detail?.gmtModified) },
+      ].filter(row => row && row.value !== undefined)
+    }
+
+    function IssueDetailPane({
+      t, rpc, platform, accountId, organizationId, issue, onOpenReviewHandoff, onStartOrContinue, onWorkItemSaved, projects, defaultProjectId,
+    }) {
       const [state, setState] = React.useState({ status: 'loading', detail: null, error: '' })
       const [copiedLink, setCopiedLink] = React.useState('')
+      const [reloadKey, setReloadKey] = React.useState(0)
+      const [relationsState, setRelationsState] = React.useState({ status: 'idle', records: [], repos: [], error: '' })
+      const [editOpen, setEditOpen] = React.useState(false)
+      const [notice, setNotice] = React.useState('')
+      const [unlinkTarget, setUnlinkTarget] = React.useState(null)
+      const [unlinkBusy, setUnlinkBusy] = React.useState(false)
       const issueId = issue?.id || ''
 
       React.useEffect(() => {
@@ -4260,22 +5563,46 @@ function resolveIntegrationRelation({
           setState({ status: 'error', detail: null, error: message })
         })
         return () => { controller.abort() }
-      }, [rpc, accountId, organizationId, issueId, t])
+      }, [rpc, accountId, organizationId, issueId, reloadKey, t])
+
+      React.useEffect(() => {
+        if (!issueId || platform !== 'codeup') {
+          setRelationsState({ status: 'idle', records: [], repos: [], error: '' })
+          return
+        }
+        const controller = new AbortController()
+        setRelationsState(previous => ({ ...previous, status: 'loading', error: '' }))
+        const base = { accountId, organizationId }
+        void Promise.all([
+          callRpc(rpc, 'listCodeRelations', { ...base, workitemId: issueId }, controller.signal),
+          callRpc(rpc, 'getWorkItemRepositories', { ...base, issueId }, controller.signal).catch(() => null),
+        ]).then(([relations, repoData]) => {
+          if (controller.signal.aborted) return
+          setRelationsState({
+            status: 'ready',
+            records: Array.isArray(relations?.records) ? relations.records : [],
+            repos: Array.isArray(repoData?.repositories) ? repoData.repositories : [],
+            error: '',
+          })
+        }).catch(error => {
+          if (controller.signal.aborted) return
+          setRelationsState({ status: 'error', records: [], repos: [], error: error?.message || t('relationLoadError') })
+        })
+        return () => { controller.abort() }
+      }, [rpc, platform, accountId, organizationId, issueId, reloadKey, t])
 
       if (!issue) {
         return h('div', { className: `${CN}__detailEmpty` }, t('selectIssuePrompt'))
       }
 
       const detail = state.detail || issue
-      const statusName = detail.status?.name || detail.status?.displayName || detail.statusName || '—'
-      const statusClass = workitemStageMeta({ statusStageId: detail.statusStageId || issue.statusStageId }).badgeClass
       const relations = Array.isArray(issue.relations) ? issue.relations : []
       const typeBadge = workitemTypeBadge(t, detail) || workitemTypeBadge(t, issue)
-      const fields = state.detail?.customFieldValues ?? []
-      const labels = Array.isArray(detail.labels) ? detail.labels : []
+      const fields = detailCustomFieldEntries(detail)
       const externalLink = issueExternalLink(t, platform, issue, detail)
       const linkAddress = externalLink?.href || ''
       const linkCopied = Boolean(linkAddress) && copiedLink === linkAddress
+      const actionKind = workitemStageMeta({ statusStageId: detail.statusStageId || issue.statusStageId }).action
       const onCopyLink = () => {
         if (!linkAddress) return
         void copyText(linkAddress).then(() => {
@@ -4283,17 +5610,58 @@ function resolveIntegrationRelation({
           setTimeout(() => setCopiedLink(current => (current === linkAddress ? '' : current)), 1600)
         }).catch(() => {})
       }
+      const reloadDetail = () => {
+        setNotice('')
+        setReloadKey(value => value + 1)
+      }
+      const handleSaved = (saved) => {
+        setEditOpen(false)
+        setNotice(saved?.warning || '')
+        setReloadKey(value => value + 1)
+        onWorkItemSaved?.(saved)
+      }
+      const confirmUnlink = () => {
+        const target = unlinkTarget
+        const relationId = relationRecordId(target)
+        if (!target || !relationId || unlinkBusy) return
+        setUnlinkBusy(true)
+        void callRpc(rpc, 'updateWorkitem', {
+          accountId, organizationId, workitemId: issueId, removeRelationIds: [relationId],
+        }).then(result => {
+          setUnlinkBusy(false)
+          setUnlinkTarget(null)
+          setNotice(result?.warning || '')
+          setReloadKey(value => value + 1)
+        }).catch(error => {
+          setUnlinkBusy(false)
+          setUnlinkTarget(null)
+          setNotice(`${t('relationUnlinkError')} ${error?.message || ''}`.trim())
+        })
+      }
+      const unlinkFooter = [
+        h('button', { key: 'cancel', type: 'button', className: `${CN}__button`, disabled: unlinkBusy, onClick: () => setUnlinkTarget(null) }, t('cancel')),
+        h('button', { key: 'confirm', type: 'button', className: `${CN}__button ${CN}__buttonDanger`, 'data-action': 'confirm-unlink-code-relation', disabled: unlinkBusy, onClick: confirmUnlink },
+          unlinkBusy ? t('loading') : t('relationUnlinkSubmit')),
+      ]
+      const metaRows = detailMetaRows(t, platform, detail, issue)
+      const canEdit = platform === 'codeup' && state.status === 'ready'
 
       return h('div', { className: `${CN}__detailScroll` },
         h('div', { className: `${CN}__detailHeader` },
           h('div', { className: `${CN}__detailHeaderMeta` },
             h('span', { className: `${CN}__issueSerial` }, detail.serialNumber || issue.serialNumber || issue.id),
             typeBadge && h('span', { className: `${CN}__issueBadge ${typeBadge.className}`.trim() }, typeBadge.label),
-            h('span', { className: `${CN}__issueBadge ${statusClass}`.trim() }, statusName),
+            h('span', { className: `${CN}__issueBadge ${workitemStageMeta({ statusStageId: detail.statusStageId || issue.statusStageId }).badgeClass}`.trim() }, detail.status?.name || detail.status?.displayName || detail.statusName || '—'),
             relations.includes('assigned') && h('span', { className: `${CN}__issueBadge ${CN}__issueBadgeRelation` }, t('relationAssigned')),
             relations.includes('participant') && h('span', { className: `${CN}__issueBadge ${CN}__issueBadgeRelation` }, t('relationParticipant')),
           ),
           h('div', { className: `${CN}__detailHeaderActions` },
+            actionKind && typeof onStartOrContinue === 'function' && h('button', {
+              type: 'button', className: `${CN}__button ${CN}__buttonPrimary`,
+              'data-action': actionKind,
+              disabled: state.status === 'loading',
+              onClick: () => onStartOrContinue(detail, actionKind),
+            }, actionKind === 'start' ? t('actionStart') : t('actionContinue')),
             externalLink && h('a', {
               className: `${CN}__openLink`, href: externalLink.href, target: '_blank',
               rel: 'noopener noreferrer',
@@ -4305,34 +5673,27 @@ function resolveIntegrationRelation({
               onClick: () => onOpenReviewHandoff(issue, detail),
             }, t('reviewHandoffAction')),
             h('button', {
-              type: 'button',
-              className: `${CN}__button`,
-              'data-action': 'copy-issue-link',
-              disabled: !linkAddress,
-              onClick: onCopyLink,
+              type: 'button', className: `${CN}__button`,
+              'data-action': 'copy-issue-link', disabled: !linkAddress, onClick: onCopyLink,
             }, h(CopyIcon), linkCopied ? t('copied') : t('issueCopyLink')),
+            canEdit && h('button', {
+              type: 'button', className: `${CN}__button`, 'data-action': 'open-edit-workitem',
+              disabled: state.status === 'loading' || relationsState.status === 'loading', onClick: () => setEditOpen(true),
+            }, t('editWorkItemAction')),
+            canEdit && h('button', {
+              type: 'button', className: `${CN}__button`, 'data-action': 'reload-workitem-detail',
+              disabled: state.status === 'loading', onClick: reloadDetail,
+            }, h(RefreshIcon), t('refreshDetailAction')),
           ),
         ),
         h('h3', { className: `${CN}__detailTitle` }, detail.title || detail.subject || issue.title || issue.id),
         state.status === 'loading' && h('p', { className: `${CN}__status`, role: 'status' }, t('detailLoading')),
         state.status === 'error' && h('p', { className: `${CN}__error`, role: 'alert' }, state.error),
+        notice && h('p', { className: `${CN}__warning`, role: 'status', 'data-role': 'workitem-save-warning' }, notice),
         state.status === 'ready' && h('div', { className: `${CN}__detailBody` },
-          h('dl', { className: `${CN}__detailGrid` },
-            h(DetailRow, { label: platform === 'github' ? t('repository') : t('project'), value: detail.space?.name || issue.space?.name }),
-            h(DetailRow, { label: t('type'), value: detail.workitemType?.name || detail.categoryId }),
-            h(DetailRow, { label: t('status'), value: statusName }),
-            h(DetailRow, { label: t('assignedTo'), value: detail.assignedTo?.name }),
-            h(DetailRow, { label: t('participants'), value: displayNames(detail.participants) }),
-            h(DetailRow, { label: t('creator'), value: detail.creator?.name }),
-            labels.length > 0 && h(DetailRow, { label: t('labels'), value: displayNames(labels) }),
-            h(DetailRow, { label: t('createdAt'), value: formatDate(detail.gmtCreate) }),
-            h(DetailRow, { label: t('updatedAt'), value: formatDate(detail.gmtModified) }),
-          ),
-          platform === 'codeup' && h(BranchLinkSection, {
-            key: `${issueId}:branches`,
-            t, rpc, accountId, organizationId, issueId,
-            issueLabel: detail.serialNumber || issue.serialNumber || issueId,
-          }),
+          h('dl', { className: `${CN}__detailGrid` }, metaRows.map((row, index) =>
+            h(DetailRow, { key: `${row.label}-${index}`, label: row.label, value: row.value }))),
+          platform === 'codeup' && h(CodeRelationsPanel, { t, state: relationsState, onRemove: record => setUnlinkTarget(record) }),
           h('section', { className: `${CN}__descriptionSection`, 'aria-label': t('description') },
             h('h4', null, t('description')),
             h(MarkdownDescription, { t, detail }),
@@ -4340,13 +5701,18 @@ function resolveIntegrationRelation({
           fields.length > 0 && h('section', { className: `${CN}__customFields`, 'aria-label': t('otherFields') },
             h('h4', null, t('otherFields')),
             h('dl', { className: `${CN}__detailGrid` }, fields.map((field, index) =>
-              h(DetailRow, {
-                key: field.id || field.fieldId || `${field.name || field.fieldName}-${index}`,
-                label: field.name || field.fieldName || field.id || field.fieldId,
-                value: displayFieldValue(field),
-              }))),
+              h(DetailRow, { key: `${field.label}-${index}`, label: field.label, value: field.value }))),
           ),
         ),
+        unlinkTarget && h(DialogModal, {
+          open: true, title: t('relationUnlinkTitle'), closeLabel: t('close'),
+          onClose: unlinkBusy ? () => {} : () => setUnlinkTarget(null), footer: unlinkFooter,
+        }, h('p', { className: `${CN}__status` }, t('relationUnlinkConfirm'))),
+        editOpen && h(WorkItemFormModal, {
+          t, rpc, accountId, organizationId, platform, mode: 'edit',
+          issue, detail, relations: relationsState.records, projects, defaultProjectId,
+          onClose: () => setEditOpen(false), onSaved: handleSaved,
+        }),
       )
     }
 
@@ -4387,6 +5753,7 @@ function resolveIntegrationRelation({
           ),
           h('div', { className: `${CN}__issueMeta` },
             h('span', null, issue.project?.name || issue.space?.name || '—'),
+            issue.assignedTo?.name && h('span', null, issue.assignedTo.name),
             h('span', null, formatDate(issue.gmtModified)),
           ),
         ),
@@ -4955,6 +6322,13 @@ function resolveIntegrationRelation({
         verifyResult: null,
         error: '',
       })
+      const [scope, setScope] = React.useState('related')
+      const [keywordDraft, setKeywordDraft] = React.useState('')
+      const [keyword, setKeyword] = React.useState('')
+      const [createOpen, setCreateOpen] = React.useState(false)
+      const [pendingSelectId, setPendingSelectId] = React.useState('')
+      const pendingSelectRef = React.useRef('')
+      pendingSelectRef.current = pendingSelectId || pendingSelectRef.current
       const sentinelRef = React.useRef(null)
       const loadMoreControllerRef = React.useRef(null)
       const countControllerRef = React.useRef(null)
@@ -4969,7 +6343,7 @@ function resolveIntegrationRelation({
 
       React.useEffect(() => {
         if (!canLoad) return
-        const queryKey = `${account.id}\0${organizationId}\0${projectId}\0${reload}`
+        const queryKey = `${account.id}\0${organizationId}\0${projectId}\0${scope}\0${keyword}\0${reload}`
         queryKeyRef.current = queryKey
         loadMoreControllerRef.current?.abort()
         loadMoreControllerRef.current = null
@@ -4990,12 +6364,18 @@ function resolveIntegrationRelation({
           accountId: account.id,
           organizationId,
           projectId,
+          scope,
+          keyword,
           pageSize: WORKITEM_PAGE_SIZE,
         }, controller.signal).then(data => {
           if (controller.signal.aborted || queryKeyRef.current !== queryKey) return
           const loadedItems = data?.items ?? []
           const firstId = loadedItems[0]?.id ?? null
-          setSelectedIssueId(firstId)
+          const pendingId = pendingSelectRef.current
+          const targetItem = pendingId ? loadedItems.find(item => item.id === pendingId) : null
+          pendingSelectRef.current = ''
+          if (pendingId) setPendingSelectId('')
+          setSelectedIssueId(targetItem ? targetItem.id : firstId)
           setState({ status: 'ready', data, error: '', loadingMore: false, loadMoreError: '' })
 
           const hasMore = Boolean(data?.hasMore && data?.nextCursor)
@@ -5011,7 +6391,7 @@ function resolveIntegrationRelation({
               accountId: account.id,
               organizationId: organizationId || data?.selectedOrganizationId || '',
               projectId: projectId || data?.selectedProjectId || 'all',
-              scope: 'all',
+              scope,
             }, countController.signal).then(countData => {
               if (countController.signal.aborted || queryKeyRef.current !== queryKey) return
               setCountState({
@@ -5045,7 +6425,7 @@ function resolveIntegrationRelation({
           countControllerRef.current = null
           loadingMoreRef.current = false
         }
-      }, [rpc, account.id, account.platform, canLoad, organizationId, projectId, reload, t])
+      }, [rpc, account.id, account.platform, canLoad, organizationId, projectId, scope, keyword, reload, t])
 
       const data = state.data
       const loading = state.status === 'loading'
@@ -5078,6 +6458,8 @@ function resolveIntegrationRelation({
           accountId: account.id,
           organizationId: selectedOrganizationId,
           projectId: selectedProjectId,
+          scope,
+          keyword,
           pageSize: WORKITEM_PAGE_SIZE,
           cursor,
         }, controller.signal).then(nextData => {
@@ -5122,7 +6504,7 @@ function resolveIntegrationRelation({
             : (error.message || (isGitHub ? t('loadMoreGithubError') : t('loadMoreError')))
           setState(previous => ({ ...previous, loadingMore: false, loadMoreError: message }))
         })
-      }, [canLoad, state.status, state.data, rpc, account.id, selectedOrganizationId, selectedProjectId, t])
+      }, [canLoad, state.status, state.data, rpc, account.id, selectedOrganizationId, selectedProjectId, scope, keyword, t])
 
       React.useEffect(() => {
         if (!hasMore || loading || loadingMore || loadMoreError) return
@@ -5985,11 +7367,35 @@ function resolveIntegrationRelation({
         countTruncated: countState.truncated || Boolean(data?.truncated),
         unitLabel: isGitHub ? t('githubIssueCount') : t('issueCount'),
       })
+      const scopeOptions = [
+        { value: 'related', label: t('scopeRelated') },
+        { value: 'all', label: t('scopeAll') },
+        { value: 'assigned', label: t('scopeAssigned') },
+        { value: 'participant', label: t('scopeParticipant') },
+      ]
+      const applyKeyword = () => setKeyword(String(keywordDraft || '').trim())
+      const handleWorkItemSaved = (saved) => {
+        const targetId = String(saved?.createdId || '').trim()
+        if (targetId) {
+          pendingSelectRef.current = targetId
+          setPendingSelectId(targetId)
+        }
+        setReload(value => value + 1)
+      }
 
       return h('section', { className: `${CN}__issues`, 'aria-label': isGitHub ? t('githubIssues') : t('issues'), 'aria-busy': loading || loadingMore },
         h('div', { className: `${CN}__issueToolbar` },
           h('div', { className: `${CN}__issueToolbarLeft` }, accountTools),
           h('div', { className: `${CN}__issueToolbarRight` },
+            !isGitHub && h('div', { className: `${CN}__scopeGroup`, role: 'group', 'aria-label': t('workitemScopeLabel') },
+              scopeOptions.map(option => h('button', {
+                key: option.value, type: 'button',
+                className: `${CN}__scopeButton${scope === option.value ? ' is-active' : ''}`,
+                'data-action': 'set-scope', 'data-scope': option.value,
+                'aria-pressed': scope === option.value,
+                disabled: loading,
+                onClick: () => setScope(option.value),
+              }, option.label))),
             data && h(NativeSelect, {
               className: `${CN}__filterSelect`,
               value: selectedOrganizationId,
@@ -6008,6 +7414,22 @@ function resolveIntegrationRelation({
               placeholder: isGitHub ? t('allRepositories') : t('allProjects'),
               onChange: nextProject => setProjectId(nextProject),
             }),
+            !isGitHub && h('input', {
+              type: 'search', className: `${CN}__textInput ${CN}__keywordInput`,
+              'data-role': 'workitem-keyword-input', 'aria-label': t('keywordPlaceholder'),
+              placeholder: t('keywordPlaceholder'), value: keywordDraft,
+              disabled: loading,
+              onChange: event => setKeywordDraft(event.target.value),
+              onKeyDown: event => { if (event.key === 'Enter') { event.preventDefault(); applyKeyword() } },
+            }),
+            !isGitHub && h('button', {
+              type: 'button', className: `${CN}__button`, 'data-action': 'search-items',
+              disabled: loading, onClick: applyKeyword,
+            }, t('searchAction')),
+            !isGitHub && h('button', {
+              type: 'button', className: `${CN}__button ${CN}__buttonPrimary`, 'data-action': 'open-create-workitem',
+              onClick: () => setCreateOpen(true),
+            }, h(PlusIcon), t('createWorkItemAction')),
             h('button', {
               type: 'button', className: `${CN}__button`, disabled: loading,
               onClick: () => setReload(value => value + 1),
@@ -6080,9 +7502,19 @@ function resolveIntegrationRelation({
               organizationId: activeIssue?.organizationId || data?.selectedOrganizationId || selectedOrganizationId,
               issue: activeIssue,
               onOpenReviewHandoff: openReviewHandoff,
+              onStartOrContinue: startCloneRepos,
+              onWorkItemSaved: handleWorkItemSaved,
+              projects,
+              defaultProjectId: selectedProjectId !== 'all' ? selectedProjectId : '',
             }),
           ),
         ),
+        createOpen && h(WorkItemFormModal, {
+          t, rpc, accountId: account.id, organizationId: selectedOrganizationId || data?.selectedOrganizationId || '',
+          platform: account.platform, mode: 'create', issue: null, detail: null, relations: [],
+          projects, defaultProjectId: selectedProjectId !== 'all' ? selectedProjectId : (projects[0]?.id || ''),
+          onClose: () => setCreateOpen(false), onSaved: handleWorkItemSaved,
+        }),
         h(TaskCloneModal, {
           t,
           platform: account.platform,
@@ -6108,327 +7540,6 @@ function resolveIntegrationRelation({
           onClose: closeReviewHandoff,
           onUpdate: updateReviewState,
         }),
-      )
-    }
-    // Bundle fragment of src/client.js — branch linking UI for Codeup work items.
-// Lives inside the module factory scope: no imports/exports, no top-level side effects.
-
-    function branchLinkErrorText(error, fallback) {
-      return error && typeof error.message === 'string' && error.message ? error.message : fallback
-    }
-
-    function BranchLinkSection({ t, rpc, accountId, organizationId, issueId, issueLabel }) {
-      const [open, setOpen] = React.useState(false)
-      return h('section', { className: `${CN}__branchLinkSection`, 'data-role': 'branch-link-section' },
-        h('div', { className: `${CN}__branchLinkHead` },
-          h('h4', { className: `${CN}__branchLinkHeading` }, t('branchLinkTitle')),
-          h('button', {
-            type: 'button',
-            className: `${CN}__button ${CN}__buttonSm`,
-            'data-action': 'open-branch-link',
-            onClick: () => setOpen(true),
-          }, t('branchLinkAction')),
-        ),
-        h('p', { className: `${CN}__hint` }, t('branchLinkHint')),
-        open && h(BranchLinkModal, {
-          t, rpc, accountId, organizationId, issueId, issueLabel,
-          onClose: () => setOpen(false),
-        }),
-      )
-    }
-
-    function BranchLinkModal({ t, rpc, accountId, organizationId, issueId, issueLabel, onClose }) {
-      const [linked, setLinked] = React.useState({ status: 'loading', items: [], error: '' })
-      const [repoState, setRepoState] = React.useState({ status: 'loading', items: [], hasMore: false, error: '' })
-      const [branchState, setBranchState] = React.useState({ status: 'idle', items: [], hasMore: false, error: '' })
-      const [repoSearch, setRepoSearch] = React.useState('')
-      const [branchSearch, setBranchSearch] = React.useState('')
-      const [repoId, setRepoId] = React.useState('')
-      const [branchName, setBranchName] = React.useState('')
-      const [busy, setBusy] = React.useState('')
-      const [error, setError] = React.useState('')
-      const [notice, setNotice] = React.useState('')
-      const mountedRef = React.useRef(true)
-
-      const loadLinked = async () => {
-        setLinked({ status: 'loading', items: [], error: '' })
-        try {
-          const result = await callRpc(rpc, 'listLinkedBranches', { accountId, organizationId, issueId })
-          if (!mountedRef.current) return
-          setLinked({ status: 'ready', items: Array.isArray(result?.items) ? result.items : [], error: '' })
-        } catch (loadError) {
-          if (!mountedRef.current) return
-          setLinked({ status: 'error', items: [], error: `${t('branchLinkLoadError')} ${branchLinkErrorText(loadError, '')}`.trim() })
-        }
-      }
-
-      const loadRepos = async (search = '') => {
-        setRepoState({ status: 'loading', items: [], hasMore: false, error: '' })
-        try {
-          const result = await callRpc(rpc, 'listRepos', {
-            accountId, organizationId, search: String(search || '').trim(), page: 1, pageSize: 100,
-          })
-          if (!mountedRef.current) return
-          setRepoState({
-            status: 'ready',
-            items: Array.isArray(result?.items) ? result.items : [],
-            hasMore: Boolean(result?.hasMore),
-            error: '',
-          })
-        } catch (loadError) {
-          if (!mountedRef.current) return
-          setRepoState({
-            status: 'error', items: [], hasMore: false,
-            error: `${t('branchLinkReposError')} ${branchLinkErrorText(loadError, '')}`.trim(),
-          })
-        }
-      }
-
-      const loadBranches = async (repositoryId, search = '') => {
-        if (!repositoryId) {
-          setBranchState({ status: 'idle', items: [], hasMore: false, error: '' })
-          return
-        }
-        setBranchState({ status: 'loading', items: [], hasMore: false, error: '' })
-        try {
-          const result = await callRpc(rpc, 'listBranches', {
-            accountId, organizationId, repositoryId,
-            search: String(search || '').trim(), page: 1, pageSize: 100,
-          })
-          if (!mountedRef.current) return
-          setBranchState({
-            status: 'ready',
-            items: Array.isArray(result?.items) ? result.items : [],
-            hasMore: Boolean(result?.hasMore),
-            error: '',
-          })
-        } catch (loadError) {
-          if (!mountedRef.current) return
-          setBranchState({
-            status: 'error', items: [], hasMore: false,
-            error: `${t('branchLinkBranchesError')} ${branchLinkErrorText(loadError, '')}`.trim(),
-          })
-        }
-      }
-
-      React.useEffect(() => {
-        mountedRef.current = true
-        void loadLinked()
-        void loadRepos('')
-        return () => { mountedRef.current = false }
-      }, [rpc, accountId, organizationId, issueId])
-
-      const searchRepos = () => {
-        setRepoId('')
-        setBranchName('')
-        setBranchSearch('')
-        setError('')
-        setNotice('')
-        setBranchState({ status: 'idle', items: [], hasMore: false, error: '' })
-        void loadRepos(repoSearch)
-      }
-
-      const selectRepo = (nextRepoId) => {
-        setRepoId(nextRepoId)
-        setBranchName('')
-        setBranchSearch('')
-        setError('')
-        setNotice('')
-        void loadBranches(nextRepoId, '')
-      }
-
-      const searchBranches = () => {
-        if (!repoId) return
-        setBranchName('')
-        setError('')
-        setNotice('')
-        void loadBranches(repoId, branchSearch)
-      }
-
-      const selectedBranch = branchState.items.find(branch => branch.name === branchName) || null
-      const repoNameById = (id) => {
-        const found = repoState.items.find(item => item.id === id)
-        return found ? (found.fullName || found.name || id) : (id || '—')
-      }
-
-      const linkSelectedBranch = async () => {
-        if (busy) return
-        if (!repoId || !selectedBranch) {
-          setError(t('branchLinkChooseRequired'))
-          return
-        }
-        if (linked.items.some(item => String(item.repositoryId || '') === String(repoId)
-          && item.branchName === selectedBranch.name)) {
-          setError(t('branchLinkDuplicate'))
-          return
-        }
-        setBusy('link')
-        setError('')
-        setNotice('')
-        try {
-          await callRpc(rpc, 'linkBranch', {
-            accountId, organizationId, issueId,
-            repositoryId: repoId,
-            branchName: selectedBranch.name,
-            title: selectedBranch.name,
-            url: selectedBranch.webUrl || '',
-          })
-          if (!mountedRef.current) return
-          setBranchName('')
-          setNotice(t('branchLinkSuccess'))
-          await loadLinked()
-        } catch (linkError) {
-          if (mountedRef.current) setError(branchLinkErrorText(linkError, t('branchLinkFailure')))
-        } finally {
-          if (mountedRef.current) setBusy('')
-        }
-      }
-
-      const unlinkBranch = async (item) => {
-        if (busy) return
-        setBusy(item.relationRecordId)
-        setError('')
-        setNotice('')
-        try {
-          await callRpc(rpc, 'unlinkBranch', {
-            accountId, organizationId, issueId, relationRecordId: item.relationRecordId,
-          })
-          if (!mountedRef.current) return
-          setNotice(t('branchLinkUnlinked'))
-          await loadLinked()
-        } catch (unlinkError) {
-          if (mountedRef.current) setError(branchLinkErrorText(unlinkError, t('branchLinkUnlinkFailure')))
-        } finally {
-          if (mountedRef.current) setBusy('')
-        }
-      }
-
-      const repoOptions = repoState.items.map(item => ({
-        value: item.id,
-        label: item.fullName || item.name || item.id,
-      }))
-      const branchOptions = branchState.items.map(item => ({
-        value: item.name,
-        label: item.defaultBranch ? `${item.name}${t('branchLinkBranchDefault')}` : item.name,
-      }))
-      const footer = [h('button', {
-        key: 'close', type: 'button', className: `${CN}__button`, onClick: onClose,
-      }, t('close'))]
-      const linkedItems = Array.isArray(linked.items) ? linked.items : []
-      return h(DialogModal, {
-        open: true,
-        className: `${CN}__branchLinkModal`,
-        title: `${t('branchLinkModalTitle')}${issueLabel ? ` · ${issueLabel}` : ''}`,
-        closeLabel: t('close'),
-        onClose,
-        footer,
-      },
-        h('div', { className: `${CN}__branchLinkBody` },
-          h('section', { className: `${CN}__branchLinkPanel` },
-            h('h4', { className: `${CN}__branchLinkSubheading` }, t('branchLinkLinkedTitle')),
-            linked.status === 'loading' && h('p', { className: `${CN}__status`, role: 'status' }, t('branchLinkLinkedLoading')),
-            linked.error && h('p', { className: `${CN}__error`, role: 'alert' }, linked.error),
-            linked.status === 'ready' && linkedItems.length === 0
-              && h('p', { className: `${CN}__hint` }, t('branchLinkLinkedEmpty')),
-            linkedItems.length > 0 && h('ul', { className: `${CN}__branchLinkList` }, linkedItems.map(item =>
-              h('li', { key: item.relationRecordId, className: `${CN}__branchLinkItem` },
-                h('div', { className: `${CN}__branchLinkItemInfo` },
-                  h('span', { className: `${CN}__branchLinkName` }, item.branchName),
-                  h('span', { className: `${CN}__hint` }, repoNameById(item.repositoryId)),
-                ),
-                h('button', {
-                  type: 'button',
-                  className: `${CN}__button ${CN}__buttonSm`,
-                  'data-action': 'unlink-branch',
-                  disabled: Boolean(busy),
-                  onClick: () => unlinkBranch(item),
-                }, busy === item.relationRecordId ? t('branchLinkUnlinkBusy') : t('branchLinkUnlink')),
-              ),
-            )),
-          ),
-          h('section', { className: `${CN}__branchLinkPanel` },
-            h('h4', { className: `${CN}__branchLinkSubheading` }, t('branchLinkAddTitle')),
-            h('label', { className: `${CN}__branchLinkLabel` }, t('branchLinkRepoLabel')),
-            h('div', { className: `${CN}__branchLinkSearchRow` },
-              h('input', {
-                type: 'search',
-                className: `${CN}__branchLinkSearch`,
-                value: repoSearch,
-                placeholder: t('branchLinkRepoSearchPlaceholder'),
-                'aria-label': t('branchLinkRepoSearchPlaceholder'),
-                disabled: busy === 'link',
-                onChange: event => setRepoSearch(event.target.value),
-                onKeyDown: event => { if (event.key === 'Enter') { event.preventDefault(); searchRepos() } },
-              }),
-              h('button', {
-                type: 'button', className: `${CN}__button ${CN}__buttonSm`,
-                disabled: busy === 'link' || repoState.status === 'loading',
-                onClick: searchRepos,
-              }, t('branchLinkSearch')),
-            ),
-            h(FilterableSelect, {
-              value: repoId,
-              options: repoOptions,
-              onChange: selectRepo,
-              disabled: busy === 'link' || repoState.status !== 'ready' || repoOptions.length === 0,
-              ariaLabel: t('branchLinkRepoLabel'),
-              placeholder: repoState.status === 'loading' ? t('branchLinkRepoLoading') : t('branchLinkRepoPlaceholder'),
-              className: `${CN}__branchLinkSelect`,
-              searchPlaceholder: t('branchLinkFilterPlaceholder'),
-              emptyText: t('branchLinkFilterEmpty'),
-            }),
-            repoState.error && h('p', { className: `${CN}__error`, role: 'alert' }, repoState.error),
-            repoState.status === 'ready' && repoOptions.length === 0
-              && h('p', { className: `${CN}__hint` }, t('branchLinkRepoEmpty')),
-            repoState.hasMore && h('p', { className: `${CN}__hint` }, t('branchLinkRepoMore')),
-            h('label', { className: `${CN}__branchLinkLabel` }, t('branchLinkBranchLabel')),
-            h('div', { className: `${CN}__branchLinkSearchRow` },
-              h('input', {
-                type: 'search',
-                className: `${CN}__branchLinkSearch`,
-                value: branchSearch,
-                placeholder: t('branchLinkBranchSearchPlaceholder'),
-                'aria-label': t('branchLinkBranchSearchPlaceholder'),
-                disabled: busy === 'link' || !repoId,
-                onChange: event => setBranchSearch(event.target.value),
-                onKeyDown: event => { if (event.key === 'Enter') { event.preventDefault(); searchBranches() } },
-              }),
-              h('button', {
-                type: 'button', className: `${CN}__button ${CN}__buttonSm`,
-                disabled: busy === 'link' || !repoId || branchState.status === 'loading',
-                onClick: searchBranches,
-              }, t('branchLinkSearch')),
-            ),
-            h(FilterableSelect, {
-              value: branchName,
-              options: branchOptions,
-              onChange: (nextBranch) => { setBranchName(nextBranch); setError(''); setNotice('') },
-              disabled: busy === 'link' || !repoId || branchState.status !== 'ready' || branchOptions.length === 0,
-              ariaLabel: t('branchLinkBranchLabel'),
-              placeholder: !repoId
-                ? t('branchLinkBranchPlaceholder')
-                : (branchState.status === 'loading' ? t('branchLinkBranchLoading') : t('branchLinkBranchPlaceholder')),
-              className: `${CN}__branchLinkSelect`,
-              searchPlaceholder: t('branchLinkFilterPlaceholder'),
-              emptyText: t('branchLinkFilterEmpty'),
-            }),
-            branchState.error && h('p', { className: `${CN}__error`, role: 'alert' }, branchState.error),
-            branchState.status === 'ready' && branchOptions.length === 0
-              && h('p', { className: `${CN}__hint` }, t('branchLinkBranchEmpty')),
-            branchState.hasMore && h('p', { className: `${CN}__hint` }, t('branchLinkBranchMore')),
-            notice && h('p', { className: `${CN}__cloneSummary`, role: 'status', 'data-role': 'branch-link-notice' }, notice),
-            error && h('p', { className: `${CN}__error`, role: 'alert' }, error),
-            h('div', { className: `${CN}__branchLinkActions` },
-              h('button', {
-                type: 'button',
-                className: `${CN}__button ${CN}__buttonPrimary`,
-                'data-action': 'link-branch',
-                disabled: Boolean(busy) || linked.status === 'loading' || !repoId || !selectedBranch,
-                onClick: linkSelectedBranch,
-              }, busy === 'link' ? t('branchLinkSubmitting') : t('branchLinkSubmit')),
-            ),
-          ),
-        ),
       )
     }
     // Bundle fragment of src/client.js — concatenated into dist/client.js by
@@ -6483,7 +7594,7 @@ function resolveIntegrationRelation({
       ))
     }
 
-    function RepoDetailPane({ t, platform, repo, cloning, onClone }) {
+    function RepoDetailPane({ t, platform, repo, cloning, onClone, onOpenRepoPrs }) {
       const [copiedAddress, setCopiedAddress] = React.useState('')
       if (!repo) {
         return h('div', { className: `${CN}__detailEmpty` }, t('selectRepoPrompt'))
@@ -6531,6 +7642,10 @@ function resolveIntegrationRelation({
               disabled: Boolean(cloning) || !hasCloneUrl,
               onClick: () => onClone?.(repo),
             }, h(DownloadIcon), cloning ? t('cloningToLocal') : t('cloneToLocal')),
+            platform === 'codeup' && typeof onOpenRepoPrs === 'function' && h('button', {
+              type: 'button', className: `${CN}__button`, 'data-action': 'open-repo-prs',
+              onClick: () => onOpenRepoPrs(repo),
+            }, t('viewRepoPrs')),
           ),
         ),
         h('h3', { className: `${CN}__detailTitle` }, repo.name || repo.fullName || repo.pathWithNamespace || repo.id),
@@ -6676,7 +7791,7 @@ function resolveIntegrationRelation({
       ))
     }
 
-    function RepoWorkbench({ t, rpc, workspaces, uiWorkspace, account, accountTools }) {
+    function RepoWorkbench({ t, rpc, workspaces, uiWorkspace, account, accountTools, onOpenRepoPrs }) {
       const [organizationId, setOrganizationId] = React.useState('')
       const [searchInput, setSearchInput] = React.useState('')
       const [searchQuery, setSearchQuery] = React.useState('')
@@ -7116,6 +8231,7 @@ function resolveIntegrationRelation({
             cloning: (cloneState.status === 'loading' || cloneState.status === 'creating-workspace')
               && cloneState.repo?.id === activeRepo?.id,
             onClone: startCloneRepo,
+            onOpenRepoPrs,
           }),
         ),
       ),
@@ -7727,9 +8843,9 @@ function resolveIntegrationRelation({
       await runConfirmedPrWorktreeSession({ rpc, t, workspaces, finalizePrWorkspaceAndPrompt, controller, cloneControllerRef, setCloneState, submission, sendPrompt, promptText, resolvedWorkflowId, savedOrder, prPreStatus, result, results, readyRepos })
     }
 
-    function PullRequestWorkbench({ t, rpc, workspaces, uiWorkspace, modelsRemote, sessionRemote, autoPrompt, account, accountTools }) {
+    function PullRequestWorkbench({ t, rpc, workspaces, uiWorkspace, modelsRemote, sessionRemote, autoPrompt, account, accountTools, initialRepositoryId = '' }) {
       const [organizationId, setOrganizationId] = React.useState('')
-      const [repositoryId, setRepositoryId] = React.useState('all')
+      const [repositoryId, setRepositoryId] = React.useState(initialRepositoryId || 'all')
       const [prState, setPrState] = React.useState('all')
       const [searchInput, setSearchInput] = React.useState('')
       const [searchQuery, setSearchQuery] = React.useState('')
@@ -7754,6 +8870,7 @@ function resolveIntegrationRelation({
         { modelsRemote, sessionRemote },
         cloneState.status === 'confirm-prompt',
       )
+      const [createOpen, setCreateOpen] = React.useState(false)
       const sentinelRef = React.useRef(null)
       const loadMoreControllerRef = React.useRef(null)
       const cloneControllerRef = React.useRef(null)
@@ -8553,6 +9670,10 @@ function resolveIntegrationRelation({
             disabled: loading,
             onClick: () => setReload(value => value + 1),
           }, h(RefreshIcon), loading ? t('refreshing') : t('refresh')),
+          account.platform === 'codeup' && h('button', {
+            type: 'button', className: `${CN}__button ${CN}__buttonPrimary`,
+            'data-action': 'open-create-pr', onClick: () => setCreateOpen(true),
+          }, h(PlusIcon), t('prCreateAction')),
         ),
       ),
       loading && h('p', { className: `${CN}__status`, role: 'status' }, isGitHub ? t('githubPrsLoading') : t('prsLoading')),
@@ -8630,7 +9751,20 @@ function resolveIntegrationRelation({
         modelCatalogState,
         sessionModel,
         onSessionModelChange: setSessionModel,
-      }))
+      }),
+      createOpen && h(CreatePullRequestModal, {
+        t, rpc, accountId: account.id, organizationId: selectedOrganizationId || data?.selectedOrganizationId || '',
+        repos: repositories,
+        onClose: () => setCreateOpen(false),
+        onCreated: (result) => {
+          setCreateOpen(false)
+          setSelectedPrId(null)
+          const repoId = String(result?.repositoryId || '').trim()
+          if (repoId) setRepositoryId(repoId)
+          setReload(value => value + 1)
+        },
+      }),
+      )
     }
     // Bundle fragment of src/client.js — concatenated into dist/client.js by
 // build.mjs at an /* include: */ marker. Lives inside the module factory scope:
@@ -9205,6 +10339,7 @@ function resolveIntegrationRelation({
       const [error, setError] = React.useState('')
       const [viewMode, setViewMode] = React.useState('tasks')
       const formId = React.useId()
+      const [prRepoFilter, setPrRepoFilter] = React.useState('')
       const canWrite = snapshot.status === 'ready' && snapshot.writable
       const editingAccount = modal.kind === 'edit'
         ? accounts.find(item => item.id === modal.accountId) ?? null
@@ -9450,7 +10585,11 @@ function resolveIntegrationRelation({
           options: viewModeOptions,
           disabled: busy || selectionBusy,
           ariaLabel: t('viewModeSelect'),
-          onChange: nextMode => setViewMode(nextMode === 'repos' || nextMode === 'prs' ? nextMode : 'tasks'),
+          onChange: nextMode => {
+            const resolved = nextMode === 'repos' || nextMode === 'prs' ? nextMode : 'tasks'
+            if (resolved !== 'prs') setPrRepoFilter('')
+            setViewMode(resolved)
+          },
         }),
         h('button', {
           type: 'button', className: `${CN}__button`,
@@ -9524,9 +10663,9 @@ function resolveIntegrationRelation({
             }, h(EditIcon), t('manageAccounts')),
           ),
           snapshot.status === 'ready' && selected && (viewMode === 'repos'
-            ? h(RepoWorkbench, { key: `repos:${selected.id}`, t, rpc, workspaces, uiWorkspace, account: selected, accountTools })
+            ? h(RepoWorkbench, { key: `repos:${selected.id}`, t, rpc, workspaces, uiWorkspace, account: selected, accountTools, onOpenRepoPrs: (repo) => { setPrRepoFilter(String(repo?.id || '')); setViewMode('prs') } })
             : viewMode === 'prs'
-              ? h(PullRequestWorkbench, { key: `prs:${selected.id}`, t, rpc, workspaces, uiWorkspace, modelsRemote, sessionRemote, autoPrompt, account: selected, accountTools, onSaveAutoPrompt: saveAutoPromptConfig })
+              ? h(PullRequestWorkbench, { key: `prs:${selected.id}:${prRepoFilter}`, t, rpc, workspaces, uiWorkspace, modelsRemote, sessionRemote, autoPrompt, account: selected, accountTools, initialRepositoryId: prRepoFilter, onSaveAutoPrompt: saveAutoPromptConfig })
               : h(IssueWorkbench, { key: selected.id, t, rpc, workspaces, uiWorkspace, modelsRemote, sessionRemote, autoPrompt, account: selected, accountTools, onSaveAutoPrompt: saveAutoPromptConfig })),
         ),
         h(DialogModal, {
@@ -9829,6 +10968,92 @@ function resolveIntegrationRelation({
 .${CN}__selectTrigger:focus-visible,.${CN}__selectFallback:focus-visible,.${CN}__searchInput:focus-visible,.${CN}__baseBranchClear:focus-visible,.${CN}__field input:focus-visible,.${CN}__issueItem:focus-visible,.${CN}__taskActionBtn:focus-visible,.${CN}__button:focus-visible,.${CN}__iconButton:focus-visible,.${CN}__openLink:focus-visible,.${CN}__promptTab:focus-visible,.${CN}__promptVarChip:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:2px}
 @media(max-width:860px){.${CN}__page{overflow:auto}.${CN}__content{padding:20px 16px 32px;flex:none}.${CN}__split{grid-template-columns:1fr;flex:none}.${CN}__listPane{max-height:420px}.${CN}__detailPane{min-height:320px}.${CN}__accountTools{width:100%}.${CN}__accountSelect{flex:1;max-width:none}}
 @media(pointer:coarse){.${CN}__field input{font-size:16px}}
+
+.${CN}__scopeGroup{display:inline-flex;align-items:center;gap:2px;padding:2px;border:0.5px solid var(--dsw-alias-border-l3);border-radius:9px;background:var(--dsw-alias-bg-layer-1)}
+.${CN}__scopeButton{box-sizing:border-box;height:26px;padding:0 10px;border:0;border-radius:7px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;white-space:nowrap;cursor:pointer}
+.${CN}__scopeButton:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+.${CN}__scopeButton.is-active{background:var(--dsw-alias-state-business-primary);color:var(--dsw-alias-label-primary-foreground)}
+.${CN}__scopeButton:disabled{opacity:.5;cursor:not-allowed}
+.${CN}__keywordInput{box-sizing:border-box;width:190px;height:30px;padding:0 10px;border:0.5px solid var(--dsw-alias-border-l3);border-radius:8px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px}
+.${CN}__textInput{box-sizing:border-box;width:100%;height:36px;padding:0 12px;border:0.5px solid var(--dsw-alias-border-l3);border-radius:9px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;line-height:20px;transition:border-color .15s ease,box-shadow .15s ease}
+.${CN}__textInput::placeholder,.${CN}__textArea::placeholder{color:var(--dsw-alias-label-caption)}
+.${CN}__textArea{box-sizing:border-box;width:100%;min-height:150px;padding:10px 12px;border:0.5px solid var(--dsw-alias-border-l3);border-radius:9px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;line-height:1.6;resize:vertical;transition:border-color .15s ease,box-shadow .15s ease}
+.${CN}__textInput:focus,.${CN}__textArea:focus,.${CN}__keywordInput:focus{outline:none;border-color:var(--dsw-alias-state-business-primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--dsw-alias-state-business-primary) 16%,transparent)}
+.${CN}__workItemForm .${CN}__textInput:focus-visible,.${CN}__workItemForm .${CN}__textArea:focus-visible{outline:none}
+select.${CN}__formSelect{appearance:none;-webkit-appearance:none;padding-right:32px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' stroke='%238b93a1' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 11px center;background-size:12px;cursor:pointer}
+select.${CN}__formSelect:disabled{opacity:.55;cursor:not-allowed}
+.${CN}__formGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px;align-items:start}
+.${CN}__formGrid.is-three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.${CN}__formGrid .${CN}__field.is-full{grid-column:1/-1}
+.${CN}__formCard{display:flex;flex-direction:column;gap:12px;min-width:0;padding:14px 16px;border:0.5px solid var(--dsw-alias-border-l2,var(--dsw-alias-border-l3));border-radius:12px;background:var(--dsw-alias-bg-layer-1)}
+.${CN}__formCardHead{display:flex;align-items:baseline;justify-content:space-between;gap:12px;min-width:0}
+.${CN}__formCardTitle{display:flex;align-items:center;gap:7px;margin:0;color:var(--dsw-alias-label-primary);font-size:13px;line-height:20px;font-weight:600}
+.${CN}__formCardTitle::before{content:'';width:3px;height:12px;border-radius:2px;background:var(--dsw-alias-state-business-primary)}
+.${CN}__formCardHead .${CN}__fieldHint{text-align:right}
+.${CN}__formSubTitle{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px;font-weight:500}
+.${CN}__formCard .${CN}__textInput,.${CN}__formCard .${CN}__textArea{background-color:var(--dsw-alias-bg-base)}
+.${CN}__chipOptions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:36px}
+.${CN}__chipOption{box-sizing:border-box;height:28px;padding:0 12px;border:0.5px solid var(--dsw-alias-border-l3);border-radius:999px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:18px;cursor:pointer;transition:background-color .15s ease,border-color .15s ease,color .15s ease}
+.${CN}__chipOption:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+.${CN}__chipOption.is-selected{border-color:var(--dsw-alias-state-business-primary);background:color-mix(in srgb,var(--dsw-alias-state-business-primary) 12%,var(--dsw-alias-bg-base));color:var(--dsw-alias-state-business-primary);font-weight:500}
+.${CN}__chipOption:disabled{opacity:.55;cursor:not-allowed}
+.${CN}__textAreaCompact{min-height:76px}
+.${CN}__metaText{display:flex;align-items:center;min-height:36px;padding:0 2px;color:var(--dsw-alias-label-primary);font-size:13px;line-height:20px;overflow-wrap:anywhere;word-break:break-word}
+.${CN}__workItemForm .${CN}__field{gap:7px}
+.${CN}__workItemForm .${CN}__field label{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px;font-weight:500}
+.${CN}__workItemIntro{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+.${CN}__workItemIntroHint{color:var(--dsw-alias-label-caption);font-size:12px;line-height:18px}
+.${CN}__existingRelations{display:flex;flex-direction:column;gap:8px}
+.${CN}__workItemFormError{margin:0;padding:10px 12px;border:0.5px solid color-mix(in srgb,var(--dsw-alias-state-error-primary) 40%,transparent);border-radius:9px;background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 8%,var(--dsw-alias-bg-base));color:var(--dsw-alias-state-error-primary);font-size:12px;line-height:18px}
+.${CN}__fieldHint{color:var(--dsw-alias-label-caption);font-size:11px;line-height:16px}
+.${CN}__fieldError{color:var(--dsw-alias-state-error-primary);font-size:11px;line-height:16px}
+.${CN}__formSection{display:flex;flex-direction:column;gap:8px;margin-top:16px;padding-top:14px;border-top:0.5px solid var(--dsw-alias-border-l2,var(--dsw-alias-border-l3))}
+.${CN}__formSectionTitle{color:var(--dsw-alias-label-primary);font-size:13px;font-weight:600;line-height:20px}
+.${CN}__mutedNote{margin:4px 0;color:var(--dsw-alias-label-caption);font-size:12px;line-height:18px}
+.${CN}__workItemModal,.${CN}__workItemModal[role="dialog"]{width:min(860px,96vw);max-height:86vh}
+.${CN}__workItemModal>div:last-child{flex:none}
+.${CN}__workItemModal .${CN}__modalContent{display:flex;flex:1;flex-direction:column;min-height:0;overflow:hidden}
+.${CN}__workItemModal .${CN}__modalContent>div:last-of-type{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:2px}
+.${CN}__workItemModal .${CN}__modalBody{display:flex;flex-direction:column;gap:0;min-height:0}
+.${CN}__workItemModal .${CN}__modalDialog{width:min(860px,96vw);max-height:86vh}
+.${CN}__prCreateModal,.${CN}__prCreateModal[role="dialog"]{width:min(640px,96vw)}
+.${CN}__prCreateModal .${CN}__modalDialog{width:min(640px,96vw)}
+.${CN}__workItemForm{display:flex;flex-direction:column;gap:12px;min-width:0}
+.${CN}__peoplePicker{position:relative;display:flex;flex-direction:column;gap:6px;min-width:0}
+.${CN}__pickerChips{display:flex;flex-wrap:wrap;gap:5px}
+.${CN}__pickerChip{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 4px 0 10px;border:0.5px solid color-mix(in srgb,var(--dsw-alias-state-business-primary) 32%,transparent);border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-state-business-primary) 9%,var(--dsw-alias-bg-base));color:var(--dsw-alias-label-primary);font-size:12px;font-weight:500}
+.${CN}__pickerChipRemove{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:0;border-radius:999px;background:transparent;color:var(--dsw-alias-label-secondary);font-size:14px;line-height:1;cursor:pointer}
+.${CN}__pickerChipRemove:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+.${CN}__pickerMenu{position:absolute;top:100%;left:0;right:0;z-index:30;max-height:220px;margin-top:4px;overflow-y:auto;padding:5px;border:0.5px solid var(--dsw-alias-border-l3);border-radius:10px;background:var(--dsw-alias-bg-base);box-shadow:0 10px 28px rgba(0,0,0,.18)}
+.${CN}__pickerOption{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;padding:7px 10px;border:0;border-radius:7px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;text-align:left;cursor:pointer}
+.${CN}__pickerOption:hover{background:var(--dsw-alias-interactive-bg-hover)}
+.${CN}__pickerRole{color:var(--dsw-alias-label-caption);font-size:11px}
+.${CN}__pickerEmpty{padding:6px 9px;color:var(--dsw-alias-label-caption);font-size:12px}
+.${CN}__relationEditor{display:flex;flex-direction:column;gap:10px}
+.${CN}__relationList{display:flex;flex-direction:column;gap:10px}
+.${CN}__relationEntry{display:flex;flex-direction:column;gap:12px;padding:12px 14px;border:0.5px solid var(--dsw-alias-border-l2,var(--dsw-alias-border-l3));border-radius:11px;background:var(--dsw-alias-bg-base)}
+.${CN}__relationEntryHead{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:8px;border-bottom:0.5px dashed var(--dsw-alias-border-l2,var(--dsw-alias-border-l3))}
+.${CN}__relationGrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;align-items:start}
+.${CN}__relationGrid .span-2{grid-column:span 2}
+.${CN}__relationGrid .span-3{grid-column:span 3}
+.${CN}__relationIdentifier{display:flex;flex-direction:column;gap:4px}
+.${CN}__relationAddBtn{border-style:dashed;background:transparent;color:var(--dsw-alias-label-secondary)}
+.${CN}__relationAddBtn:hover:not(:disabled){border-color:var(--dsw-alias-state-business-primary);color:var(--dsw-alias-state-business-primary)}
+@media(max-width:720px){.${CN}__formGrid.is-three{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.${CN}__formGrid,.${CN}__formGrid.is-three,.${CN}__relationGrid{grid-template-columns:1fr}.${CN}__relationGrid .span-2,.${CN}__relationGrid .span-3{grid-column:auto}.${CN}__formCardHead{flex-direction:column;gap:4px}.${CN}__formCardHead .${CN}__fieldHint{text-align:left}}
+.${CN}__codeRelations{display:flex;flex-direction:column;gap:8px;margin:0 0 16px}
+.${CN}__codeRelations h4{margin:0;color:var(--dsw-alias-label-primary);font-size:13px;line-height:20px;font-weight:600}
+.${CN}__codeRelationList{display:flex;flex-direction:column;gap:8px}
+.${CN}__codeRelationItem{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:9px 11px;border:0.5px solid var(--dsw-alias-border-l2,var(--dsw-alias-border-l3));border-radius:9px;background:var(--dsw-alias-bg-base)}
+.${CN}__codeRelationItem.is-removed{opacity:.55;border-style:dashed}
+.${CN}__codeRelationMain{display:flex;flex-direction:column;gap:3px;min-width:0}
+.${CN}__codeRelationHead{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+.${CN}__codeRelationRepo{color:var(--dsw-alias-label-primary);font-size:12px;font-weight:600;overflow-wrap:anywhere}
+.${CN}__codeRelationTargetGroup{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+.${CN}__codeRelationTarget{color:var(--dsw-alias-label-primary);font-size:12px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
+.${CN}__codeRelationTitle{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:17px}
+.${CN}__codeRelationMeta{display:flex;flex-wrap:wrap;gap:4px 10px;color:var(--dsw-alias-label-caption);font-size:11px;line-height:16px}
+.${CN}__codeRelationActions{display:flex;flex:none;align-items:center;gap:6px}
 `
 
     return {

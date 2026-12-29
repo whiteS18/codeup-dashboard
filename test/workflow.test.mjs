@@ -15,6 +15,8 @@ import {
   assertValidStatusTransition,
   computeFrontier,
   createWorkflowStore,
+  defaultWorkflowDir,
+  legacyWorkflowDir,
   normalizeWorkflowStatus,
   validateIntegrationDispatch,
   verifyOrderReuseConsistency,
@@ -975,4 +977,38 @@ test('createReuseVerifier scopes workspace path check to the repository being pr
     registered({ branch: 'feat/EWUX-3906', targetDir: mobileWt }),
     error => error.code === 'workflow-reuse-mismatch',
   )
+})
+
+
+test('default workflow store moves to agent-home and migrates legacy files without overwriting', async () => {
+  const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'dsh-workflow-home-'))
+  const baseDir = path.join(tempRoot, 'project')
+  const legacyDir = path.join(baseDir, '.agent-workflows')
+  const newDir = path.join(tempRoot, 'agent-home', '.agent-workflows')
+  const prevEnv = process.env.AGENT_WORKFLOW_DIR
+  delete process.env.AGENT_WORKFLOW_DIR
+  try {
+    await mkdir(legacyDir, { recursive: true })
+    await writeFile(path.join(legacyDir, 'codeup-home-1.json'), JSON.stringify({ workflowId: 'codeup-home-1', mode: 'direct', status: '待派发', target: { kind: 'issue', platform: 'codeup', id: 'T1', title: 'legacy' } }))
+    await writeFile(path.join(legacyDir, 'codeup-home-1.prompt.md'), 'legacy prompt')
+    await writeFile(path.join(legacyDir, 'home-slug-integration.json'), JSON.stringify({ featureSlug: 'home-slug', integrationBranch: 'feat/home' }))
+    assert.equal(legacyWorkflowDir(baseDir), legacyDir)
+    assert.equal(defaultWorkflowDir(baseDir), newDir)
+    assert.equal(defaultWorkflowDir(path.join(tempRoot, 'custom')), path.join(tempRoot, 'custom', '.agent-workflows'))
+    const store = createWorkflowStore({ baseDir })
+    assert.equal(store.getWorkflowDir(), newDir)
+    const order = await store.loadWorkflowOrder('codeup-home-1')
+    assert.equal(order.workflowId, 'codeup-home-1')
+    assert.equal(await readFile(path.join(newDir, 'codeup-home-1.prompt.md'), 'utf8'), 'legacy prompt')
+    assert.equal((await store.loadIntegrationCoordination('home-slug')).integrationBranch, 'feat/home')
+    assert.equal(await readFile(path.join(legacyDir, 'codeup-home-1.prompt.md'), 'utf8'), 'legacy prompt')
+    await writeFile(path.join(newDir, 'codeup-home-2.json'), JSON.stringify({ workflowId: 'codeup-home-2', mode: 'direct', status: '研发中' }))
+    await writeFile(path.join(legacyDir, 'codeup-home-2.json'), JSON.stringify({ workflowId: 'codeup-home-2', mode: 'direct', status: '待派发' }))
+    const store2 = createWorkflowStore({ baseDir })
+    assert.equal((await store2.loadWorkflowOrder('codeup-home-2')).status, '研发中')
+  } finally {
+    if (prevEnv === undefined) delete process.env.AGENT_WORKFLOW_DIR
+    else process.env.AGENT_WORKFLOW_DIR = prevEnv
+    await rm(tempRoot, { recursive: true, force: true })
+  }
 })

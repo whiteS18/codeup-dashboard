@@ -1,7 +1,8 @@
 import crypto from 'node:crypto'
-import { mkdir, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { copyFile, mkdir, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { defaultProjectBaseDir } from './clone.js'
+import { defaultAgentHomeDir, defaultProjectBaseDir } from './clone.js'
 import { assertValidStatusTransition, normalizeWorkflowStatus, normalizeWorkflowStatusLenient } from './workflow-status.js'
 import { isAllowedSharedIntegrationReuse, orderClaimsBranchOrPath, verifyOrderReuseConsistency } from './workflow-reuse.js'
 
@@ -22,9 +23,39 @@ function storeError(code, message, details = {}) {
   return error
 }
 
+export function legacyWorkflowDir(baseDir = defaultProjectBaseDir()) {
+  return path.join(path.resolve(baseDir), '.agent-workflows')
+}
+
 export function defaultWorkflowDir(baseDir = defaultProjectBaseDir()) {
   if (process.env.AGENT_WORKFLOW_DIR?.trim()) return path.resolve(process.env.AGENT_WORKFLOW_DIR.trim())
-  return path.join(path.resolve(baseDir), '.agent-workflows')
+  const agentHome = defaultAgentHomeDir(baseDir)
+  return path.join(agentHome || path.resolve(baseDir), '.agent-workflows')
+}
+
+async function migrateLegacyWorkflowFiles(legacyDir, resolvedDir) {
+  if (!legacyDir) return
+  const sourceDir = path.resolve(legacyDir)
+  const targetDir = path.resolve(resolvedDir)
+  if (sourceDir === targetDir) return
+  let entries
+  try {
+    entries = await readdir(sourceDir, { withFileTypes: true })
+  } catch (error) {
+    if (error?.code === 'ENOENT') return
+    throw error
+  }
+  const files = entries.filter(entry => entry.isFile() && !/\.tmp$/i.test(entry.name))
+  if (files.length === 0) return
+  await mkdir(targetDir, { recursive: true })
+  for (const entry of files) {
+    try {
+      await copyFile(path.join(sourceDir, entry.name), path.join(targetDir, entry.name), constants.COPYFILE_EXCL)
+    } catch (error) {
+      if (error?.code === 'EEXIST') continue
+      throw error
+    }
+  }
 }
 
 const WORKFLOW_ID_MAX_LENGTH = 120
@@ -85,6 +116,7 @@ function normalizeOrderStatusOnRead(order) {
 }
 
 async function loadOrder(context, workflowId) {
+  if (context.ensureMigrated) await context.ensureMigrated()
   if (!workflowId) return null
   try {
     const parsed = JSON.parse(await readFile(context.orderPath(workflowId), 'utf8'))
@@ -96,6 +128,7 @@ async function loadOrder(context, workflowId) {
 }
 
 async function listOrders(context) {
+  if (context.ensureMigrated) await context.ensureMigrated()
   let entries
   try {
     entries = await readdir(context.resolvedDir)
@@ -250,13 +283,29 @@ async function saveOrder(context, orderInput, { expectedRevision = null, transit
 }
 
 export function createOrderStore({ baseDir = defaultProjectBaseDir(), workflowDir = '' } = {}) {
-  const resolvedDir = workflowDir ? path.resolve(workflowDir) : defaultWorkflowDir(baseDir)
+  const explicitDir = String(workflowDir || '').trim()
+  const envOverride = String(process.env.AGENT_WORKFLOW_DIR || '').trim()
+  const resolvedDir = explicitDir ? path.resolve(explicitDir) : defaultWorkflowDir(baseDir)
+  const legacyDir = !explicitDir && !envOverride && resolvedDir !== legacyWorkflowDir(baseDir) ? legacyWorkflowDir(baseDir) : ''
+  let migrationPromise = null
+  const ensureMigrated = () => {
+    if (!legacyDir) return Promise.resolve()
+    if (!migrationPromise) {
+      migrationPromise = migrateLegacyWorkflowFiles(legacyDir, resolvedDir).catch((error) => {
+        migrationPromise = null
+        throw error
+      })
+    }
+    return migrationPromise
+  }
   const context = {
     resolvedDir,
+    ensureMigrated,
     orderPath: workflowId => path.join(resolvedDir, `${sanitizeWorkflowId(workflowId)}.json`),
   }
   return {
     getWorkflowDir: () => resolvedDir,
+    ensureWorkflowMigration: ensureMigrated,
     orderPath: context.orderPath,
     loadWorkflowOrder: id => loadOrder(context, id),
     listWorkflowOrders: () => listOrders(context),

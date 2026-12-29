@@ -101,15 +101,25 @@
     }
 
     /**
-     * Sessions always open in the shared agents-home root (the clone baseDir,
-     * e.g. ~/project) so workspace-level rules like AGENTS.md apply. The
-     * worktree repo path stays inside the prompt/order; only the session cwd
-     * moves to the root. Falls back to the repo worktree path when baseDir is
-     * unknown (e.g. a mock or legacy response without it).
+     * Sessions always open in the shared ~/agent-home root (sibling of the
+     * default clone baseDir ~/project) so workspace-level rules like AGENTS.md
+     * apply and generated sessions live under agent-home. The worktree repo
+     * path stays inside the prompt/order; only the session cwd moves to
+     * agent-home. Custom baseDirs that are not named `project` are kept as-is,
+     * and unknown baseDirs fall back to the repo worktree path.
      */
     function resolveSessionWorkspaceRoot(baseDir, fallbackTargetDir = '') {
       const root = String(baseDir || '').trim()
-      if (root) return root
+      if (root) {
+        const normalized = root.replace(/[\\/]+$/, '')
+        const separatorIndex = Math.max(normalized.lastIndexOf('/'), normalized.lastIndexOf('\\'))
+        const baseName = separatorIndex >= 0 ? normalized.slice(separatorIndex + 1) : normalized
+        if (separatorIndex > 0 && baseName.toLowerCase() === 'project') {
+          const parent = normalized.slice(0, separatorIndex)
+          if (parent) return `${parent}${normalized[separatorIndex]}agent-home`
+        }
+        return root
+      }
       return String(fallbackTargetDir || '').trim()
     }
 
@@ -128,7 +138,7 @@
     }
 
     /**
-     * Open the single shared Workspace at the agents-home root and return it.
+     * Open the single shared Workspace at the agent-home root and return it.
      * One workspace per root: the Host resolves the same path idempotently, so
      * repos never multiply workspace entries.
      */

@@ -282,6 +282,118 @@ function optionalObject(value, name) {
   return value
 }
 
+const CODE_RELATION_CATEGORIES = ['codeupBranch', 'codeupCommit', 'codeupMergeRequest']
+const CODE_RELATION_LABELS = { codeupBranch: '分支', codeupCommit: '提交', codeupMergeRequest: '合并请求' }
+
+function textValue(value) {
+  return typeof value === 'string' ? value.trim() : (value === undefined || value === null ? '' : String(value).trim())
+}
+
+function missingFieldsMessage(entries) {
+  const missing = entries.filter(entry => !textValue(entry.value))
+  if (missing.length === 0) return ''
+  return missing.map(entry => `${entry.label}（${entry.param}）`).join('、')
+}
+
+function validateCodeRelations(value) {
+  if (value === undefined || value === null) return []
+  if (!Array.isArray(value)) {
+    throw rpcError('bad-request', '代码关联格式无效（codeRelations）：需要提供数组。')
+  }
+  const failures = []
+  value.forEach((item, index) => {
+    const position = `第 ${index + 1} 项`
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      failures.push(`${position}需要是对象`)
+      return
+    }
+    const category = textValue(item.category)
+    if (!category) {
+      failures.push(`${position}缺少 关联类型（category）`)
+      return
+    }
+    if (!CODE_RELATION_CATEGORIES.includes(category)) {
+      failures.push(`${position}关联类型无效（category=${category}）：仅支持 ${CODE_RELATION_CATEGORIES.join('、')}`)
+      return
+    }
+    const requiredFields = [{ label: '代码库', param: 'projectId', value: item.projectId }]
+    if (category === 'codeupBranch') requiredFields.push({ label: '分支名', param: 'branchName', value: item.branchName })
+    if (category === 'codeupCommit') requiredFields.push({ label: '提交 SHA', param: 'commitSha', value: item.commitSha })
+    if (category === 'codeupMergeRequest') requiredFields.push({ label: '合并请求 ID', param: 'mergeRequestId', value: item.mergeRequestId })
+    const missing = missingFieldsMessage(requiredFields)
+    if (missing) failures.push(`${position}缺少 ${missing}`)
+  })
+  if (failures.length > 0) {
+    throw rpcError('bad-request', `代码关联校验失败：${failures.join('；')}。请补齐后再操作。`)
+  }
+  return value
+}
+
+function validateRelationIds(value) {
+  if (value === undefined || value === null) return []
+  if (!Array.isArray(value)) {
+    throw rpcError('bad-request', '关联记录 ID 格式无效（removeRelationIds）：需要提供数组。')
+  }
+  const ids = value.map(item => textValue(item))
+  const invalidCount = ids.filter(id => !id).length
+  if (invalidCount > 0) {
+    throw rpcError('bad-request', `关联记录 ID 无效（removeRelationIds）：有 ${invalidCount} 项为空。`)
+  }
+  return ids
+}
+
+function optionalStringList(value, name, { maxItems = 200, maxLength = 200, splitComma = false } = {}) {
+  if (value === undefined || value === null) return undefined
+  let list
+  if (Array.isArray(value)) list = value
+  else if (typeof value === 'string') list = splitComma ? value.split(',') : [value]
+  else throw rpcError('bad-request', `请求参数 ${name} 无效。`)
+  if (list.length > maxItems) throw rpcError('bad-request', `请求参数 ${name} 无效。`)
+  const items = []
+  for (const item of list) {
+    if (typeof item !== 'string' || item.length > maxLength) {
+      throw rpcError('bad-request', `请求参数 ${name} 无效。`)
+    }
+    if (splitComma) {
+      const trimmed = item.trim()
+      if (trimmed) items.push(trimmed)
+    } else {
+      items.push(item)
+    }
+  }
+  return items
+}
+
+async function linkCodeRelations(api, context, workitemId, relations) {
+  const results = []
+  const errors = []
+  for (let i = 0; i < relations.length; i += 1) {
+    const relation = relations[i]
+    try {
+      const result = await api.linkCodeRelation({
+        token: context.token,
+        organizationId: context.organizationId,
+        workitemId,
+        category: textValue(relation.category),
+        projectId: textValue(relation.projectId),
+        branchName: textValue(relation.branchName),
+        commitSha: textValue(relation.commitSha),
+        mergeRequestId: textValue(relation.mergeRequestId),
+        sourceBranch: textValue(relation.sourceBranch),
+        targetBranch: textValue(relation.targetBranch),
+        title: textValue(relation.title),
+        url: textValue(relation.url),
+        signal: context.signal,
+      })
+      results.push(result)
+    } catch (error) {
+      const label = CODE_RELATION_LABELS[textValue(relation.category)] || textValue(relation.category) || '未知类型'
+      errors.push(`第 ${i + 1} 项（${label}）：${error.message}`)
+    }
+  }
+  return { results, errors }
+}
+
 function inferPlatformFromConfig(config, accountId, explicitPlatform = '') {
   if (explicitPlatform) return explicitPlatform
   const accounts = unwrapVolatile(config?.accounts, [])
@@ -376,7 +488,8 @@ export function registerIssueRpc(
           token,
           organizationId: optionalString(payload.organizationId, 'organizationId'),
           projectId: optionalString(payload.projectId, 'projectId') || 'all',
-          scope: optionalString(payload.scope, 'scope', 30) || 'all',
+          scope: optionalString(payload.scope, 'scope', 30) || 'related',
+          keyword: optionalString(payload.keyword, 'keyword', 200),
           pageSize: optionalInteger(payload.pageSize, 'pageSize', 20, 1, 200),
           cursor: optionalCursor(payload.cursor),
           signal,
@@ -387,7 +500,7 @@ export function registerIssueRpc(
           token,
           organizationId: optionalString(payload.organizationId, 'organizationId'),
           projectId: optionalString(payload.projectId, 'projectId') || 'all',
-          scope: optionalString(payload.scope, 'scope', 30) || 'all',
+          scope: optionalString(payload.scope, 'scope', 30) || 'related',
           signal,
         }))
       }
@@ -412,7 +525,8 @@ export function registerIssueRpc(
           repositoryId: requiredString(payload.repositoryId, 'repositoryId', 300),
           search: optionalString(payload.search, 'search', 200),
           page: optionalInteger(payload.page, 'page', 1, 1, 10000),
-          pageSize: optionalInteger(payload.pageSize, 'pageSize', 100, 1, 200),
+          pageSize: optionalInteger(payload.pageSize, 'pageSize', 100, 1, 100),
+          sort: optionalString(payload.sort, 'sort', 30),
           signal,
         }))
       }
@@ -452,6 +566,290 @@ export function registerIssueRpc(
           organizationId: requiredString(payload.organizationId, 'organizationId'),
           issueId: requiredString(payload.issueId, 'issueId'),
           relationRecordId: requiredString(payload.relationRecordId, 'relationRecordId', 300),
+          signal,
+        }))
+      }
+
+      if (endpoint === 'listWorkitemTypes') {
+        if (typeof api.workitemTypes !== 'function') {
+          throw rpcError('bad-request', '当前平台暂不支持查询工作项类型。')
+        }
+        return ok(await api.workitemTypes({
+          token,
+          organizationId: optionalString(payload.organizationId, 'organizationId'),
+          spaceId: requiredString(payload.spaceId, 'spaceId', 200),
+          category: optionalString(payload.category, 'category', 30) || 'Task',
+          signal,
+        }))
+      }
+      if (endpoint === 'listProjectMembers') {
+        if (typeof api.listProjectMembers !== 'function') {
+          throw rpcError('bad-request', '当前平台暂不支持查询项目成员。')
+        }
+        return ok(await api.listProjectMembers({
+          token,
+          organizationId: optionalString(payload.organizationId, 'organizationId'),
+          spaceId: requiredString(payload.spaceId, 'spaceId', 200),
+          name: optionalString(payload.name, 'name', 200),
+          roleId: optionalString(payload.roleId, 'roleId', 100),
+          signal,
+        }))
+      }
+      if (endpoint === 'getWorkitemWorkflow') {
+        if (typeof api.workitemWorkflow !== 'function') {
+          throw rpcError('bad-request', '当前平台暂不支持查询工作项状态。')
+        }
+        return ok(await api.workitemWorkflow({
+          token,
+          organizationId: optionalString(payload.organizationId, 'organizationId'),
+          spaceId: requiredString(payload.spaceId, 'spaceId', 200),
+          workitemTypeId: requiredString(payload.workitemTypeId, 'workitemTypeId', 200),
+          signal,
+        }))
+      }
+      if (endpoint === 'listWorkitemTypeFields') {
+        if (typeof api.workitemTypeFields !== 'function') {
+          throw rpcError('bad-request', '当前平台暂不支持查询工作项字段配置。')
+        }
+        return ok(await api.workitemTypeFields({
+          token,
+          organizationId: optionalString(payload.organizationId, 'organizationId'),
+          spaceId: requiredString(payload.spaceId, 'spaceId', 200),
+          workitemTypeId: requiredString(payload.workitemTypeId, 'workitemTypeId', 200),
+          signal,
+        }))
+      }
+      if (endpoint === 'listProjectLabels') {
+        if (typeof api.listLabels !== 'function') {
+          throw rpcError('bad-request', '当前平台暂不支持查询项目标签。')
+        }
+        return ok(await api.listLabels({
+          token,
+          organizationId: optionalString(payload.organizationId, 'organizationId'),
+          spaceId: requiredString(payload.spaceId, 'spaceId', 200),
+          page: optionalInteger(payload.page, 'page', 1, 1, 10000),
+          pageSize: optionalInteger(payload.pageSize, 'pageSize', 100, 1, 100),
+          signal,
+        }))
+      }
+      if (endpoint === 'createWorkitem') {
+        if (typeof api.createWorkitem !== 'function') {
+          throw rpcError('bad-request', '当前平台暂不支持创建工作项。')
+        }
+        const organizationId = optionalString(payload.organizationId, 'organizationId')
+        const spaceId = requiredString(payload.spaceId, 'spaceId', 200)
+        const workitemTypeId = requiredString(payload.workitemTypeId, 'workitemTypeId', 200)
+        const subject = requiredString(payload.subject, 'subject', 500)
+        const codeRelations = validateCodeRelations(payload.codeRelations)
+        if (codeRelations.length > 0 && typeof api.linkCodeRelation !== 'function') {
+          throw rpcError('bad-request', '当前平台暂不支持关联代码资源。')
+        }
+        const created = await api.createWorkitem({
+          token,
+          organizationId,
+          spaceId,
+          workitemTypeId,
+          subject,
+          description: optionalString(payload.description, 'description', 400000),
+          formatType: optionalString(payload.formatType, 'formatType', 30) || 'MARKDOWN',
+          assignedTo: optionalString(payload.assignedTo, 'assignedTo', 200),
+          participants: optionalStringList(payload.participants, 'participants'),
+          trackers: optionalStringList(payload.trackers, 'trackers'),
+          labels: optionalStringList(payload.labels, 'labels'),
+          sprint: optionalString(payload.sprint, 'sprint', 200),
+          parentId: optionalString(payload.parentId, 'parentId', 200),
+          verifier: optionalString(payload.verifier, 'verifier', 200),
+          customFieldValues: optionalObject(payload.customFieldValues, 'customFieldValues') || undefined,
+          signal,
+        })
+        if (codeRelations.length === 0) return ok({ created, codeRelations: [] })
+        const linked = await linkCodeRelations(api, { token, organizationId, signal }, created.id, codeRelations)
+        if (linked.errors.length > 0) {
+          return ok({
+            created,
+            codeRelations: linked.results,
+            relationErrors: linked.errors,
+            warning: `工作项已创建，但部分代码关联失败：${linked.errors.join('；')}`,
+          })
+        }
+        return ok({ created, codeRelations: linked.results })
+      }
+      if (endpoint === 'updateWorkitem') {
+        const organizationId = optionalString(payload.organizationId, 'organizationId')
+        const workitemId = requiredString(payload.workitemId, 'workitemId', 200)
+        const codeRelations = validateCodeRelations(payload.codeRelations)
+        const removeRelationIds = validateRelationIds(payload.removeRelationIds)
+        const fields = {}
+        const directKeys = ['subject', 'description', 'formatType', 'status', 'assignedTo', 'verifier', 'priority', 'parentId', 'sprint', 'labels', 'participants', 'trackers']
+        for (const key of directKeys) {
+          const value = payload[key]
+          if (value === undefined || value === null) continue
+          const clean = ['labels', 'participants', 'trackers'].includes(key)
+            ? optionalStringList(value, key)
+            : optionalString(value, key, key === 'description' ? 400000 : 500)
+          if (clean === '' && key !== 'description') continue
+          fields[key] = clean
+        }
+        const rawFields = optionalObject(payload.fields, 'fields')
+        if (rawFields) Object.assign(fields, rawFields)
+        const rawCustomFields = optionalObject(payload.customFieldValues, 'customFieldValues')
+        if (rawCustomFields) {
+          fields.customFieldValues = {
+            ...(fields.customFieldValues && typeof fields.customFieldValues === 'object' && !Array.isArray(fields.customFieldValues)
+              ? fields.customFieldValues
+              : {}),
+            ...rawCustomFields,
+          }
+        }
+        if (Object.prototype.hasOwnProperty.call(fields, 'description') && !fields.formatType) {
+          fields.formatType = 'MARKDOWN'
+        }
+        const hasFields = Object.keys(fields).length > 0
+        if (!hasFields && codeRelations.length === 0 && removeRelationIds.length === 0) {
+          throw rpcError('bad-request', '缺少：要更新的内容。请至少提供一个字段（标题、描述、状态、负责人等）或一个代码关联操作。')
+        }
+        if (hasFields && typeof api.updateWorkitem !== 'function') {
+          throw rpcError('bad-request', '当前平台暂不支持修改工作项。')
+        }
+        if (codeRelations.length > 0 && typeof api.linkCodeRelation !== 'function') {
+          throw rpcError('bad-request', '当前平台暂不支持关联代码资源。')
+        }
+        if (removeRelationIds.length > 0 && typeof api.unlinkCodeRelation !== 'function') {
+          throw rpcError('bad-request', '当前平台暂不支持解除代码关联。')
+        }
+        const result = { workitemId }
+        if (hasFields) {
+          result.updated = await api.updateWorkitem({ token, organizationId, workitemId, fields, signal })
+        }
+        if (codeRelations.length > 0) {
+          const linked = await linkCodeRelations(api, { token, organizationId, signal }, workitemId, codeRelations)
+          result.codeRelations = linked.results
+          if (linked.errors.length > 0) {
+            result.relationErrors = linked.errors
+            result.warning = `工作项更新已提交，但部分代码关联失败：${linked.errors.join('；')}`
+          }
+        }
+        if (removeRelationIds.length > 0) {
+          const removed = []
+          const unlinkErrors = []
+          for (const relationRecordId of removeRelationIds) {
+            try {
+              removed.push(await api.unlinkCodeRelation({ token, organizationId, workitemId, relationRecordId, signal }))
+            } catch (error) {
+              unlinkErrors.push(`${relationRecordId}：${error.message}`)
+            }
+          }
+          result.removedRelations = removed
+          if (unlinkErrors.length > 0) {
+            result.unlinkErrors = unlinkErrors
+            result.warning = [result.warning, `部分代码关联解除失败：${unlinkErrors.join('；')}`].filter(Boolean).join(' ')
+          }
+        }
+        if (typeof api.detail === 'function') {
+          try {
+            result.item = await api.detail({ token, organizationId, issueId: workitemId, signal })
+          } catch {
+            // 更新本身已成功；详情刷新失败不影响结果返回。
+          }
+        }
+        return ok(result)
+      }
+      if (endpoint === 'listCodeRelations') {
+        if (typeof api.listCodeRelations !== 'function') {
+          throw rpcError('bad-request', '当前平台暂不支持查询代码关联。')
+        }
+        return ok(await api.listCodeRelations({
+          token,
+          organizationId: optionalString(payload.organizationId, 'organizationId'),
+          workitemId: requiredString(payload.workitemId, 'workitemId', 200),
+          categories: optionalStringList(payload.categories, 'categories', { maxItems: 20, maxLength: 100, splitComma: true }),
+          signal,
+        }))
+      }
+      if (endpoint === 'linkCodeRelation') {
+        if (typeof api.linkCodeRelation !== 'function') {
+          throw rpcError('bad-request', '当前平台暂不支持关联代码资源。')
+        }
+        return ok(await api.linkCodeRelation({
+          token,
+          organizationId: optionalString(payload.organizationId, 'organizationId'),
+          workitemId: requiredString(payload.workitemId, 'workitemId', 200),
+          category: requiredString(payload.category, 'category', 50),
+          projectId: requiredString(payload.projectId, 'projectId', 300),
+          branchName: optionalString(payload.branchName, 'branchName', 400),
+          commitSha: optionalString(payload.commitSha, 'commitSha', 200),
+          mergeRequestId: optionalString(payload.mergeRequestId, 'mergeRequestId', 200),
+          sourceBranch: optionalString(payload.sourceBranch, 'sourceBranch', 400),
+          targetBranch: optionalString(payload.targetBranch, 'targetBranch', 400),
+          title: optionalString(payload.title, 'title', 400),
+          url: optionalString(payload.url, 'url', 1024),
+          signal,
+        }))
+      }
+      if (endpoint === 'unlinkCodeRelation') {
+        if (typeof api.unlinkCodeRelation !== 'function') {
+          throw rpcError('bad-request', '当前平台暂不支持解除代码关联。')
+        }
+        return ok(await api.unlinkCodeRelation({
+          token,
+          organizationId: optionalString(payload.organizationId, 'organizationId'),
+          workitemId: requiredString(payload.workitemId, 'workitemId', 200),
+          relationRecordId: requiredString(payload.relationRecordId, 'relationRecordId', 300),
+          signal,
+        }))
+      }
+      if (endpoint === 'createPullRequest') {
+        if (typeof api.createChangeRequest !== 'function') {
+          throw rpcError('bad-request', '当前平台暂不支持创建合并请求。')
+        }
+        const description = optionalString(payload.description, 'description', 400000)
+        let reviewerUserIds = []
+        if (payload.reviewerUserIds !== undefined && payload.reviewerUserIds !== null) {
+          reviewerUserIds = optionalStringList(payload.reviewerUserIds, 'reviewerUserIds', {
+            maxItems: 100, maxLength: 200, splitComma: true,
+          })
+        }
+        let workItemIds = ''
+        if (payload.workItemIds !== undefined && payload.workItemIds !== null) {
+          if (Array.isArray(payload.workItemIds)) {
+            workItemIds = optionalStringList(payload.workItemIds, 'workItemIds', { maxItems: 200, maxLength: 200 })
+          } else if (typeof payload.workItemIds === 'string') {
+            workItemIds = payload.workItemIds
+          } else {
+            throw rpcError('bad-request', '请求参数 workItemIds 无效。')
+          }
+        }
+        let triggerAIReviewRun = false
+        if (payload.triggerAIReviewRun !== undefined && payload.triggerAIReviewRun !== null) {
+          if (typeof payload.triggerAIReviewRun !== 'boolean') {
+            throw rpcError('bad-request', '请求参数 triggerAIReviewRun 无效。')
+          }
+          triggerAIReviewRun = payload.triggerAIReviewRun
+        }
+        return ok(await api.createChangeRequest({
+          token,
+          organizationId: optionalString(payload.organizationId, 'organizationId'),
+          repositoryId: requiredString(payload.repositoryId, 'repositoryId', 300),
+          title: requiredString(payload.title, 'title', 500),
+          sourceBranch: requiredString(payload.sourceBranch, 'sourceBranch', 400),
+          targetBranch: requiredString(payload.targetBranch, 'targetBranch', 400),
+          description,
+          reviewerUserIds,
+          workItemIds,
+          sourceProjectId: optionalString(payload.sourceProjectId, 'sourceProjectId', 300),
+          targetProjectId: optionalString(payload.targetProjectId, 'targetProjectId', 300),
+          triggerAIReviewRun,
+          signal,
+        }))
+      }
+      if (endpoint === 'getWorkItemRepositories') {
+        if (typeof api.repositories !== 'function') {
+          throw rpcError('bad-request', '当前平台暂不支持查询工作项关联仓库。')
+        }
+        return ok(await api.repositories({
+          token,
+          organizationId: optionalString(payload.organizationId, 'organizationId'),
+          issueId: requiredString(payload.issueId, 'issueId', 200),
           signal,
         }))
       }

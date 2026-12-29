@@ -94,7 +94,7 @@ function metadataRoute(call) {
   return null
 }
 
-test('load(all) uses one unfiltered pass per project and merges local relations', async () => {
+test('load(all) returns unrelated work items and merges local relations', async () => {
   let searchCount = 0
   const both = workitem('both', { assignedTo: USER_ID, participants: [USER_ID] })
   const participantOnly = workitem('participant-only', {
@@ -135,12 +135,13 @@ test('load(all) uses one unfiltered pass per project and merges local relations'
   assert.equal(result.selectedProjectId, PROJECT_ID)
   assert.equal(result.scope, 'all')
   assert.equal(result.truncated, false)
-  assert.deepEqual(result.items.map(item => item.id), ['both', 'participant-only'])
+  assert.deepEqual(result.items.map(item => item.id), ['both', 'participant-only', 'unrelated'])
   assert.deepEqual(result.items[0].relations, ['assigned', 'participant'])
   assert.deepEqual(result.items[1].relations, ['participant'])
+  assert.deepEqual(result.items[2].relations, [])
   assert.equal(result.stats.itemsScanned, 3)
-  assert.equal(result.stats.itemsMatched, 2)
-  assert.equal(result.stats.itemsReturned, 2)
+  assert.equal(result.stats.itemsMatched, 3)
+  assert.equal(result.stats.itemsReturned, 3)
   assert.equal(result.stats.assigned, 1)
   assert.equal(result.stats.participant, 2)
   assert.ok(calls.length >= 4)
@@ -291,7 +292,7 @@ test('detail maps display values and normalizes ISO, Unix milliseconds, and null
   assert.equal(JSON.stringify(result).includes(TOKEN), false)
 })
 
-test('HTTP and network errors never expose token, authentication headers, or raw response text', async () => {
+test('HTTP errors keep bounded server detail without exposing token or authentication headers', async () => {
   const rawResponse = JSON.stringify({
     message: `Authentication failed for ${TOKEN}; RAW_RESPONSE_MUST_NOT_LEAK`,
     request: { 'x-yunxiao-token': TOKEN },
@@ -305,8 +306,10 @@ test('HTTP and network errors never expose token, authentication headers, or raw
       assert.equal(error.details.status, 401)
       const exposed = `${error.message}\n${JSON.stringify(error.details)}`
       assert.equal(exposed.includes(TOKEN), false)
-      assert.equal(exposed.includes('RAW_RESPONSE_MUST_NOT_LEAK'), false)
       assert.equal(exposed.includes('x-yunxiao-token'), false)
+      assert.equal(error.details.detail.includes('Authentication failed for [redacted]'), true)
+      assert.equal(error.details.detail.includes('RAW_RESPONSE_MUST_NOT_LEAK'), true)
+      assert.equal(error.details.detail.length <= 300, true)
       return true
     },
   )
@@ -491,10 +494,16 @@ test('count scans all selected projects and pages to compute exact matched total
   assert.equal(firstPage.totalCount, null)
 
   const summary = await api.count({ token: TOKEN, organizationId: ORG_ID, scope: 'all' })
-  assert.equal(summary.total, 35)
+  assert.equal(summary.total, 36)
   assert.equal(summary.assigned, 23)
   assert.equal(summary.participant, 13)
   assert.equal(summary.truncated, false)
+
+  const relatedSummary = await api.count({ token: TOKEN, organizationId: ORG_ID })
+  assert.equal(relatedSummary.scope, 'related')
+  assert.equal(relatedSummary.total, 35)
+  assert.equal(relatedSummary.assigned, 23)
+  assert.equal(relatedSummary.participant, 13)
 
   const singleProject = await api.count({ token: TOKEN, organizationId: ORG_ID, projectId: 'proj-2', scope: 'all' })
   assert.equal(singleProject.total, 12)
@@ -822,4 +831,560 @@ test('detail normalizes Yunxiao empty and rich-text JSON/HTML descriptions clean
 
   const plainJsonResult = await api.detail({ token: TOKEN, organizationId: ORG_ID, issueId: 'plain-json' })
   assert.equal(plainJsonResult.description, '{"status":500,"message":"error"}')
+})
+test('load defaults to related scope, honors all/assigned/participant scopes, and filters keyword locally', async () => {
+  const rows = [
+    workitem('both', { assignedTo: USER_ID, participants: [USER_ID] }),
+    workitem('assigned-only', { assignedTo: USER_ID, participants: ['someone-else'] }),
+    workitem('participant-only', { assignedTo: 'someone-else', participants: [USER_ID] }),
+    workitem('unrelated', { assignedTo: 'someone-else', participants: ['another-user'] }),
+  ]
+  rows[1].subject = 'Alpha task'
+  rows[2].subject = 'Beta task'
+  rows[2].serialNumber = 'REQ-777'
+  rows[3].subject = 'Gamma unrelated'
+  const { fetchImpl } = mockFetch((call) => {
+    const metadata = metadataRoute(call)
+    if (metadata) return metadata
+    if (pathname(call).endsWith('/workitems:search')) return page(rows, 1)
+    throw new Error(`Unexpected request: ${call.url}`)
+  })
+  const api = createCodeupApi(fetchImpl)
+  const base = { token: TOKEN, organizationId: ORG_ID, projectId: PROJECT_ID }
+
+  const related = await api.load({ ...base })
+  assert.equal(related.scope, 'related')
+  assert.deepEqual(related.items.map(item => item.id), ['both', 'assigned-only', 'participant-only'])
+  assert.deepEqual(related.items.map(item => item.relations), [
+    ['assigned', 'participant'], ['assigned'], ['participant'],
+  ])
+
+  const all = await api.load({ ...base, scope: 'all' })
+  assert.equal(all.scope, 'all')
+  assert.deepEqual(all.items.map(item => item.id), ['both', 'assigned-only', 'participant-only', 'unrelated'])
+  assert.deepEqual(all.items[3].relations, [])
+
+  const assigned = await api.load({ ...base, scope: 'assigned' })
+  assert.deepEqual(assigned.items.map(item => item.id), ['both', 'assigned-only'])
+  const participant = await api.load({ ...base, scope: 'participant' })
+  assert.deepEqual(participant.items.map(item => item.id), ['both', 'participant-only'])
+
+  const bySerial = await api.load({ ...base, keyword: 'req-777' })
+  assert.deepEqual(bySerial.items.map(item => item.id), ['participant-only'])
+  const bySubject = await api.load({ ...base, keyword: 'ALPHA' })
+  assert.deepEqual(bySubject.items.map(item => item.id), ['assigned-only'])
+  const unrelatedKeyword = await api.load({ ...base, scope: 'all', keyword: 'gamma' })
+  assert.deepEqual(unrelatedKeyword.items.map(item => item.id), ['unrelated'])
+  const relatedExcludesUnrelated = await api.load({ ...base, keyword: 'gamma' })
+  assert.deepEqual(relatedExcludesUnrelated.items, [])
+
+  await assert.rejects(
+    api.load({ ...base, scope: 'bogus' }),
+    error => error instanceof CodeupError && error.code === 'bad-request' && error.message.includes('related'),
+  )
+})
+
+test('createWorkitem posts a normalized body and defaults the assignee to the current user', async () => {
+  let posted
+  const { fetchImpl } = mockFetch((call) => {
+    const metadata = metadataRoute(call)
+    if (metadata) return metadata
+    if (pathname(call) === `/oapi/v1/projex/organizations/${ORG_ID}/workitems` && call.init.method === 'POST') {
+      posted = body(call)
+      return response({ id: 'new-1' })
+    }
+    throw new Error(`Unexpected request: ${call.url}`)
+  })
+  const api = createCodeupApi(fetchImpl)
+  const created = await api.createWorkitem({
+    token: TOKEN,
+    organizationId: ORG_ID,
+    spaceId: PROJECT_ID,
+    workitemTypeId: 'type-task',
+    subject: 'New task',
+    description: '## 描述',
+    formatType: 'markdown',
+    participants: ['u1', 'u2'],
+    labels: ['l1'],
+    trackers: ['t1'],
+    sprint: 'sprint-1',
+    parentId: 'parent-1',
+    verifier: 'v1',
+    customFieldValues: { cf1: 'a', cf2: ['x', 'y'], cf3: '' },
+  })
+  assert.deepEqual(created, {
+    id: 'new-1',
+    organizationId: ORG_ID,
+    spaceId: PROJECT_ID,
+    subject: 'New task',
+    assignedTo: USER_ID,
+  })
+  assert.deepEqual(posted, {
+    assignedTo: USER_ID,
+    spaceId: PROJECT_ID,
+    subject: 'New task',
+    workitemTypeId: 'type-task',
+    description: '## 描述',
+    formatType: 'MARKDOWN',
+    participants: ['u1', 'u2'],
+    labels: ['l1'],
+    trackers: ['t1'],
+    sprint: 'sprint-1',
+    parentId: 'parent-1',
+    verifier: 'v1',
+    customFieldValues: { cf1: 'a', cf2: 'x,y' },
+  })
+  await assert.rejects(
+    api.createWorkitem({ token: TOKEN, organizationId: ORG_ID }),
+    error => error instanceof CodeupError && error.code === 'bad-request'
+      && error.message.includes('spaceId')
+      && error.message.includes('workitemTypeId')
+      && error.message.includes('subject'),
+  )
+  await assert.rejects(
+    api.createWorkitem({
+      token: TOKEN,
+      organizationId: ORG_ID,
+      spaceId: PROJECT_ID,
+      workitemTypeId: 'type-task',
+      subject: 'Bad format',
+      formatType: 'HTML',
+    }),
+    error => error instanceof CodeupError && error.code === 'bad-request',
+  )
+})
+
+test('updateWorkitem keeps description clearing, ignores empty fields, and flattens custom fields', async () => {
+  let putBody
+  const { fetchImpl } = mockFetch((call) => {
+    const metadata = metadataRoute(call)
+    if (metadata) return metadata
+    if (pathname(call) === `/oapi/v1/projex/organizations/${ORG_ID}/workitems/w-1` && call.init.method === 'PUT') {
+      putBody = body(call)
+      return response({})
+    }
+    throw new Error(`Unexpected request: ${call.url}`)
+  })
+  const api = createCodeupApi(fetchImpl)
+  const result = await api.updateWorkitem({
+    token: TOKEN,
+    organizationId: ORG_ID,
+    workitemId: 'w-1',
+    fields: {
+      subject: 'Updated',
+      description: '',
+      status: '',
+      emptyIgnored: '',
+      labels: ['l1'],
+      customFieldValues: { cf1: 'v1', cf2: ['a', 'b'], cf3: '' },
+      workitemId: 'ignored',
+      organizationId: 'ignored',
+    },
+  })
+  assert.deepEqual(putBody, {
+    subject: 'Updated',
+    description: '',
+    labels: ['l1'],
+    cf1: 'v1',
+    cf2: ['a', 'b'],
+  })
+  assert.equal(result.ok, true)
+  assert.equal(result.organizationId, ORG_ID)
+  assert.equal(result.workitemId, 'w-1')
+  assert.deepEqual(result.updatedFields, ['subject', 'description', 'labels', 'cf1', 'cf2'])
+
+  await assert.rejects(
+    api.updateWorkitem({ token: TOKEN, organizationId: ORG_ID, workitemId: 'w-1', fields: { emptyIgnored: '' } }),
+    error => error instanceof CodeupError && error.code === 'bad-request' && error.message.includes('fields'),
+  )
+  await assert.rejects(
+    api.updateWorkitem({ token: TOKEN, organizationId: ORG_ID, workitemId: 'w-1', fields: [] }),
+    error => error instanceof CodeupError && error.code === 'bad-request',
+  )
+})
+
+test('listCodeRelations queries requested categories and maps relation records', async () => {
+  const requested = []
+  const { fetchImpl } = mockFetch((call) => {
+    const metadata = metadataRoute(call)
+    if (metadata) return metadata
+    const parsed = new URL(call.url)
+    if (parsed.pathname === `/oapi/v1/projex/organizations/${ORG_ID}/workitems/w-1/extRelationRecords`) {
+      const category = parsed.searchParams.get('category')
+      requested.push(category)
+      if (category === 'codeupBranch') {
+        return response([{
+          relationRecordId: 'rel-1', category: 'codeupBranch', projectId: '101', businessId: 'feature/x',
+          creator: 'u1', gmtCreate: 1700000000000, title: 'branch title', url: 'https://example.invalid/branch',
+        }])
+      }
+      if (category === 'codeupCommit') {
+        return response([{
+          id: 'rel-2', projectId: '101', businessId: 'abc123', creator: 'u2', gmtCreate: '2026-01-02T03:04:05Z',
+        }])
+      }
+      return response({ error: 'unsupported' }, { status: 400 })
+    }
+    throw new Error(`Unexpected request: ${call.url}`)
+  })
+  const api = createCodeupApi(fetchImpl)
+  const result = await api.listCodeRelations({ token: TOKEN, organizationId: ORG_ID, workitemId: 'w-1' })
+  assert.equal(result.organizationId, ORG_ID)
+  assert.equal(result.workitemId, 'w-1')
+  assert.deepEqual(requested.sort(), ['codeupBranch', 'codeupCommit', 'codeupMergeRequest'])
+  assert.equal(result.records.length, 2)
+  assert.deepEqual(result.records[0], {
+    relationRecordId: 'rel-1',
+    category: 'codeupBranch',
+    projectId: '101',
+    businessId: 'feature/x',
+    creator: 'u1',
+    gmtCreate: new Date(1700000000000).toISOString(),
+    title: 'branch title',
+    url: 'https://example.invalid/branch',
+  })
+  assert.deepEqual(result.records[1], {
+    relationRecordId: 'rel-2',
+    category: 'codeupCommit',
+    projectId: '101',
+    businessId: 'abc123',
+    creator: 'u2',
+    gmtCreate: '2026-01-02T03:04:05.000Z',
+    title: '',
+    url: '',
+  })
+  await assert.rejects(
+    api.listCodeRelations({ token: TOKEN, organizationId: ORG_ID, workitemId: 'w-1', categories: ['codeupRepository'] }),
+    error => error instanceof CodeupError && error.code === 'bad-request',
+  )
+  await assert.rejects(
+    api.listCodeRelations({ token: TOKEN, organizationId: ORG_ID }),
+    error => error instanceof CodeupError && error.code === 'bad-request',
+  )
+})
+
+test('linkCodeRelation posts category-specific fields and unlinkCodeRelation deletes by record id', async () => {
+  const posted = []
+  let deletedPath = ''
+  const { fetchImpl } = mockFetch((call) => {
+    const metadata = metadataRoute(call)
+    if (metadata) return metadata
+    const parsed = new URL(call.url)
+    if (parsed.pathname === `/oapi/v1/projex/organizations/${ORG_ID}/workitems/w-1/extRelationRecords` && call.init.method === 'POST') {
+      posted.push(body(call))
+      return response({ id: `rel-${posted.length}` })
+    }
+    if (parsed.pathname === `/oapi/v1/projex/organizations/${ORG_ID}/workitems/w-1/extRelationRecords/rel-9` && call.init.method === 'DELETE') {
+      deletedPath = parsed.pathname
+      return response(true)
+    }
+    throw new Error(`Unexpected request: ${call.url}`)
+  })
+  const api = createCodeupApi(fetchImpl)
+  const branch = await api.linkCodeRelation({
+    token: TOKEN, organizationId: ORG_ID, workitemId: 'w-1', category: 'codeupBranch',
+    projectId: '101', branchName: 'feature/x', title: 'branch', url: 'https://example.invalid/x',
+  })
+  assert.equal(branch.id, 'rel-1')
+  assert.equal(branch.category, 'codeupBranch')
+  const commit = await api.linkCodeRelation({
+    token: TOKEN, organizationId: ORG_ID, workitemId: 'w-1', category: 'codeupCommit',
+    projectId: '101', commitSha: 'abc123',
+  })
+  assert.equal(commit.id, 'rel-2')
+  const merge = await api.linkCodeRelation({
+    token: TOKEN, organizationId: ORG_ID, workitemId: 'w-1', category: 'codeupMergeRequest',
+    projectId: '101', mergeRequestId: '7', sourceBranch: 'feature/x', targetBranch: 'master', title: 'MR',
+  })
+  assert.equal(merge.id, 'rel-3')
+  assert.deepEqual(posted, [
+    { category: 'codeupBranch', projectId: '101', branchName: 'feature/x', title: 'branch', url: 'https://example.invalid/x' },
+    { category: 'codeupCommit', projectId: '101', commitSha: 'abc123' },
+    {
+      category: 'codeupMergeRequest', projectId: '101', mergeRequestId: '7',
+      sourceBranch: 'feature/x', targetBranch: 'master', title: 'MR',
+    },
+  ])
+  const unlinked = await api.unlinkCodeRelation({
+    token: TOKEN, organizationId: ORG_ID, workitemId: 'w-1', relationRecordId: 'rel-9',
+  })
+  assert.equal(unlinked.ok, true)
+  assert.equal(unlinked.relationRecordId, 'rel-9')
+  assert.equal(deletedPath, `/oapi/v1/projex/organizations/${ORG_ID}/workitems/w-1/extRelationRecords/rel-9`)
+  await assert.rejects(
+    api.linkCodeRelation({ token: TOKEN, organizationId: ORG_ID, workitemId: 'w-1', category: 'codeupBranch', projectId: '101' }),
+    error => error instanceof CodeupError && error.code === 'bad-request' && error.message.includes('branchName'),
+  )
+  await assert.rejects(
+    api.linkCodeRelation({ token: TOKEN, organizationId: ORG_ID, workitemId: 'w-1', category: 'codeupRepository', projectId: '101' }),
+    error => error instanceof CodeupError && error.code === 'bad-request',
+  )
+  await assert.rejects(
+    api.unlinkCodeRelation({ token: TOKEN, organizationId: ORG_ID, workitemId: 'w-1' }),
+    error => error instanceof CodeupError && error.code === 'bad-request' && error.message.includes('relationRecordId'),
+  )
+})
+
+test('createChangeRequest resolves repository ids, normalizes reviewers/work items, and returns MR detail', async () => {
+  let mrBody
+  const { fetchImpl } = mockFetch((call) => {
+    const metadata = metadataRoute(call)
+    if (metadata) return metadata
+    const parsed = new URL(call.url)
+    if (parsed.pathname === `/oapi/v1/codeup/organizations/${ORG_ID}/repositories/101/changeRequests` && call.init.method === 'POST') {
+      mrBody = body(call)
+      return response({
+        localId: 7,
+        projectId: 101,
+        nameWithNamespace: 'org-1/backend',
+        title: 'Add feature',
+        description: 'MR desc',
+        state: 'UNDER_REVIEW',
+        sourceBranch: 'feature/x',
+        targetBranch: 'master',
+        webUrl: 'https://codeup.aliyun.com/org-1/backend/change/7',
+        author: { userId: 'u1', name: 'Alice' },
+      })
+    }
+    throw new Error(`Unexpected request: ${call.url}`)
+  })
+  const api = createCodeupApi(fetchImpl)
+  const result = await api.createChangeRequest({
+    token: TOKEN,
+    organizationId: ORG_ID,
+    repositoryId: '101',
+    title: 'Add feature',
+    sourceBranch: 'feature/x',
+    targetBranch: 'master',
+    description: 'MR desc',
+    reviewerUserIds: ['u1', 'u2'],
+    workItemIds: ['wi-1', 'wi-2'],
+    triggerAIReviewRun: true,
+  })
+  assert.deepEqual(mrBody, {
+    title: 'Add feature',
+    sourceBranch: 'feature/x',
+    targetBranch: 'master',
+    sourceProjectId: '101',
+    targetProjectId: '101',
+    createFrom: 'WEB',
+    triggerAIReviewRun: true,
+    description: 'MR desc',
+    reviewerUserIds: ['u1', 'u2'],
+    workItemIds: 'wi-1,wi-2',
+  })
+  assert.equal(result.organizationId, ORG_ID)
+  assert.equal(result.repositoryId, '101')
+  assert.equal(result.workItemIds, 'wi-1,wi-2')
+  assert.equal(result.item.id, '101#7')
+  assert.equal(result.item.state, 'open')
+  assert.equal(result.item.repositoryName, 'org-1/backend')
+  assert.equal(result.item.title, 'Add feature')
+  await assert.rejects(
+    api.createChangeRequest({ token: TOKEN, organizationId: ORG_ID, repositoryId: '101' }),
+    error => error instanceof CodeupError && error.code === 'bad-request',
+  )
+})
+
+test('createChangeRequest resolves a non-numeric repository path to its numeric id', async () => {
+  let mrPath = ''
+  let mrBody
+  const { fetchImpl } = mockFetch((call) => {
+    const metadata = metadataRoute(call)
+    if (metadata) return metadata
+    const parsed = new URL(call.url)
+    if (parsed.pathname === `/oapi/v1/codeup/organizations/${ORG_ID}/repositories/${encodeURIComponent('org-1/backend')}`) {
+      return response({ id: 202, name: 'backend', pathWithNamespace: 'org-1/backend' })
+    }
+    if (parsed.pathname === `/oapi/v1/codeup/organizations/${ORG_ID}/repositories/${encodeURIComponent('org-1/backend')}/changeRequests`) {
+      mrPath = parsed.pathname
+      mrBody = body(call)
+      return response({ localId: 9, projectId: 202, title: 'Path repo MR', state: 'OPEN' })
+    }
+    throw new Error(`Unexpected request: ${call.url}`)
+  })
+  const result = await createCodeupApi(fetchImpl).createChangeRequest({
+    token: TOKEN,
+    organizationId: ORG_ID,
+    repositoryId: 'org-1/backend',
+    title: 'Path repo MR',
+    sourceBranch: 'feature/x',
+    targetBranch: 'master',
+  })
+  assert.equal(mrPath, `/oapi/v1/codeup/organizations/${ORG_ID}/repositories/${encodeURIComponent('org-1/backend')}/changeRequests`)
+  assert.equal(mrBody.sourceProjectId, '202')
+  assert.equal(mrBody.targetProjectId, '202')
+  assert.equal(mrBody.workItemIds, undefined)
+  assert.equal(mrBody.reviewerUserIds, undefined)
+  assert.equal(result.repositoryId, 'org-1/backend')
+  assert.equal(result.item.id, '202#9')
+})
+
+test('listProjectMembers forwards optional filters and filters rows without a userId', async () => {
+  let seenUrl
+  const { fetchImpl } = mockFetch((call) => {
+    const metadata = metadataRoute(call)
+    if (metadata) return metadata
+    const parsed = new URL(call.url)
+    if (parsed.pathname === `/oapi/v1/projex/organizations/${ORG_ID}/projects/${PROJECT_ID}/members`) {
+      seenUrl = parsed
+      return response([
+        { userId: 'u1', userName: 'Alice', roleId: 'project.admin', roleName: '管理员', userAvatar: 'https://example.invalid/a.png' },
+        { userId: '', userName: 'Ghost' },
+      ])
+    }
+    throw new Error(`Unexpected request: ${call.url}`)
+  })
+  const api = createCodeupApi(fetchImpl)
+  const result = await api.listProjectMembers({
+    token: TOKEN, organizationId: ORG_ID, spaceId: PROJECT_ID, name: 'Ali', roleId: 'project.admin',
+  })
+  assert.equal(seenUrl.searchParams.get('name'), 'Ali')
+  assert.equal(seenUrl.searchParams.get('roleId'), 'project.admin')
+  assert.deepEqual(result, {
+    organizationId: ORG_ID,
+    spaceId: PROJECT_ID,
+    name: 'Ali',
+    roleId: 'project.admin',
+    items: [{
+      userId: 'u1', userName: 'Alice', roleId: 'project.admin', roleName: '管理员', userAvatar: 'https://example.invalid/a.png',
+    }],
+  })
+  await assert.rejects(
+    api.listProjectMembers({ token: TOKEN, organizationId: ORG_ID }),
+    error => error instanceof CodeupError && error.code === 'bad-request',
+  )
+})
+
+test('workitemTypes and workitemWorkflow query project metadata and normalize items', async () => {
+  const { fetchImpl } = mockFetch((call) => {
+    const metadata = metadataRoute(call)
+    if (metadata) return metadata
+    const parsed = new URL(call.url)
+    if (parsed.pathname === `/oapi/v1/projex/organizations/${ORG_ID}/projects/${PROJECT_ID}/workitemTypes`) {
+      assert.equal(parsed.searchParams.get('category'), 'Task')
+      return response([
+        { id: 'type-task', name: '任务', nameEn: 'Task', categoryId: 'Task', defaultType: true, description: 'desc', enable: true },
+        { id: 'type-bug', name: '缺陷', nameEn: 'Bug', categoryId: 'Bug', enable: false },
+      ])
+    }
+    if (parsed.pathname === `/oapi/v1/projex/organizations/${ORG_ID}/projects/${PROJECT_ID}/workitemTypes/type-task/workflows`) {
+      return response({
+        id: 'wf-1',
+        name: '任务工作流',
+        defaultStatusId: 'todo',
+        statuses: [
+          { id: 'todo', name: '待处理', displayName: '待处理', nameEn: 'Todo' },
+          { id: 'doing', name: '处理中' },
+        ],
+      })
+    }
+    throw new Error(`Unexpected request: ${call.url}`)
+  })
+  const api = createCodeupApi(fetchImpl)
+  const types = await api.workitemTypes({ token: TOKEN, organizationId: ORG_ID, spaceId: PROJECT_ID })
+  assert.deepEqual(types, {
+    organizationId: ORG_ID,
+    spaceId: PROJECT_ID,
+    category: 'Task',
+    items: [
+      { id: 'type-task', name: '任务', nameEn: 'Task', categoryId: 'Task', defaultType: true, description: 'desc', enabled: true },
+      { id: 'type-bug', name: '缺陷', nameEn: 'Bug', categoryId: 'Bug', defaultType: false, description: '', enabled: false },
+    ],
+  })
+  const workflow = await api.workitemWorkflow({
+    token: TOKEN, organizationId: ORG_ID, spaceId: PROJECT_ID, workitemTypeId: 'type-task',
+  })
+  assert.deepEqual(workflow, {
+    organizationId: ORG_ID,
+    spaceId: PROJECT_ID,
+    workitemTypeId: 'type-task',
+    id: 'wf-1',
+    name: '任务工作流',
+    defaultStatusId: 'todo',
+    statuses: [
+      { id: 'todo', name: '待处理', displayName: '待处理', nameEn: 'Todo' },
+      { id: 'doing', name: '处理中', displayName: '处理中', nameEn: '' },
+    ],
+  })
+  await assert.rejects(
+    api.workitemTypes({ token: TOKEN, organizationId: ORG_ID }),
+    error => error instanceof CodeupError && error.code === 'bad-request',
+  )
+  await assert.rejects(
+    api.workitemWorkflow({ token: TOKEN, organizationId: ORG_ID, spaceId: PROJECT_ID }),
+    error => error instanceof CodeupError && error.code === 'bad-request',
+  )
+})
+
+test('detail exposes trackers, parentId, derived webUrl, baseUrl option, and bounded error detail', async () => {
+  const seen = []
+  const { fetchImpl } = mockFetch((call) => {
+    seen.push(call.url)
+    if (pathname(call).endsWith('/workitems/wi-1')) {
+      return response({
+        id: 'wi-1',
+        subject: 'Task',
+        categoryId: 'Task',
+        space: { id: PROJECT_ID, name: 'Project one' },
+        parentId: 'parent-1',
+        trackers: [{ id: 't1', name: 'Tracker' }],
+        assignedTo: { id: USER_ID, name: 'User' },
+      })
+    }
+    if (pathname(call).endsWith('/workitems/bad')) {
+      return response({ errorMessage: '字段无效' }, { status: 400 })
+    }
+    throw new Error(`Unexpected request: ${call.url}`)
+  })
+  const api = createCodeupApi(fetchImpl, { baseUrl: 'https://example.invalid/custom/' })
+  const detail = await api.detail({ token: TOKEN, organizationId: ORG_ID, issueId: 'wi-1' })
+  assert.equal(seen[0], `https://example.invalid/custom/oapi/v1/projex/organizations/${ORG_ID}/workitems/wi-1`)
+  assert.equal(detail.parentId, 'parent-1')
+  assert.deepEqual(detail.trackers, [{ id: 't1', name: 'Tracker' }])
+  assert.equal(detail.webUrl, `https://devops.aliyun.com/projex/project/${PROJECT_ID}/task/wi-1`)
+  await assert.rejects(
+    api.detail({ token: TOKEN, organizationId: ORG_ID, issueId: 'bad' }),
+    error => error instanceof CodeupError
+      && error.code === 'http-error'
+      && error.message.includes('字段无效')
+      && error.details.detail === '字段无效'
+      && error.details.status === 400,
+  )
+})
+
+test('listLabels reads project labels with bounded pagination', async () => {
+  const seen = []
+  const { fetchImpl } = mockFetch((call) => {
+    seen.push(call.url)
+    if (pathname(call) === '/oapi/v1/platform/user') {
+      return response({ id: USER_ID, name: 'Test user', lastOrganization: ORG_ID })
+    }
+    if (pathname(call) === '/oapi/v1/platform/organizations') {
+      return response([{ id: ORG_ID, name: 'Org one' }])
+    }
+    if (call.url.includes('/projects/proj-1/labels')) {
+      return response([{ id: 'label-1', name: '登录', color: '#fff' }], { headers: { 'x-total': '1' } })
+    }
+    if (call.url.includes('/projects/missing/labels')) {
+      return response({ errorMessage: '项目不存在' }, { status: 404 })
+    }
+    throw new Error(`Unexpected request: ${call.url}`)
+  })
+  const api = createCodeupApi(fetchImpl)
+  const result = await api.listLabels({ token: TOKEN, organizationId: ORG_ID, spaceId: 'proj-1', page: 2, pageSize: 50 })
+  const labelUrl = seen.find(url => url.includes('/labels')) || ''
+  assert.ok(labelUrl.includes('/oapi/v1/projex/organizations/org-1/projects/proj-1/labels?'))
+  assert.ok(labelUrl.includes('page=2'))
+  assert.ok(labelUrl.includes('perPage=50'))
+  assert.deepEqual(result.items, [{ id: 'label-1', name: '登录', color: '#fff' }])
+  assert.equal(result.hasMore, false)
+  await assert.rejects(
+    api.listLabels({ token: TOKEN, organizationId: ORG_ID, spaceId: 'missing' }),
+    error => error instanceof CodeupError && error.code === 'not-found',
+  )
+  await assert.rejects(
+    api.listLabels({ token: TOKEN, organizationId: ORG_ID }),
+    error => error instanceof CodeupError && error.code === 'bad-request',
+  )
 })

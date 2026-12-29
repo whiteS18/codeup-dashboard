@@ -11,7 +11,7 @@ const MAX_WORKITEM_PAGE_SIZE = 200
 // warning no longer appears for an ordinary all-projects scan.
 const MAX_PROJECT_PAGES = 50
 const MAX_WORKITEM_PAGES = 50
-const SCOPES = new Set(['all', 'assigned', 'participant'])
+const SCOPES = new Set(['all', 'assigned', 'participant', 'related'])
 const PR_STATES = new Set(['all', 'open', 'merged', 'closed'])
 
 export class CodeupError extends Error {
@@ -44,9 +44,9 @@ function cleanToken(token) {
 }
 
 function cleanScope(scope) {
-  const value = asString(scope).trim() || 'all'
+  const value = asString(scope).trim() || 'related'
   if (!SCOPES.has(value)) {
-    throw new CodeupError('bad-request', '工作项范围必须是 all、assigned 或 participant。')
+    throw new CodeupError('bad-request', '工作项范围必须是 all、related、assigned 或 participant。')
   }
   return value
 }
@@ -305,6 +305,39 @@ function labels(value) {
   }))
 }
 
+const WORKITEM_CATEGORY_PATHS = {
+  req: 'req',
+  bug: 'bug',
+  task: 'task',
+  risk: 'risk',
+  request: 'request',
+  topic: 'topic',
+}
+
+function workitemCategoryPath(raw) {
+  const category = asString(raw?.categoryId).trim().toLowerCase()
+  if (Object.hasOwn(WORKITEM_CATEGORY_PATHS, category)) return WORKITEM_CATEGORY_PATHS[category]
+  const name = asString(raw?.workitemType?.name).trim().toLowerCase()
+  if (!name) return ''
+  if (name === 'bug' || name === 'defect' || name.includes('缺陷')) return 'bug'
+  if (name === 'task' || name.includes('任务')) return 'task'
+  if (name === 'req' || name === 'requirement' || name.includes('需求')) return 'req'
+  if (name === 'risk' || name.includes('风险')) return 'risk'
+  if (name === 'request' || name.includes('请求')) return 'request'
+  if (name === 'topic' || name.includes('主题')) return 'topic'
+  return ''
+}
+
+function workitemWebUrl(raw, project) {
+  const existing = asString(raw?.webUrl || raw?.url || raw?.detailUrl).trim()
+  if (existing) return existing
+  const spaceId = asString(raw?.space?.id || project?.id).trim()
+  const id = asString(raw?.id).trim()
+  const categoryPath = workitemCategoryPath(raw)
+  if (!spaceId || !id || !categoryPath) return ''
+  return `https://devops.aliyun.com/projex/project/${encodeURIComponent(spaceId)}/${categoryPath}/${encodeURIComponent(id)}`
+}
+
 function normalizeWorkitem(value, project) {
   const subject = asString(value?.subject)
   const normalizedDescription = normalizeRichDescription(value?.description, value?.formatType)
@@ -315,12 +348,15 @@ function normalizeWorkitem(value, project) {
     description: normalizedDescription.description,
     formatType: normalizedDescription.formatType,
     categoryId: asString(value?.categoryId) || null,
+    parentId: asString(value?.parentId) || null,
+    webUrl: workitemWebUrl(value, project),
     logicalStatus: asString(value?.logicalStatus) || null,
     serialNumber: asString(value?.serialNumber) || null,
     status: status(value?.status),
     statusStageId: asString(value?.statusStageId) || null,
     assignedTo: person(value?.assignedTo),
     participants: people(value?.participants),
+    trackers: people(value?.trackers),
     space: reference(value?.space) ?? (project ? { id: project.id, name: project.name } : null),
     workitemType: reference(value?.workitemType),
     creator: person(value?.creator),
@@ -348,17 +384,31 @@ function objectBody(result) {
   return result.data
 }
 
-function httpError(statusCode) {
+function errorDetailFromBody(text) {
+  const raw = asString(text).trim()
+  if (!raw) return ''
+  try {
+    const parsed = JSON.parse(raw)
+    const message = asString(parsed?.errorMessage || parsed?.message || parsed?.errorMsg || parsed?.errorCode).trim()
+    return message.replace(/[\r\n]+/g, ' ').slice(0, 300)
+  } catch {
+    return ''
+  }
+}
+
+function httpError(statusCode, bodyText = '') {
+  const detail = errorDetailFromBody(bodyText)
+  const suffix = detail ? `：${detail}` : ''
   if (statusCode === 401 || statusCode === 403) {
-    return new CodeupError('permission-denied', '云效认证或权限检查失败，请检查令牌和只读权限。', { status: statusCode })
+    return new CodeupError('permission-denied', `云效认证或权限检查失败，请检查令牌权限${suffix}`, { status: statusCode, detail })
   }
   if (statusCode === 404) {
-    return new CodeupError('not-found', '未找到请求的云效资源。', { status: statusCode })
+    return new CodeupError('not-found', `未找到请求的云效资源${suffix}`, { status: statusCode, detail })
   }
   if (statusCode === 429) {
-    return new CodeupError('rate-limited', '云效请求过于频繁，请稍后重试。', { status: statusCode })
+    return new CodeupError('rate-limited', `云效请求过于频繁，请稍后重试${suffix}`, { status: statusCode, detail })
   }
-  return new CodeupError('http-error', `云效请求失败（HTTP ${statusCode || '未知'}）。`, { status: statusCode || 0 })
+  return new CodeupError('http-error', `云效请求失败（HTTP ${statusCode || '未知'}）${suffix}。`, { status: statusCode || 0, detail })
 }
 
 function extractRecordArray(data) {
@@ -688,49 +738,16 @@ function normalizeRepository(rawRepo, fallbackUrl = '', organizationId = '') {
   }
 }
 
-function normalizeCodeupBranch(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
-  const name = asString(raw.name).trim()
-  if (!name) return null
-  const commit = raw.commit && typeof raw.commit === 'object' && !Array.isArray(raw.commit) ? raw.commit : null
-  return {
-    name,
-    defaultBranch: raw.defaultBranch === true,
-    protected: raw.protected === true,
-    webUrl: asString(raw.webUrl).trim(),
-    commit: commit ? {
-      id: asString(commit.id).trim(),
-      shortId: asString(commit.shortId).trim(),
-      title: asString(commit.title || commit.message).trim(),
-      committedDate: time(commit.committedDate),
-    } : null,
-  }
-}
-
-function normalizeLinkedBranch(record) {
-  if (!record || typeof record !== 'object' || Array.isArray(record)) return null
-  const branchName = asString(record.businessId ?? record.branchName).trim()
-  const relationRecordId = asString(record.relationRecordId ?? record.id).trim()
-  if (!branchName || !relationRecordId) return null
-  return {
-    relationRecordId,
-    branchName,
-    repositoryId: asString(record.projectId ?? record.repositoryId).trim(),
-    url: asString(record.url ?? record.extResourceUrl).trim(),
-    creator: asString(record.creator).trim(),
-    gmtCreate: time(record.gmtCreate),
-  }
-}
-
-export function createCodeupApi(fetchImpl = globalThis.fetch) {
+export function createCodeupApi(fetchImpl = globalThis.fetch, options = {}) {
   if (typeof fetchImpl !== 'function') {
     throw new CodeupError('fetch-unavailable', '当前环境不支持云效 HTTP 请求。')
   }
+  const apiBaseUrl = (asString(options.baseUrl).trim() || CODEUP_API_BASE_URL).replace(/\/+$/, '')
 
   async function request(token, path, { method = 'GET', body, signal } = {}) {
     let response
     try {
-      response = await fetchImpl(`${CODEUP_API_BASE_URL}${path}`, {
+      response = await fetchImpl(`${apiBaseUrl}${path}`, {
         method,
         headers: {
           'Content-Type': 'application/json',
@@ -749,10 +766,6 @@ export function createCodeupApi(fetchImpl = globalThis.fetch) {
       throw new CodeupError('network', '云效请求失败，请检查网络后重试。')
     }
 
-    const statusCode = Number(response?.status) || 0
-    const ok = response?.ok ?? (statusCode >= 200 && statusCode < 300)
-    if (!ok) throw httpError(statusCode)
-
     let text
     try {
       text = await response.text()
@@ -760,6 +773,11 @@ export function createCodeupApi(fetchImpl = globalThis.fetch) {
       if (error?.name === 'AbortError' || error?.name === 'TimeoutError' || signal?.aborted) throw error
       throw new CodeupError('network', '读取云效响应失败，请检查网络后重试。')
     }
+
+    const statusCode = Number(response?.status) || 0
+    const ok = response?.ok ?? (statusCode >= 200 && statusCode < 300)
+    // 错误详情保留在 message 中，但绝不回显访问令牌本身。
+    if (!ok) throw httpError(statusCode, text.replaceAll(token, '[redacted]'))
     try {
       return { data: text ? JSON.parse(text) : null, response }
     } catch {
@@ -772,7 +790,8 @@ export function createCodeupApi(fetchImpl = globalThis.fetch) {
     token,
     organizationId = '',
     projectId = 'all',
-    scope = 'all',
+    scope = 'related',
+    keyword = '',
     pageSize = DEFAULT_WORKITEM_PAGE_SIZE,
     cursor = null,
     signal,
@@ -783,6 +802,7 @@ export function createCodeupApi(fetchImpl = globalThis.fetch) {
     const selectedScope = cleanScope(scope)
     const effectivePageSize = cleanPageSize(pageSize)
     const parsedCursor = cleanCursor(cursor)
+    const normalizedKeyword = asString(keyword).trim().toLowerCase()
     const isInitialLoad = parsedCursor === null
 
     let user
@@ -922,13 +942,18 @@ export function createCodeupApi(fetchImpl = globalThis.fetch) {
             const raw = rows[i]
             stats.itemsScanned += 1
             const relations = []
-            if ((selectedScope === 'all' || selectedScope === 'assigned') && hasRelation(raw, 'assigned')) {
+            if ((selectedScope === 'all' || selectedScope === 'related' || selectedScope === 'assigned') && hasRelation(raw, 'assigned')) {
               relations.push('assigned')
             }
-            if ((selectedScope === 'all' || selectedScope === 'participant') && hasRelation(raw, 'participant')) {
+            if ((selectedScope === 'all' || selectedScope === 'related' || selectedScope === 'participant') && hasRelation(raw, 'participant')) {
               relations.push('participant')
             }
-            if (relations.length > 0) merge(raw, project, relations)
+            const matchesKeyword = !normalizedKeyword
+              || asString(raw?.subject).toLowerCase().includes(normalizedKeyword)
+              || asString(raw?.serialNumber).toLowerCase().includes(normalizedKeyword)
+            // scope=all 返回项目内全部工作项；其余范围只保留满足当前用户关系的条目。
+            const includeItem = selectedScope === 'all' || relations.length > 0
+            if (includeItem && matchesKeyword) merge(raw, project, relations)
             if (itemsById.size >= effectivePageSize) {
               const nextIndex = i + 1
               const currentId = asString(raw?.id)
@@ -995,7 +1020,7 @@ export function createCodeupApi(fetchImpl = globalThis.fetch) {
     token,
     organizationId = '',
     projectId = 'all',
-    scope = 'all',
+    scope = 'related',
     signal,
   } = {}) {
     const accessToken = cleanToken(token)
@@ -1104,11 +1129,11 @@ export function createCodeupApi(fetchImpl = globalThis.fetch) {
             stats.itemsScanned += 1
             const id = asString(raw?.id)
             if (!id) continue
-            const isAssigned = (selectedScope === 'all' || selectedScope === 'assigned') && hasRelation(raw, 'assigned')
-            const isParticipant = (selectedScope === 'all' || selectedScope === 'participant') && hasRelation(raw, 'participant')
+            const isAssigned = (selectedScope === 'all' || selectedScope === 'related' || selectedScope === 'assigned') && hasRelation(raw, 'assigned')
+            const isParticipant = (selectedScope === 'all' || selectedScope === 'related' || selectedScope === 'participant') && hasRelation(raw, 'participant')
             if (isAssigned) assignedIds.add(id)
             if (isParticipant) participantIds.add(id)
-            if (isAssigned || isParticipant) matchedIds.add(id)
+            if (selectedScope === 'all' || isAssigned || isParticipant) matchedIds.add(id)
           }
           if (!hasNextPage(result.response, rows, page)) break
           page += 1
@@ -1179,21 +1204,17 @@ export function createCodeupApi(fetchImpl = globalThis.fetch) {
     return arrayBody(result).map(raw => normalizeWorkitem(raw))
   }
 
+  // The v5 ext relation API requires an explicit category and rejects
+  // `codeupRepository`; repositories are derived from the code resources that
+  // point at a repo (branch / commit / merge request) plus matching custom fields.
+  const EXT_RELATION_CATEGORIES = ['codeupBranch', 'codeupCommit', 'codeupMergeRequest', 'ChangeRequest']
+
   async function fetchExtRelationRecords(accessToken, org, issue, signal) {
     const basePath = `/oapi/v1/projex/organizations/${org}/workitems/${issue}/extRelationRecords`
-    try {
-      const result = await request(accessToken, basePath, { signal })
-      return extractRecordArray(result.data)
-    } catch (error) {
-      if (error instanceof CodeupError && error.code === 'not-found') return []
-      if (!(error instanceof CodeupError && error.details?.status === 400)) throw error
-    }
-
-    const categories = ['codeupBranch', 'codeupCommit', 'codeupMergeRequest', 'codeupRepository']
-    const settled = await Promise.all(categories.map(async (category) => {
+    const settled = await Promise.all(EXT_RELATION_CATEGORIES.map(async (category) => {
       try {
         const result = await request(accessToken, `${basePath}?category=${encodeURIComponent(category)}`, { signal })
-        return extractRecordArray(result.data)
+        return extractRecordArray(result.data).map(record => ({ ...record, category: asString(record?.category).trim() || category }))
       } catch (error) {
         if (error instanceof CodeupError && (error.code === 'not-found' || error.details?.status === 400)) {
           return []
@@ -1564,95 +1585,761 @@ export function createCodeupApi(fetchImpl = globalThis.fetch) {
     return normalizeChangeRequest(objectBody(result), rawOrg)
   }
 
-  async function listLinkedBranches({ token, organizationId, issueId, signal } = {}) {
+  function missingFields(entries) {
+    // entries: [{ label, param, value }]
+    const missing = entries.filter(entry => !asString(entry.value).trim())
+    if (missing.length === 0) return null
+    const labels = missing.map(entry => `${entry.label}（${entry.param}）`).join('、')
+    return new CodeupError('bad-request', `缺少：${labels}。请补充后再操作。`, {
+      missing: missing.map(entry => entry.param),
+    })
+  }
+
+  function cleanStringList(value) {
+    if (Array.isArray(value)) return value.map(item => asString(item).trim()).filter(Boolean)
+    const single = asString(value).trim()
+    return single ? [single] : []
+  }
+
+  function cleanPositiveInt(value, fallback, max = 1000) {
+    if (value === undefined || value === null || value === '') return fallback
+    const number = Number(value)
+    if (!Number.isInteger(number) || number < 1 || number > max) {
+      throw new CodeupError('bad-request', `分页参数无效：需要 1–${max} 之间的整数（当前 ${value}）。`)
+    }
+    return number
+  }
+
+  async function resolveContext({ token, organizationId = '', signal } = {}) {
     const accessToken = cleanToken(token)
-    const org = encodeURIComponent(required(organizationId, 'organizationId'))
-    const issue = encodeURIComponent(required(issueId, 'issueId'))
+    const requestedOrganization = asString(organizationId).trim()
+    const [userResult, organizationResult] = await Promise.all([
+      request(accessToken, '/oapi/v1/platform/user', { signal }),
+      request(accessToken, '/oapi/v1/platform/organizations', { signal }),
+    ])
+    const user = normalizeUser(objectBody(userResult))
+    const organizations = arrayBody(organizationResult).map(normalizeOrganization)
+    const selectedOrganizationId = requestedOrganization
+      || organizations.find(item => item.id === user.lastOrganization)?.id
+      || organizations[0]?.id
+      || ''
+    return { accessToken, user, organizations, selectedOrganizationId }
+  }
+
+  async function listProjects({
+    token,
+    organizationId = '',
+    page = 1,
+    pageSize = 100,
+    signal,
+  } = {}) {
+    const effectivePage = cleanPositiveInt(page, 1, 10000)
+    const effectivePageSize = cleanPositiveInt(pageSize, 100, 200)
+    const ctx = await resolveContext({ token, organizationId, signal })
+    if (!ctx.selectedOrganizationId) {
+      return {
+        user: ctx.user,
+        organizations: ctx.organizations,
+        selectedOrganizationId: '',
+        projects: [],
+        page: effectivePage,
+        pageSize: effectivePageSize,
+        hasMore: false,
+      }
+    }
     const result = await request(
-      accessToken,
-      `/oapi/v1/projex/organizations/${org}/workitems/${issue}/extRelationRecords?category=codeupBranch`,
+      ctx.accessToken,
+      `/oapi/v1/projex/organizations/${encodeURIComponent(ctx.selectedOrganizationId)}/projects:search`,
+      {
+        method: 'POST',
+        body: { orderBy: 'gmtCreate', page: effectivePage, perPage: effectivePageSize, sort: 'desc' },
+        signal,
+      },
+    )
+    const rows = arrayBody(result).map(normalizeProject)
+    return {
+      user: ctx.user,
+      organizations: ctx.organizations,
+      selectedOrganizationId: ctx.selectedOrganizationId,
+      projects: rows,
+      page: effectivePage,
+      pageSize: effectivePageSize,
+      hasMore: hasNextPage(result.response, rows, effectivePage, effectivePageSize),
+    }
+  }
+
+  async function workitemTypes({
+    token,
+    organizationId = '',
+    spaceId,
+    category = 'Task',
+    signal,
+  } = {}) {
+    const missing = missingFields([{ label: '项目', param: 'spaceId', value: spaceId }])
+    if (missing) throw missing
+    const cleanCategory = asString(category).trim() || 'Task'
+    const ctx = await resolveContext({ token, organizationId, signal })
+    if (!ctx.selectedOrganizationId) {
+      throw new CodeupError('bad-request', '当前账号没有可用的云效组织，无法查询工作项类型。')
+    }
+    const result = await request(
+      ctx.accessToken,
+      `/oapi/v1/projex/organizations/${encodeURIComponent(ctx.selectedOrganizationId)}/projects/${encodeURIComponent(asString(spaceId).trim())}/workitemTypes?category=${encodeURIComponent(cleanCategory)}`,
       { signal },
     )
-    const records = extractRecordArray(result.data)
-    return { items: records.map(normalizeLinkedBranch).filter(Boolean) }
+    const items = arrayBody(result).map(raw => ({
+      id: asString(raw?.id),
+      name: asString(raw?.name),
+      nameEn: asString(raw?.nameEn),
+      categoryId: asString(raw?.categoryId),
+      defaultType: Boolean(raw?.defaultType),
+      description: asString(raw?.description),
+      enabled: raw?.enable !== false,
+    }))
+    return {
+      organizationId: ctx.selectedOrganizationId,
+      spaceId: asString(spaceId).trim(),
+      category: cleanCategory,
+      items,
+    }
+  }
+
+  async function workitemTypeFields({
+    token,
+    organizationId = '',
+    spaceId,
+    workitemTypeId,
+    signal,
+  } = {}) {
+    const missing = missingFields([
+      { label: '项目', param: 'spaceId', value: spaceId },
+      { label: '工作项类型', param: 'workitemTypeId', value: workitemTypeId },
+    ])
+    if (missing) throw missing
+    const ctx = await resolveContext({ token, organizationId, signal })
+    if (!ctx.selectedOrganizationId) {
+      throw new CodeupError('bad-request', '当前账号没有可用的云效组织，无法查询工作项字段。')
+    }
+    const result = await request(
+      ctx.accessToken,
+      `/oapi/v1/projex/organizations/${encodeURIComponent(ctx.selectedOrganizationId)}/projects/${encodeURIComponent(asString(spaceId).trim())}/workitemTypes/${encodeURIComponent(asString(workitemTypeId).trim())}/fields`,
+      { signal },
+    )
+    const items = arrayBody(result).map(raw => ({
+      id: asString(raw?.id),
+      name: asString(raw?.name),
+      format: asString(raw?.format),
+      type: asString(raw?.type),
+      required: Boolean(raw?.required),
+      showWhenCreate: Boolean(raw?.showWhenCreate),
+      defaultValue: asString(raw?.defaultValue),
+      description: asString(raw?.description),
+      options: Array.isArray(raw?.options)
+        ? raw.options.map(option => ({
+            id: asString(option?.id),
+            value: asString(option?.value),
+            displayValue: asString(option?.displayValue),
+          }))
+        : [],
+    }))
+    return {
+      organizationId: ctx.selectedOrganizationId,
+      spaceId: asString(spaceId).trim(),
+      workitemTypeId: asString(workitemTypeId).trim(),
+      items,
+    }
+  }
+
+  async function workitemWorkflow({
+    token,
+    organizationId = '',
+    spaceId,
+    workitemTypeId,
+    signal,
+  } = {}) {
+    const missing = missingFields([
+      { label: '项目', param: 'spaceId', value: spaceId },
+      { label: '工作项类型', param: 'workitemTypeId', value: workitemTypeId },
+    ])
+    if (missing) throw missing
+    const ctx = await resolveContext({ token, organizationId, signal })
+    if (!ctx.selectedOrganizationId) {
+      throw new CodeupError('bad-request', '当前账号没有可用的云效组织，无法查询工作项工作流。')
+    }
+    const result = await request(
+      ctx.accessToken,
+      `/oapi/v1/projex/organizations/${encodeURIComponent(ctx.selectedOrganizationId)}/projects/${encodeURIComponent(asString(spaceId).trim())}/workitemTypes/${encodeURIComponent(asString(workitemTypeId).trim())}/workflows`,
+      { signal },
+    )
+    const raw = objectBody(result)
+    return {
+      organizationId: ctx.selectedOrganizationId,
+      spaceId: asString(spaceId).trim(),
+      workitemTypeId: asString(workitemTypeId).trim(),
+      id: asString(raw?.id),
+      name: asString(raw?.name),
+      defaultStatusId: asString(raw?.defaultStatusId),
+      statuses: Array.isArray(raw?.statuses)
+        ? raw.statuses.map(item => ({
+            id: asString(item?.id),
+            name: asString(item?.name),
+            displayName: asString(item?.displayName) || asString(item?.name),
+            nameEn: asString(item?.nameEn),
+          }))
+        : [],
+    }
+  }
+
+  async function createWorkitem({
+    token,
+    organizationId = '',
+    spaceId,
+    subject,
+    workitemTypeId,
+    description = '',
+    formatType = 'MARKDOWN',
+    assignedTo = '',
+    participants = [],
+    labels = [],
+    sprint = '',
+    parentId = '',
+    trackers = [],
+    versions = [],
+    verifier = '',
+    customFieldValues = {},
+    operatorId = '',
+    signal,
+  } = {}) {
+    const missing = missingFields([
+      { label: '项目', param: 'spaceId', value: spaceId },
+      { label: '工作项类型', param: 'workitemTypeId', value: workitemTypeId },
+      { label: '标题', param: 'subject', value: subject },
+    ])
+    if (missing) throw missing
+    const cleanFormat = asString(formatType).trim().toUpperCase() || 'MARKDOWN'
+    if (!['MARKDOWN', 'RICHTEXT'].includes(cleanFormat)) {
+      throw new CodeupError('bad-request', `描述格式无效（formatType=${cleanFormat}）：仅支持 MARKDOWN 或 RICHTEXT。`)
+    }
+    const ctx = await resolveContext({ token, organizationId, signal })
+    if (!ctx.selectedOrganizationId) {
+      throw new CodeupError('bad-request', '当前账号没有可用的云效组织，无法创建工作项。')
+    }
+    const assignee = asString(assignedTo).trim() || asString(ctx.user?.id).trim()
+    if (!assignee) {
+      const assigneeMissing = missingFields([{ label: '负责人', param: 'assignedTo', value: assignee }])
+      throw assigneeMissing
+    }
+    const body = {
+      assignedTo: assignee,
+      spaceId: asString(spaceId).trim(),
+      subject: asString(subject).trim(),
+      workitemTypeId: asString(workitemTypeId).trim(),
+    }
+    const cleanDescription = asString(description)
+    if (cleanDescription) {
+      body.description = cleanDescription
+      body.formatType = cleanFormat
+    }
+    const participantList = cleanStringList(participants)
+    const labelList = cleanStringList(labels)
+    const trackerList = cleanStringList(trackers)
+    const versionList = cleanStringList(versions)
+    if (participantList.length) body.participants = participantList
+    if (labelList.length) body.labels = labelList
+    if (trackerList.length) body.trackers = trackerList
+    if (versionList.length) body.versions = versionList
+    if (asString(sprint).trim()) body.sprint = asString(sprint).trim()
+    if (asString(parentId).trim()) body.parentId = asString(parentId).trim()
+    if (asString(verifier).trim()) body.verifier = asString(verifier).trim()
+    if (asString(operatorId).trim()) body.operatorId = asString(operatorId).trim()
+    const fieldEntries = Object.entries(customFieldValues && typeof customFieldValues === 'object' ? customFieldValues : {})
+      .filter(([fieldId, value]) => asString(fieldId).trim() && value !== undefined && value !== null && value !== '')
+    if (fieldEntries.length) {
+      body.customFieldValues = Object.fromEntries(fieldEntries.map(([fieldId, value]) => [
+        asString(fieldId).trim(),
+        Array.isArray(value)
+          ? value.map(item => asString(item).trim()).filter(Boolean).join(',')
+          : asString(value),
+      ]))
+    }
+    const result = await request(
+      ctx.accessToken,
+      `/oapi/v1/projex/organizations/${encodeURIComponent(ctx.selectedOrganizationId)}/workitems`,
+      { method: 'POST', body, signal },
+    )
+    const created = objectBody(result)
+    return {
+      id: asString(created?.id),
+      organizationId: ctx.selectedOrganizationId,
+      spaceId: body.spaceId,
+      subject: body.subject,
+      assignedTo: assignee,
+    }
+  }
+
+  async function updateWorkitem({
+    token,
+    organizationId = '',
+    workitemId,
+    fields = {},
+    signal,
+  } = {}) {
+    const missing = missingFields([{ label: '工作项', param: 'workitemId', value: workitemId }])
+    if (missing) throw missing
+    if (!fields || typeof fields !== 'object' || Array.isArray(fields)) {
+      throw new CodeupError('bad-request', '更新字段格式无效：需要提供字段对象（fields）。')
+    }
+    const ctx = await resolveContext({ token, organizationId, signal })
+    if (!ctx.selectedOrganizationId) {
+      throw new CodeupError('bad-request', '当前账号没有可用的云效组织，无法更新工作项。')
+    }
+    const body = {}
+    for (const [key, value] of Object.entries(fields)) {
+      if (key === 'customFieldValues' || key === 'workitemId' || key === 'organizationId') continue
+      if (value === undefined || value === null) continue
+      // 描述允许清空；其余字段的空字符串视为未提交。
+      if (value === '' && key !== 'description') continue
+      body[key] = value
+    }
+    for (const [fieldId, value] of Object.entries(fields.customFieldValues && typeof fields.customFieldValues === 'object' ? fields.customFieldValues : {})) {
+      if (!asString(fieldId).trim() || value === undefined || value === null || value === '') continue
+      body[asString(fieldId).trim()] = Array.isArray(value)
+        ? value.map(item => asString(item).trim()).filter(Boolean)
+        : asString(value)
+    }
+    if (Object.keys(body).length === 0) {
+      const empty = missingFields([{ label: '要更新的字段（标题、描述、状态、负责人或自定义字段）', param: 'fields', value: '' }])
+      throw empty
+    }
+    await request(
+      ctx.accessToken,
+      `/oapi/v1/projex/organizations/${encodeURIComponent(ctx.selectedOrganizationId)}/workitems/${encodeURIComponent(asString(workitemId).trim())}`,
+      { method: 'PUT', body, signal },
+    )
+    return {
+      ok: true,
+      organizationId: ctx.selectedOrganizationId,
+      workitemId: asString(workitemId).trim(),
+      updatedFields: Object.keys(body),
+    }
+  }
+
+  async function listCodeRelations({
+    token,
+    organizationId = '',
+    workitemId,
+    categories = ['codeupBranch', 'codeupCommit', 'codeupMergeRequest'],
+    signal,
+  } = {}) {
+    const missing = missingFields([{ label: '工作项', param: 'workitemId', value: workitemId }])
+    if (missing) throw missing
+    const list = cleanStringList(categories)
+    const requestedCategories = list.length ? list : ['codeupBranch', 'codeupCommit', 'codeupMergeRequest']
+    for (const category of requestedCategories) {
+      if (!EXT_RELATION_CATEGORIES.includes(category)) {
+        throw new CodeupError('bad-request', `关联类型无效（category=${category}）：仅支持 ${EXT_RELATION_CATEGORIES.join('、')}。`)
+      }
+    }
+    const ctx = await resolveContext({ token, organizationId, signal })
+    if (!ctx.selectedOrganizationId) {
+      throw new CodeupError('bad-request', '当前账号没有可用的云效组织，无法查询工作项关联代码。')
+    }
+    const basePath = `/oapi/v1/projex/organizations/${encodeURIComponent(ctx.selectedOrganizationId)}/workitems/${encodeURIComponent(asString(workitemId).trim())}/extRelationRecords`
+    const settled = await Promise.all(requestedCategories.map(async (category) => {
+      try {
+        const result = await request(ctx.accessToken, `${basePath}?category=${encodeURIComponent(category)}`, { signal })
+        return extractRecordArray(result.data).map(record => ({
+          relationRecordId: asString(record?.relationRecordId || record?.id),
+          category: asString(record?.category).trim() || category,
+          projectId: asString(record?.projectId || record?.repositoryId),
+          businessId: asString(record?.businessId || record?.branchName || record?.commitSha || record?.mergeRequestId),
+          creator: asString(record?.creator),
+          gmtCreate: time(record?.gmtCreate),
+          title: asString(record?.title),
+          url: asString(record?.url || record?.extResourceUrl),
+        }))
+      } catch (error) {
+        // 某个关联类型不被支持或不存在时不应导致其他类型的关联全部丢失。
+        if (error instanceof CodeupError && (error.code === 'not-found' || error.details?.status === 400)) {
+          return []
+        }
+        throw error
+      }
+    }))
+    return {
+      organizationId: ctx.selectedOrganizationId,
+      workitemId: asString(workitemId).trim(),
+      records: settled.flat(),
+    }
+  }
+
+  async function linkCodeRelation({
+    token,
+    organizationId = '',
+    workitemId,
+    category,
+    projectId,
+    branchName = '',
+    commitSha = '',
+    mergeRequestId = '',
+    sourceBranch = '',
+    targetBranch = '',
+    title = '',
+    url = '',
+    signal,
+  } = {}) {
+    const cleanCategory = asString(category).trim()
+    const allowed = ['codeupBranch', 'codeupCommit', 'codeupMergeRequest']
+    if (cleanCategory && !allowed.includes(cleanCategory)) {
+      throw new CodeupError('bad-request', `关联类型无效（category=${cleanCategory}）：仅支持 codeupBranch、codeupCommit、codeupMergeRequest。`)
+    }
+    const entries = [
+      { label: '工作项', param: 'workitemId', value: workitemId },
+      { label: '关联类型', param: 'category', value: cleanCategory },
+      { label: '代码库', param: 'projectId', value: projectId },
+    ]
+    if (cleanCategory === 'codeupBranch') entries.push({ label: '分支名', param: 'branchName', value: branchName })
+    if (cleanCategory === 'codeupCommit') entries.push({ label: '提交 SHA', param: 'commitSha', value: commitSha })
+    if (cleanCategory === 'codeupMergeRequest') entries.push({ label: '合并请求 ID', param: 'mergeRequestId', value: mergeRequestId })
+    const missing = missingFields(entries)
+    if (missing) throw missing
+    const ctx = await resolveContext({ token, organizationId, signal })
+    if (!ctx.selectedOrganizationId) {
+      throw new CodeupError('bad-request', '当前账号没有可用的云效组织，无法关联代码资源。')
+    }
+    const body = {
+      category: cleanCategory,
+      projectId: asString(projectId).trim(),
+    }
+    if (cleanCategory === 'codeupBranch') body.branchName = asString(branchName).trim()
+    if (cleanCategory === 'codeupCommit') body.commitSha = asString(commitSha).trim()
+    if (cleanCategory === 'codeupMergeRequest') {
+      body.mergeRequestId = asString(mergeRequestId).trim()
+      if (asString(sourceBranch).trim()) body.sourceBranch = asString(sourceBranch).trim()
+      if (asString(targetBranch).trim()) body.targetBranch = asString(targetBranch).trim()
+    }
+    if (asString(title).trim()) body.title = asString(title).trim()
+    if (asString(url).trim()) body.url = asString(url).trim()
+    const result = await request(
+      ctx.accessToken,
+      `/oapi/v1/projex/organizations/${encodeURIComponent(ctx.selectedOrganizationId)}/workitems/${encodeURIComponent(asString(workitemId).trim())}/extRelationRecords`,
+      { method: 'POST', body, signal },
+    )
+    const created = objectBody(result)
+    return {
+      id: asString(created?.id),
+      organizationId: ctx.selectedOrganizationId,
+      workitemId: asString(workitemId).trim(),
+      category: cleanCategory,
+      projectId: body.projectId,
+    }
+  }
+
+  async function unlinkCodeRelation({
+    token,
+    organizationId = '',
+    workitemId,
+    relationRecordId,
+    signal,
+  } = {}) {
+    const missing = missingFields([
+      { label: '工作项', param: 'workitemId', value: workitemId },
+      { label: '关联记录 ID', param: 'relationRecordId', value: relationRecordId },
+    ])
+    if (missing) throw missing
+    const ctx = await resolveContext({ token, organizationId, signal })
+    if (!ctx.selectedOrganizationId) {
+      throw new CodeupError('bad-request', '当前账号没有可用的云效组织，无法解除关联。')
+    }
+    await request(
+      ctx.accessToken,
+      `/oapi/v1/projex/organizations/${encodeURIComponent(ctx.selectedOrganizationId)}/workitems/${encodeURIComponent(asString(workitemId).trim())}/extRelationRecords/${encodeURIComponent(asString(relationRecordId).trim())}`,
+      { method: 'DELETE', signal },
+    )
+    return {
+      ok: true,
+      organizationId: ctx.selectedOrganizationId,
+      workitemId: asString(workitemId).trim(),
+      relationRecordId: asString(relationRecordId).trim(),
+    }
+  }
+
+  async function createChangeRequest({
+    token,
+    organizationId = '',
+    repositoryId,
+    title,
+    sourceBranch,
+    targetBranch,
+    description = '',
+    reviewerUserIds = [],
+    workItemIds = '',
+    sourceProjectId = '',
+    targetProjectId = '',
+    triggerAIReviewRun = false,
+    signal,
+  } = {}) {
+    const missing = missingFields([
+      { label: '代码库', param: 'repositoryId', value: repositoryId },
+      { label: '标题', param: 'title', value: title },
+      { label: '源分支', param: 'sourceBranch', value: sourceBranch },
+      { label: '目标分支', param: 'targetBranch', value: targetBranch },
+    ])
+    if (missing) throw missing
+    const ctx = await resolveContext({ token, organizationId, signal })
+    if (!ctx.selectedOrganizationId) {
+      throw new CodeupError('bad-request', '当前账号没有可用的云效组织，无法创建合并请求。')
+    }
+    const org = encodeURIComponent(ctx.selectedOrganizationId)
+    const cleanRepoId = asString(repositoryId).trim()
+    let sourceId = asString(sourceProjectId).trim()
+    let targetId = asString(targetProjectId).trim()
+    if (!sourceId || !targetId) {
+      const rawRepo = /^\d+$/.test(cleanRepoId)
+        ? { id: cleanRepoId }
+        : objectBody(await request(ctx.accessToken, `/oapi/v1/codeup/organizations/${org}/repositories/${encodeURIComponent(cleanRepoId)}`, { signal }))
+      const numericId = asString(rawRepo?.id).trim()
+      if (!numericId) {
+        throw new CodeupError('bad-request', `无法解析代码库 ID（repositoryId=${cleanRepoId}）：请同时提供 sourceProjectId 与 targetProjectId。`)
+      }
+      sourceId = sourceId || numericId
+      targetId = targetId || numericId
+    }
+    const body = {
+      title: asString(title).trim(),
+      sourceBranch: asString(sourceBranch).trim(),
+      targetBranch: asString(targetBranch).trim(),
+      sourceProjectId: sourceId,
+      targetProjectId: targetId,
+      createFrom: 'WEB',
+      triggerAIReviewRun: Boolean(triggerAIReviewRun),
+    }
+    if (asString(description)) body.description = asString(description)
+    const reviewers = cleanStringList(reviewerUserIds)
+    if (reviewers.length) body.reviewerUserIds = reviewers
+    const linkedWorkItemIds = Array.isArray(workItemIds)
+      ? workItemIds.map(item => asString(item).trim()).filter(Boolean).join(',')
+      : asString(workItemIds).trim()
+    if (linkedWorkItemIds) body.workItemIds = linkedWorkItemIds
+    const result = await request(
+      ctx.accessToken,
+      `/oapi/v1/codeup/organizations/${org}/repositories/${encodeURIComponent(cleanRepoId)}/changeRequests`,
+      { method: 'POST', body, signal },
+    )
+    const raw = objectBody(result)
+    return {
+      organizationId: ctx.selectedOrganizationId,
+      repositoryId: cleanRepoId,
+      workItemIds: linkedWorkItemIds,
+      item: normalizeChangeRequest(raw, ctx.selectedOrganizationId),
+    }
+  }
+
+  async function listProjectMembers({
+    token,
+    organizationId = '',
+    spaceId,
+    name = '',
+    roleId = '',
+    signal,
+  } = {}) {
+    const missing = missingFields([{ label: '项目', param: 'spaceId', value: spaceId }])
+    if (missing) throw missing
+    const ctx = await resolveContext({ token, organizationId, signal })
+    if (!ctx.selectedOrganizationId) {
+      throw new CodeupError('bad-request', '当前账号没有可用的云效组织，无法查询项目成员。')
+    }
+    const params = new URLSearchParams()
+    if (asString(name).trim()) params.set('name', asString(name).trim())
+    if (asString(roleId).trim()) params.set('roleId', asString(roleId).trim())
+    const query = params.toString()
+    const result = await request(
+      ctx.accessToken,
+      `/oapi/v1/projex/organizations/${encodeURIComponent(ctx.selectedOrganizationId)}/projects/${encodeURIComponent(asString(spaceId).trim())}/members${query ? `?${query}` : ''}`,
+      { signal },
+    )
+    const rows = arrayBody(result)
+    const items = rows
+      .map(row => ({
+        userId: asString(row?.userId).trim(),
+        userName: asString(row?.userName).trim(),
+        roleId: asString(row?.roleId).trim(),
+        roleName: asString(row?.roleName).trim(),
+        userAvatar: asString(row?.userAvatar).trim(),
+      }))
+      .filter(item => item.userId)
+    return {
+      organizationId: ctx.selectedOrganizationId,
+      spaceId: asString(spaceId).trim(),
+      name: asString(name).trim(),
+      roleId: asString(roleId).trim(),
+      items,
+    }
   }
 
   async function listBranches({
-    token, organizationId, repositoryId, search = '', page = 1, pageSize = 100, signal,
+    token,
+    organizationId = '',
+    repositoryId,
+    search = '',
+    page = 1,
+    pageSize = 100,
+    sort = 'name_asc',
+    signal,
   } = {}) {
-    const accessToken = cleanToken(token)
-    const org = encodeURIComponent(required(organizationId, 'organizationId'))
-    const repo = encodeURIComponent(required(repositoryId, 'repositoryId'))
-    const effectivePage = Number(page)
-    if (!Number.isInteger(effectivePage) || effectivePage < 1) {
-      throw new CodeupError('bad-request', '页码无效。')
+    const missing = missingFields([{ label: '代码库', param: 'repositoryId', value: repositoryId }])
+    if (missing) throw missing
+    const effectivePage = cleanPositiveInt(page, 1, 10000)
+    const effectivePageSize = cleanPositiveInt(pageSize, 100, 100)
+    const cleanSort = asString(sort).trim() || 'name_asc'
+    if (!['name_asc', 'updated_asc', 'updated_desc'].includes(cleanSort)) {
+      throw new CodeupError('bad-request', `分支排序无效（sort=${cleanSort}）：仅支持 name_asc、updated_asc、updated_desc。`)
     }
-    const effectivePageSize = cleanPageSize(pageSize)
-    const keyword = asString(search).trim()
-    if (keyword.length > 200) throw new CodeupError('bad-request', '分支搜索条件过长。')
+    const ctx = await resolveContext({ token, organizationId, signal })
+    if (!ctx.selectedOrganizationId) {
+      throw new CodeupError('bad-request', '当前账号没有可用的云效组织，无法查询分支列表。')
+    }
     const params = new URLSearchParams({
-      page: String(effectivePage), perPage: String(effectivePageSize), sort: 'updated_desc',
+      page: String(effectivePage),
+      perPage: String(effectivePageSize),
+      sort: cleanSort,
     })
-    if (keyword) params.set('search', keyword)
+    if (asString(search).trim()) params.set('search', asString(search).trim())
     const result = await request(
-      accessToken,
-      `/oapi/v1/codeup/organizations/${org}/repositories/${repo}/branches?${params.toString()}`,
+      ctx.accessToken,
+      `/oapi/v1/codeup/organizations/${encodeURIComponent(ctx.selectedOrganizationId)}/repositories/${encodeURIComponent(asString(repositoryId).trim())}/branches?${params.toString()}`,
       { signal },
     )
-    const rows = extractRecordArray(result.data)
-    const items = rows.map(normalizeCodeupBranch).filter(Boolean)
-    const hasMore = hasNextPage(result.response, rows, effectivePage, effectivePageSize)
-    const total = positiveInteger(header(result.response, 'x-total'))
+    const rawRows = extractRecordArray(result.data)
+    const items = rawRows
+      .map(row => ({
+        name: asString(row?.name).trim(),
+        defaultBranch: Boolean(row?.defaultBranch),
+        protected: Boolean(row?.protected),
+        webUrl: asString(row?.webUrl).trim(),
+        commitId: asString(row?.commit?.id).trim(),
+        commitTitle: asString(row?.commit?.title || row?.commit?.message),
+        committedDate: time(row?.commit?.committedDate || row?.commit?.authoredDate),
+      }))
+      .filter(item => item.name)
     return {
-      repositoryId: String(repositoryId),
-      items,
+      organizationId: ctx.selectedOrganizationId,
+      repositoryId: asString(repositoryId).trim(),
+      search: asString(search).trim(),
       page: effectivePage,
       pageSize: effectivePageSize,
-      hasMore,
-      nextPage: hasMore ? effectivePage + 1 : null,
-      totalCount: total !== null ? total : (!hasMore && effectivePage === 1 ? items.length : null),
+      items,
+      hasMore: hasNextPage(result.response, rawRows, effectivePage, effectivePageSize),
+    }
+  }
+
+  async function listLabels({
+    token,
+    organizationId = '',
+    spaceId,
+    page = 1,
+    pageSize = 100,
+    signal,
+  } = {}) {
+    const missing = missingFields([{ label: '项目', param: 'spaceId', value: spaceId }])
+    if (missing) throw missing
+    const effectivePage = cleanPositiveInt(page, 1, 10000)
+    const effectivePageSize = cleanPositiveInt(pageSize, 100, 100)
+    const ctx = await resolveContext({ token, organizationId, signal })
+    if (!ctx.selectedOrganizationId) {
+      throw new CodeupError('bad-request', '当前账号没有可用的云效组织，无法查询项目标签。')
+    }
+    const params = new URLSearchParams({
+      page: String(effectivePage),
+      perPage: String(effectivePageSize),
+    })
+    const result = await request(
+      ctx.accessToken,
+      `/oapi/v1/projex/organizations/${encodeURIComponent(ctx.selectedOrganizationId)}/projects/${encodeURIComponent(asString(spaceId).trim())}/labels?${params.toString()}`,
+      { signal },
+    )
+    const rawRows = arrayBody(result)
+    const items = rawRows
+      .map(row => ({
+        id: asString(row?.id).trim(),
+        name: asString(row?.name).trim(),
+        color: asString(row?.color).trim(),
+      }))
+      .filter(item => item.id)
+    return {
+      organizationId: ctx.selectedOrganizationId,
+      spaceId: asString(spaceId).trim(),
+      page: effectivePage,
+      pageSize: effectivePageSize,
+      items,
+      hasMore: hasNextPage(result.response, rawRows, effectivePage, effectivePageSize),
+    }
+  }
+  // DSH 兼容包装：旧的分支关联 RPC 统一走新的代码资源关联 API。
+  async function listLinkedBranches({ token, organizationId = '', issueId, signal } = {}) {
+    const result = await listCodeRelations({
+      token, organizationId, workitemId: issueId, categories: ['codeupBranch'], signal,
+    })
+    return {
+      items: result.records.map(record => ({
+        relationRecordId: record.relationRecordId,
+        branchName: record.businessId,
+        repositoryId: record.projectId,
+        url: record.url,
+        creator: record.creator,
+        gmtCreate: record.gmtCreate,
+      })),
     }
   }
 
   async function linkBranch({
-    token, organizationId, issueId, repositoryId, branchName, title = '', url = '', signal,
+    token, organizationId = '', issueId, repositoryId, branchName, title = '', url = '', signal,
   } = {}) {
-    const accessToken = cleanToken(token)
-    const org = encodeURIComponent(required(organizationId, 'organizationId'))
-    const issue = encodeURIComponent(required(issueId, 'issueId'))
-    const projectId = required(repositoryId, 'repositoryId')
-    const name = required(branchName, 'branchName')
-    if (/[\r\n]/.test(name)) throw new CodeupError('bad-request', '分支名称无效。')
-    const body = {
+    const result = await linkCodeRelation({
+      token,
+      organizationId,
+      workitemId: issueId,
       category: 'codeupBranch',
-      projectId,
-      branchName: name,
-      title: asString(title).trim() || name,
-    }
-    const linkUrl = asString(url).trim()
-    if (linkUrl) body.url = linkUrl
-    const result = await request(
-      accessToken,
-      `/oapi/v1/projex/organizations/${org}/workitems/${issue}/extRelationRecords`,
-      { method: 'POST', body, signal },
-    )
-    const data = result.data && typeof result.data === 'object' && !Array.isArray(result.data) ? result.data : {}
-    const relationRecordId = asString(data.id ?? data.relationRecordId).trim()
-    return { relationRecordId }
+      projectId: repositoryId,
+      branchName,
+      title,
+      url,
+      signal,
+    })
+    return { relationRecordId: result.id }
   }
 
-  async function unlinkBranch({ token, organizationId, issueId, relationRecordId, signal } = {}) {
-    const accessToken = cleanToken(token)
-    const org = encodeURIComponent(required(organizationId, 'organizationId'))
-    const issue = encodeURIComponent(required(issueId, 'issueId'))
-    const record = encodeURIComponent(required(relationRecordId, 'relationRecordId'))
-    const result = await request(
-      accessToken,
-      `/oapi/v1/projex/organizations/${org}/workitems/${issue}/extRelationRecords/${record}`,
-      { method: 'DELETE', signal },
-    )
-    return { removed: result.data !== false }
+  async function unlinkBranch({ token, organizationId = '', issueId, relationRecordId, signal } = {}) {
+    await unlinkCodeRelation({ token, organizationId, workitemId: issueId, relationRecordId, signal })
+    return { removed: true }
   }
 
-  return { load, count, detail, searchWorkitems, repositories, listRepositories, repository, listPullRequests, pullRequestDetail, listBranches, listLinkedBranches, linkBranch, unlinkBranch }
+  return {
+    load,
+    count,
+    detail,
+    searchWorkitems,
+    repositories,
+    listRepositories,
+    repository,
+    listPullRequests,
+    pullRequestDetail,
+    resolveContext,
+    listProjects,
+    workitemTypes,
+    workitemTypeFields,
+    workitemWorkflow,
+    createWorkitem,
+    updateWorkitem,
+    listCodeRelations,
+    linkCodeRelation,
+    unlinkCodeRelation,
+    createChangeRequest,
+    listBranches,
+    listProjectMembers,
+    listLabels,
+    listLinkedBranches,
+    linkBranch,
+    unlinkBranch,
+  }
 }

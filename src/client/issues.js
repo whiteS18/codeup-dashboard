@@ -9,9 +9,87 @@
       )
     }
 
-    function IssueDetailPane({ t, rpc, platform, accountId, organizationId, issue, onOpenReviewHandoff }) {
+    const STANDARD_DETAIL_FIELD_LABELS = new Set(['负责人', '创建人', '参与人', '抄送', '工作项类型', '所属项目', '更新时间'])
+
+    function detailFieldLabelText(field) {
+      return String(field?.fieldName || field?.fieldLabel || field?.name || field?.fieldId || field?.id || '').trim()
+    }
+
+    function detailFieldDisplayValues(field) {
+      const values = Array.isArray(field?.values) ? field.values : []
+      const fromValues = values.map(item => (typeof item === 'string' ? item : (item?.displayValue || item?.identifier || ''))).filter(Boolean)
+      if (fromValues.length > 0) return fromValues
+      const fromDisplay = Array.isArray(field?.displayValues) ? field.displayValues.filter(Boolean) : []
+      return fromDisplay.length > 0 ? fromDisplay : (field?.displayValue ? [String(field.displayValue)] : [])
+    }
+
+    function isPlannedStartField(field) {
+      return String(field?.fieldId || field?.id || '').trim() === '79' || /计划开始/.test(detailFieldLabelText(field))
+    }
+
+    function isPlannedEndField(field) {
+      return String(field?.fieldId || field?.id || '').trim() === '80' || /计划(完成|结束)/.test(detailFieldLabelText(field))
+    }
+
+    function formatPlannedDateText(text) {
+      const value = String(text || '').trim()
+      const match = value.match(/^(\d{4}-\d{2}-\d{2})(?:[ T]\d{2}:\d{2}(?::\d{2})?)?$/)
+      return match ? match[1] : value
+    }
+
+    function plannedDetailEntry(detail, matcher, fallbackLabel) {
+      const fields = Array.isArray(detail?.customFieldValues) ? detail.customFieldValues : []
+      const field = fields.find(candidate => candidate && matcher(candidate))
+      const label = field ? (detailFieldLabelText(field) || fallbackLabel) : fallbackLabel
+      const values = field ? detailFieldDisplayValues(field) : []
+      return { label, value: values.length > 0 ? formatPlannedDateText(values.join('、')) : '—' }
+    }
+
+    function detailCustomFieldEntries(detail) {
+      const fields = Array.isArray(detail?.customFieldValues) ? detail.customFieldValues : []
+      return fields
+        .map(field => {
+          const label = detailFieldLabelText(field)
+          if (!label || STANDARD_DETAIL_FIELD_LABELS.has(label) || isPlannedStartField(field) || isPlannedEndField(field)) return null
+          const values = detailFieldDisplayValues(field)
+          if (values.length === 0) return null
+          return { label, value: values.join('、') }
+        })
+        .filter(Boolean)
+    }
+
+    function detailMetaRows(t, platform, detail, issue) {
+      const statusName = detail?.status?.name || detail?.status?.displayName || detail?.statusName || issue?.statusName || '—'
+      const labels = Array.isArray(detail?.labels) ? detail.labels : []
+      const plannedStart = plannedDetailEntry(detail, isPlannedStartField, t('plannedStartLabel'))
+      const plannedEnd = plannedDetailEntry(detail, isPlannedEndField, t('plannedEndLabel'))
+      return [
+        { label: platform === 'github' ? t('repository') : t('project'), value: detail?.space?.name || issue?.space?.name || '—' },
+        { label: t('type'), value: detail?.workitemType?.name || detail?.categoryId || '—' },
+        { label: t('status'), value: statusName },
+        { label: t('assignedTo'), value: detail?.assignedTo?.name || '—' },
+        { label: t('participants'), value: displayNames(detail?.participants || []) },
+        { label: t('trackers'), value: displayNames(detail?.trackers || []) },
+        { label: t('creator'), value: detail?.creator?.name || '—' },
+        labels.length > 0 && { label: t('labels'), value: displayNames(labels) },
+        { label: plannedStart.label, value: plannedStart.value },
+        { label: plannedEnd.label, value: plannedEnd.value },
+        { label: t('createdAt'), value: formatDate(detail?.gmtCreate) },
+        { label: t('updatedAt'), value: formatDate(detail?.gmtModified) },
+      ].filter(row => row && row.value !== undefined)
+    }
+
+    function IssueDetailPane({
+      t, rpc, platform, accountId, organizationId, issue, onOpenReviewHandoff, onStartOrContinue, onWorkItemSaved, projects, defaultProjectId,
+    }) {
       const [state, setState] = React.useState({ status: 'loading', detail: null, error: '' })
       const [copiedLink, setCopiedLink] = React.useState('')
+      const [reloadKey, setReloadKey] = React.useState(0)
+      const [relationsState, setRelationsState] = React.useState({ status: 'idle', records: [], repos: [], error: '' })
+      const [editOpen, setEditOpen] = React.useState(false)
+      const [notice, setNotice] = React.useState('')
+      const [unlinkTarget, setUnlinkTarget] = React.useState(null)
+      const [unlinkBusy, setUnlinkBusy] = React.useState(false)
       const issueId = issue?.id || ''
 
       React.useEffect(() => {
@@ -33,22 +111,46 @@
           setState({ status: 'error', detail: null, error: message })
         })
         return () => { controller.abort() }
-      }, [rpc, accountId, organizationId, issueId, t])
+      }, [rpc, accountId, organizationId, issueId, reloadKey, t])
+
+      React.useEffect(() => {
+        if (!issueId || platform !== 'codeup') {
+          setRelationsState({ status: 'idle', records: [], repos: [], error: '' })
+          return
+        }
+        const controller = new AbortController()
+        setRelationsState(previous => ({ ...previous, status: 'loading', error: '' }))
+        const base = { accountId, organizationId }
+        void Promise.all([
+          callRpc(rpc, 'listCodeRelations', { ...base, workitemId: issueId }, controller.signal),
+          callRpc(rpc, 'getWorkItemRepositories', { ...base, issueId }, controller.signal).catch(() => null),
+        ]).then(([relations, repoData]) => {
+          if (controller.signal.aborted) return
+          setRelationsState({
+            status: 'ready',
+            records: Array.isArray(relations?.records) ? relations.records : [],
+            repos: Array.isArray(repoData?.repositories) ? repoData.repositories : [],
+            error: '',
+          })
+        }).catch(error => {
+          if (controller.signal.aborted) return
+          setRelationsState({ status: 'error', records: [], repos: [], error: error?.message || t('relationLoadError') })
+        })
+        return () => { controller.abort() }
+      }, [rpc, platform, accountId, organizationId, issueId, reloadKey, t])
 
       if (!issue) {
         return h('div', { className: `${CN}__detailEmpty` }, t('selectIssuePrompt'))
       }
 
       const detail = state.detail || issue
-      const statusName = detail.status?.name || detail.status?.displayName || detail.statusName || '—'
-      const statusClass = workitemStageMeta({ statusStageId: detail.statusStageId || issue.statusStageId }).badgeClass
       const relations = Array.isArray(issue.relations) ? issue.relations : []
       const typeBadge = workitemTypeBadge(t, detail) || workitemTypeBadge(t, issue)
-      const fields = state.detail?.customFieldValues ?? []
-      const labels = Array.isArray(detail.labels) ? detail.labels : []
+      const fields = detailCustomFieldEntries(detail)
       const externalLink = issueExternalLink(t, platform, issue, detail)
       const linkAddress = externalLink?.href || ''
       const linkCopied = Boolean(linkAddress) && copiedLink === linkAddress
+      const actionKind = workitemStageMeta({ statusStageId: detail.statusStageId || issue.statusStageId }).action
       const onCopyLink = () => {
         if (!linkAddress) return
         void copyText(linkAddress).then(() => {
@@ -56,17 +158,58 @@
           setTimeout(() => setCopiedLink(current => (current === linkAddress ? '' : current)), 1600)
         }).catch(() => {})
       }
+      const reloadDetail = () => {
+        setNotice('')
+        setReloadKey(value => value + 1)
+      }
+      const handleSaved = (saved) => {
+        setEditOpen(false)
+        setNotice(saved?.warning || '')
+        setReloadKey(value => value + 1)
+        onWorkItemSaved?.(saved)
+      }
+      const confirmUnlink = () => {
+        const target = unlinkTarget
+        const relationId = relationRecordId(target)
+        if (!target || !relationId || unlinkBusy) return
+        setUnlinkBusy(true)
+        void callRpc(rpc, 'updateWorkitem', {
+          accountId, organizationId, workitemId: issueId, removeRelationIds: [relationId],
+        }).then(result => {
+          setUnlinkBusy(false)
+          setUnlinkTarget(null)
+          setNotice(result?.warning || '')
+          setReloadKey(value => value + 1)
+        }).catch(error => {
+          setUnlinkBusy(false)
+          setUnlinkTarget(null)
+          setNotice(`${t('relationUnlinkError')} ${error?.message || ''}`.trim())
+        })
+      }
+      const unlinkFooter = [
+        h('button', { key: 'cancel', type: 'button', className: `${CN}__button`, disabled: unlinkBusy, onClick: () => setUnlinkTarget(null) }, t('cancel')),
+        h('button', { key: 'confirm', type: 'button', className: `${CN}__button ${CN}__buttonDanger`, 'data-action': 'confirm-unlink-code-relation', disabled: unlinkBusy, onClick: confirmUnlink },
+          unlinkBusy ? t('loading') : t('relationUnlinkSubmit')),
+      ]
+      const metaRows = detailMetaRows(t, platform, detail, issue)
+      const canEdit = platform === 'codeup' && state.status === 'ready'
 
       return h('div', { className: `${CN}__detailScroll` },
         h('div', { className: `${CN}__detailHeader` },
           h('div', { className: `${CN}__detailHeaderMeta` },
             h('span', { className: `${CN}__issueSerial` }, detail.serialNumber || issue.serialNumber || issue.id),
             typeBadge && h('span', { className: `${CN}__issueBadge ${typeBadge.className}`.trim() }, typeBadge.label),
-            h('span', { className: `${CN}__issueBadge ${statusClass}`.trim() }, statusName),
+            h('span', { className: `${CN}__issueBadge ${workitemStageMeta({ statusStageId: detail.statusStageId || issue.statusStageId }).badgeClass}`.trim() }, detail.status?.name || detail.status?.displayName || detail.statusName || '—'),
             relations.includes('assigned') && h('span', { className: `${CN}__issueBadge ${CN}__issueBadgeRelation` }, t('relationAssigned')),
             relations.includes('participant') && h('span', { className: `${CN}__issueBadge ${CN}__issueBadgeRelation` }, t('relationParticipant')),
           ),
           h('div', { className: `${CN}__detailHeaderActions` },
+            actionKind && typeof onStartOrContinue === 'function' && h('button', {
+              type: 'button', className: `${CN}__button ${CN}__buttonPrimary`,
+              'data-action': actionKind,
+              disabled: state.status === 'loading',
+              onClick: () => onStartOrContinue(detail, actionKind),
+            }, actionKind === 'start' ? t('actionStart') : t('actionContinue')),
             externalLink && h('a', {
               className: `${CN}__openLink`, href: externalLink.href, target: '_blank',
               rel: 'noopener noreferrer',
@@ -78,34 +221,27 @@
               onClick: () => onOpenReviewHandoff(issue, detail),
             }, t('reviewHandoffAction')),
             h('button', {
-              type: 'button',
-              className: `${CN}__button`,
-              'data-action': 'copy-issue-link',
-              disabled: !linkAddress,
-              onClick: onCopyLink,
+              type: 'button', className: `${CN}__button`,
+              'data-action': 'copy-issue-link', disabled: !linkAddress, onClick: onCopyLink,
             }, h(CopyIcon), linkCopied ? t('copied') : t('issueCopyLink')),
+            canEdit && h('button', {
+              type: 'button', className: `${CN}__button`, 'data-action': 'open-edit-workitem',
+              disabled: state.status === 'loading' || relationsState.status === 'loading', onClick: () => setEditOpen(true),
+            }, t('editWorkItemAction')),
+            canEdit && h('button', {
+              type: 'button', className: `${CN}__button`, 'data-action': 'reload-workitem-detail',
+              disabled: state.status === 'loading', onClick: reloadDetail,
+            }, h(RefreshIcon), t('refreshDetailAction')),
           ),
         ),
         h('h3', { className: `${CN}__detailTitle` }, detail.title || detail.subject || issue.title || issue.id),
         state.status === 'loading' && h('p', { className: `${CN}__status`, role: 'status' }, t('detailLoading')),
         state.status === 'error' && h('p', { className: `${CN}__error`, role: 'alert' }, state.error),
+        notice && h('p', { className: `${CN}__warning`, role: 'status', 'data-role': 'workitem-save-warning' }, notice),
         state.status === 'ready' && h('div', { className: `${CN}__detailBody` },
-          h('dl', { className: `${CN}__detailGrid` },
-            h(DetailRow, { label: platform === 'github' ? t('repository') : t('project'), value: detail.space?.name || issue.space?.name }),
-            h(DetailRow, { label: t('type'), value: detail.workitemType?.name || detail.categoryId }),
-            h(DetailRow, { label: t('status'), value: statusName }),
-            h(DetailRow, { label: t('assignedTo'), value: detail.assignedTo?.name }),
-            h(DetailRow, { label: t('participants'), value: displayNames(detail.participants) }),
-            h(DetailRow, { label: t('creator'), value: detail.creator?.name }),
-            labels.length > 0 && h(DetailRow, { label: t('labels'), value: displayNames(labels) }),
-            h(DetailRow, { label: t('createdAt'), value: formatDate(detail.gmtCreate) }),
-            h(DetailRow, { label: t('updatedAt'), value: formatDate(detail.gmtModified) }),
-          ),
-          platform === 'codeup' && h(BranchLinkSection, {
-            key: `${issueId}:branches`,
-            t, rpc, accountId, organizationId, issueId,
-            issueLabel: detail.serialNumber || issue.serialNumber || issueId,
-          }),
+          h('dl', { className: `${CN}__detailGrid` }, metaRows.map((row, index) =>
+            h(DetailRow, { key: `${row.label}-${index}`, label: row.label, value: row.value }))),
+          platform === 'codeup' && h(CodeRelationsPanel, { t, state: relationsState, onRemove: record => setUnlinkTarget(record) }),
           h('section', { className: `${CN}__descriptionSection`, 'aria-label': t('description') },
             h('h4', null, t('description')),
             h(MarkdownDescription, { t, detail }),
@@ -113,13 +249,18 @@
           fields.length > 0 && h('section', { className: `${CN}__customFields`, 'aria-label': t('otherFields') },
             h('h4', null, t('otherFields')),
             h('dl', { className: `${CN}__detailGrid` }, fields.map((field, index) =>
-              h(DetailRow, {
-                key: field.id || field.fieldId || `${field.name || field.fieldName}-${index}`,
-                label: field.name || field.fieldName || field.id || field.fieldId,
-                value: displayFieldValue(field),
-              }))),
+              h(DetailRow, { key: `${field.label}-${index}`, label: field.label, value: field.value }))),
           ),
         ),
+        unlinkTarget && h(DialogModal, {
+          open: true, title: t('relationUnlinkTitle'), closeLabel: t('close'),
+          onClose: unlinkBusy ? () => {} : () => setUnlinkTarget(null), footer: unlinkFooter,
+        }, h('p', { className: `${CN}__status` }, t('relationUnlinkConfirm'))),
+        editOpen && h(WorkItemFormModal, {
+          t, rpc, accountId, organizationId, platform, mode: 'edit',
+          issue, detail, relations: relationsState.records, projects, defaultProjectId,
+          onClose: () => setEditOpen(false), onSaved: handleSaved,
+        }),
       )
     }
 
@@ -160,6 +301,7 @@
           ),
           h('div', { className: `${CN}__issueMeta` },
             h('span', null, issue.project?.name || issue.space?.name || '—'),
+            issue.assignedTo?.name && h('span', null, issue.assignedTo.name),
             h('span', null, formatDate(issue.gmtModified)),
           ),
         ),
@@ -728,6 +870,13 @@
         verifyResult: null,
         error: '',
       })
+      const [scope, setScope] = React.useState('related')
+      const [keywordDraft, setKeywordDraft] = React.useState('')
+      const [keyword, setKeyword] = React.useState('')
+      const [createOpen, setCreateOpen] = React.useState(false)
+      const [pendingSelectId, setPendingSelectId] = React.useState('')
+      const pendingSelectRef = React.useRef('')
+      pendingSelectRef.current = pendingSelectId || pendingSelectRef.current
       const sentinelRef = React.useRef(null)
       const loadMoreControllerRef = React.useRef(null)
       const countControllerRef = React.useRef(null)
@@ -742,7 +891,7 @@
 
       React.useEffect(() => {
         if (!canLoad) return
-        const queryKey = `${account.id}\0${organizationId}\0${projectId}\0${reload}`
+        const queryKey = `${account.id}\0${organizationId}\0${projectId}\0${scope}\0${keyword}\0${reload}`
         queryKeyRef.current = queryKey
         loadMoreControllerRef.current?.abort()
         loadMoreControllerRef.current = null
@@ -763,12 +912,18 @@
           accountId: account.id,
           organizationId,
           projectId,
+          scope,
+          keyword,
           pageSize: WORKITEM_PAGE_SIZE,
         }, controller.signal).then(data => {
           if (controller.signal.aborted || queryKeyRef.current !== queryKey) return
           const loadedItems = data?.items ?? []
           const firstId = loadedItems[0]?.id ?? null
-          setSelectedIssueId(firstId)
+          const pendingId = pendingSelectRef.current
+          const targetItem = pendingId ? loadedItems.find(item => item.id === pendingId) : null
+          pendingSelectRef.current = ''
+          if (pendingId) setPendingSelectId('')
+          setSelectedIssueId(targetItem ? targetItem.id : firstId)
           setState({ status: 'ready', data, error: '', loadingMore: false, loadMoreError: '' })
 
           const hasMore = Boolean(data?.hasMore && data?.nextCursor)
@@ -784,7 +939,7 @@
               accountId: account.id,
               organizationId: organizationId || data?.selectedOrganizationId || '',
               projectId: projectId || data?.selectedProjectId || 'all',
-              scope: 'all',
+              scope,
             }, countController.signal).then(countData => {
               if (countController.signal.aborted || queryKeyRef.current !== queryKey) return
               setCountState({
@@ -818,7 +973,7 @@
           countControllerRef.current = null
           loadingMoreRef.current = false
         }
-      }, [rpc, account.id, account.platform, canLoad, organizationId, projectId, reload, t])
+      }, [rpc, account.id, account.platform, canLoad, organizationId, projectId, scope, keyword, reload, t])
 
       const data = state.data
       const loading = state.status === 'loading'
@@ -851,6 +1006,8 @@
           accountId: account.id,
           organizationId: selectedOrganizationId,
           projectId: selectedProjectId,
+          scope,
+          keyword,
           pageSize: WORKITEM_PAGE_SIZE,
           cursor,
         }, controller.signal).then(nextData => {
@@ -895,7 +1052,7 @@
             : (error.message || (isGitHub ? t('loadMoreGithubError') : t('loadMoreError')))
           setState(previous => ({ ...previous, loadingMore: false, loadMoreError: message }))
         })
-      }, [canLoad, state.status, state.data, rpc, account.id, selectedOrganizationId, selectedProjectId, t])
+      }, [canLoad, state.status, state.data, rpc, account.id, selectedOrganizationId, selectedProjectId, scope, keyword, t])
 
       React.useEffect(() => {
         if (!hasMore || loading || loadingMore || loadMoreError) return
@@ -1758,11 +1915,35 @@
         countTruncated: countState.truncated || Boolean(data?.truncated),
         unitLabel: isGitHub ? t('githubIssueCount') : t('issueCount'),
       })
+      const scopeOptions = [
+        { value: 'related', label: t('scopeRelated') },
+        { value: 'all', label: t('scopeAll') },
+        { value: 'assigned', label: t('scopeAssigned') },
+        { value: 'participant', label: t('scopeParticipant') },
+      ]
+      const applyKeyword = () => setKeyword(String(keywordDraft || '').trim())
+      const handleWorkItemSaved = (saved) => {
+        const targetId = String(saved?.createdId || '').trim()
+        if (targetId) {
+          pendingSelectRef.current = targetId
+          setPendingSelectId(targetId)
+        }
+        setReload(value => value + 1)
+      }
 
       return h('section', { className: `${CN}__issues`, 'aria-label': isGitHub ? t('githubIssues') : t('issues'), 'aria-busy': loading || loadingMore },
         h('div', { className: `${CN}__issueToolbar` },
           h('div', { className: `${CN}__issueToolbarLeft` }, accountTools),
           h('div', { className: `${CN}__issueToolbarRight` },
+            !isGitHub && h('div', { className: `${CN}__scopeGroup`, role: 'group', 'aria-label': t('workitemScopeLabel') },
+              scopeOptions.map(option => h('button', {
+                key: option.value, type: 'button',
+                className: `${CN}__scopeButton${scope === option.value ? ' is-active' : ''}`,
+                'data-action': 'set-scope', 'data-scope': option.value,
+                'aria-pressed': scope === option.value,
+                disabled: loading,
+                onClick: () => setScope(option.value),
+              }, option.label))),
             data && h(NativeSelect, {
               className: `${CN}__filterSelect`,
               value: selectedOrganizationId,
@@ -1781,6 +1962,22 @@
               placeholder: isGitHub ? t('allRepositories') : t('allProjects'),
               onChange: nextProject => setProjectId(nextProject),
             }),
+            !isGitHub && h('input', {
+              type: 'search', className: `${CN}__textInput ${CN}__keywordInput`,
+              'data-role': 'workitem-keyword-input', 'aria-label': t('keywordPlaceholder'),
+              placeholder: t('keywordPlaceholder'), value: keywordDraft,
+              disabled: loading,
+              onChange: event => setKeywordDraft(event.target.value),
+              onKeyDown: event => { if (event.key === 'Enter') { event.preventDefault(); applyKeyword() } },
+            }),
+            !isGitHub && h('button', {
+              type: 'button', className: `${CN}__button`, 'data-action': 'search-items',
+              disabled: loading, onClick: applyKeyword,
+            }, t('searchAction')),
+            !isGitHub && h('button', {
+              type: 'button', className: `${CN}__button ${CN}__buttonPrimary`, 'data-action': 'open-create-workitem',
+              onClick: () => setCreateOpen(true),
+            }, h(PlusIcon), t('createWorkItemAction')),
             h('button', {
               type: 'button', className: `${CN}__button`, disabled: loading,
               onClick: () => setReload(value => value + 1),
@@ -1853,9 +2050,19 @@
               organizationId: activeIssue?.organizationId || data?.selectedOrganizationId || selectedOrganizationId,
               issue: activeIssue,
               onOpenReviewHandoff: openReviewHandoff,
+              onStartOrContinue: startCloneRepos,
+              onWorkItemSaved: handleWorkItemSaved,
+              projects,
+              defaultProjectId: selectedProjectId !== 'all' ? selectedProjectId : '',
             }),
           ),
         ),
+        createOpen && h(WorkItemFormModal, {
+          t, rpc, accountId: account.id, organizationId: selectedOrganizationId || data?.selectedOrganizationId || '',
+          platform: account.platform, mode: 'create', issue: null, detail: null, relations: [],
+          projects, defaultProjectId: selectedProjectId !== 'all' ? selectedProjectId : (projects[0]?.id || ''),
+          onClose: () => setCreateOpen(false), onSaved: handleWorkItemSaved,
+        }),
         h(TaskCloneModal, {
           t,
           platform: account.platform,

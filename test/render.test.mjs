@@ -85,7 +85,7 @@ const zhDict = {
   branchLinkBranchMore: '仅列出前 100 个分支，可搜索缩小范围。',
   branchLinkSubmitting: '正在关联分支…',
   branchLinkSubmit: '关联到当前工作项',
-  issues: 'Codeup 工作项', githubIssues: 'GitHub Issues', scopeAll: '我负责或参与',
+  issues: 'Codeup 工作项', githubIssues: 'GitHub Issues', scopeAll: '全部工作项',
   organization: '组织', owner: '所有者', allOwners: '全部所有者',
   project: '项目', repository: '仓库', allProjects: '全部项目', allRepositories: '全部仓库',
   refresh: '刷新', refreshing: '正在刷新…',
@@ -246,6 +246,112 @@ const zhDict = {
   reviewVerifyTitle: '校验评审报告（HEAD 与只读一致性）',
   reviewVerifyPlaceholder: '粘贴独立评审输出的四级结论报告…',
   reviewVerifyBtn: '校验报告并更新状态',
+  assignedToLabel: '负责人',
+  participantsLabel: '参与人',
+  trackersLabel: '抄送',
+  trackers: '抄送',
+  createWorkItemAction: '新建工作项',
+  createWorkItemSubmit: '创建',
+  createWorkItemTitle: '新建工作项',
+  editWorkItemAction: '编辑工作项',
+  editWorkItemTitle: '编辑工作项',
+  workitemBasicSection: '基本信息',
+  workitemMetaHint: '除项目、类型、创建人和时间戳外，其余元信息可编辑并与详情面板保持一致。',
+  labelsLoading: '正在读取项目标签…',
+  labelsLoadError: '读取项目标签失败：',
+  labelsSelectPlaceholder: '搜索并选择标签',
+  workitemFieldsUnavailable: '缺少项目或工作项类型，无法读取字段配置。',
+  workitemFieldsLoadError: '读取工作项字段配置失败：',
+  customFieldsLoading: '正在读取字段配置…',
+  workitemPeopleSection: '人员',
+  editWorkItemIntroHint: '修改保存后将同步到云效，并刷新当前工作项。',
+  createWorkItemIntroHint: '填写工作项信息并将同步到云效；标题为必填项，代码关联可选。',
+  relationExistingTitle: '已关联代码',
+  relationAddTitle: '新增代码关联',
+  refreshDetailAction: '刷新详情',
+  defaultTypeSuffix: '（默认）',
+  descriptionMarkdown: '描述（Markdown）',
+  descriptionOptional: '描述（可选）',
+  descriptionPlaceholder: '输入工作项描述',
+  keywordPlaceholder: '按标题或编号搜索',
+  searchAction: '查询',
+  workitemScopeLabel: '工作项范围',
+  scopeRelated: '与我有关',
+  scopeAll: '全部工作项',
+  scopeAssigned: '我负责',
+  scopeParticipant: '我参与',
+  plannedStartLabel: '计划开始时间',
+  plannedEndLabel: '计划完成时间',
+  subjectLabel: '标题',
+  subjectPlaceholder: '输入工作项标题',
+  missingFields: '缺少：',
+  workitemCategoryLabel: '工作项大类',
+  workitemTypesLoading: '正在读取项目工作项类型…',
+  workitemTypesLoadError: '加载工作项类型失败：',
+  workflowStatusesLoadError: '加载工作流状态失败：',
+  workitemCreateError: '创建工作项失败，请重试。',
+  workitemUpdateError: '保存工作项失败，请重试。',
+  membersLoading: '正在加载项目成员…',
+  membersAvailable: '可选项目成员',
+  membersLoadError: '加载项目成员失败：',
+  pickerNoMatch: '无匹配项目成员',
+  pickerUseTypedId: '使用输入的用户 ID：',
+  pickerSearchPlaceholder: '搜索姓名并选择',
+  pickerParticipantsPlaceholder: '搜索并添加参与人',
+  pickerTrackersPlaceholder: '搜索并添加抄送人',
+  remove: '移除',
+  relationsSection: '关联代码资源',
+  relationLoading: '正在读取关联代码…',
+  relationLoadError: '读取关联代码失败：',
+  relationEmpty: '暂无关联代码资源，可在「编辑工作项」中添加分支、提交或合并请求关联。',
+  relationCategoryLabel: '关联类型',
+  relationCategoryBranch: '分支',
+  relationCategoryCommit: '提交',
+  relationCategoryMergeRequest: '合并请求',
+  relationIdentifierBranch: '分支名',
+  relationIdentifierCommit: '提交 SHA',
+  relationIdentifierMergeRequest: '合并请求局部 ID',
+  relationOpenResource: '打开',
+  relationOpenRepo: '打开仓库',
+  relationCreator: '关联人',
+  relationPendingRemove: '保存后解除',
+  relationRemove: '解除',
+  relationUndoRemove: '撤销',
+  unknownRepository: '未知代码库',
+  relationSelectRepo: '请选择代码库',
+  relationReposLoading: '正在加载代码库…',
+  relationReposError: '加载代码库失败：',
+  relationSelectBranch: '请选择分支',
+  relationBranchesLoading: '加载分支中…',
+  relationBranchesError: '加载分支失败：',
+  relationDefaultBranchSuffix: '（默认）',
+  relationBranchesHasMore: '仅显示前 100 个分支。',
+  relationEntryLabel: '代码关联',
+  relationRemoveRow: '移除',
+  relationAddRow: '＋ 添加代码关联',
+  relationTitleLabel: '资源标题（可选）',
+  relationTitlePlaceholder: '例如：feat/login',
+  relationUrlLabel: '直达链接（可选）',
+  relationEditorHint: '云效不支持直接把“仓库”作为外部资源关联；这里通过关联仓库下的分支、提交或合并请求建立工作项与仓库的关联，可添加多条关联多个仓库。',
+  relationExistingEmpty: '当前没有已关联的代码资源。',
+  relationValidationFailed: '代码关联校验失败：',
+  relationUnlinkTitle: '解除代码关联',
+  relationUnlinkConfirm: '确认解除该工作项的这条代码关联吗？解除后该工作项将不再与该代码资源关联。',
+  relationUnlinkSubmit: '解除关联',
+  relationUnlinkError: '解除代码关联失败：',
+  prCreateAction: '新建合并请求',
+  prCreateTitle: '新建合并请求',
+  prCreateSubmit: '创建',
+  prCreating: '正在创建…',
+  prCreateError: '创建合并请求失败，请重试。',
+  prTitleLabel: '标题',
+  prTitlePlaceholder: '合并请求标题',
+  prSourceBranch: '源分支',
+  prTargetBranch: '目标分支',
+  prWorkItemsLabel: '关联工作项 ID（可选）',
+  prWorkItemsPlaceholder: '逗号分隔的工作项 ID',
+  prReviewersLabel: '评审人用户 ID（可选）',
+  prReviewersPlaceholder: '逗号分隔的用户 ID',
 }
 
 const source = await readFile(new URL('../dist/client.js', import.meta.url), 'utf8')
@@ -1591,9 +1697,9 @@ test('clicking Start or Continue selects the issue and triggers cloneRepos RPC',
   assert.equal(stateSlots[3], 'issue-continue')
   assert.equal(stateSlots[6].status, 'idle')
   assert.deepEqual(JSON.parse(JSON.stringify(createdWorkspaces)), [
-    // The session workspace opens once at the shared agents-home root so
+    // The session workspace opens once at the shared agent-home root so
     // workspace-level rules apply; the worktree path stays inside the prompt.
-    { path: '/Users/tester/project' },
+    { path: '/Users/tester/agent-home' },
   ])
   assert.deepEqual(openedWorkspaces, ['ws-1'])
   assert.equal(sessionCalls.create.length, 1)
@@ -2036,7 +2142,7 @@ test('RepoWorkbench clones selected repo, prompts to create workspace, and creat
   await new Promise(resolve => setTimeout(resolve, 25))
 
   assert.deepEqual(JSON.parse(JSON.stringify(createdWorkspaces)), [
-    { path: '/Users/tester/project' },
+    { path: '/Users/tester/agent-home' },
   ])
   assert.deepEqual(openedWorkspaces, ['ws-1'])
   assert.equal(stateSlots[6].status, 'idle')
@@ -2447,7 +2553,7 @@ test('clicking Start on an open PR clones its repository, opens workspace, and l
   await new Promise(resolve => setTimeout(resolve, 25))
 
   assert.deepEqual(JSON.parse(JSON.stringify(createdWorkspaces)), [
-    { path: '/Users/tester/project' },
+    { path: '/Users/tester/agent-home' },
   ])
   assert.deepEqual(openedWorkspaces, ['ws-1'])
   assert.deepEqual(JSON.parse(JSON.stringify(createdSessions)), [{ workspaceId: 'ws-1' }])
@@ -5905,34 +6011,278 @@ test('Codeup account forms offer Yunxiao browser sign-in while retaining the man
   assert.equal(githubRender.text.includes('云效网页登录'), false)
 })
 
-test('Codeup work item detail exposes the branch link section and loaded modal state', () => {
+test('Codeup work item detail shows trackers, planned dates, linked code resources, and quick actions', () => {
   const { render, form } = harness()
   form.snapshot = accountSnapshot()
-  const base = pageStates(issueData())
-  const closed = render(base)
-  assert.ok(closed.text.includes('关联分支'))
-  assert.ok(closed.text.includes('把当前工作项关联到代码库分支'))
-  assert.ok(closed.nodes.some(node => node.tag === 'button' && node.props['data-action'] === 'open-branch-link'))
-  assert.ok(closed.nodes.some(node => node.props?.['data-role'] === 'branch-link-section'))
-
-  const opened = render({ ...base, BranchLinkSection: [[true, () => {}]] })
-  assert.ok(opened.text.includes('已关联分支'))
-  assert.ok(opened.text.includes('添加关联分支'))
-  assert.ok(opened.text.includes('正在读取已关联分支…'))
-  assert.ok(opened.text.includes('正在读取代码库…'))
-  assert.ok(opened.nodes.some(node => node.tag === 'button' && node.props['data-action'] === 'link-branch'))
-
-  const modalQueue = [
-    [{ status: 'ready', items: [{ relationRecordId: 'rel-1', branchName: 'feature/x', repositoryId: '101', url: '' }], error: '' }, () => {}],
-    [{ status: 'ready', items: [{ id: '101', fullName: 'org-1/repo' }], hasMore: false, error: '' }, () => {}],
-    [{ status: 'ready', items: [{ name: 'feature/x', defaultBranch: false, webUrl: '' }], hasMore: false, error: '' }, () => {}],
-    ['', () => {}], ['', () => {}], ['101', () => {}], ['feature/x', () => {}], ['', () => {}], ['', () => {}], ['', () => {}],
+  const data = issueData()
+  const detail = makeIssue({
+    trackers: [{ id: 'u3', name: '王五' }],
+    customFieldValues: [
+      { fieldId: 'priority', fieldName: '优先级', values: [{ identifier: 'high', displayValue: '高' }] },
+      { fieldId: '79', fieldName: '计划开始时间', values: [{ displayValue: '2026-12-24 00:00:00' }] },
+      { fieldId: '80', fieldName: '计划完成时间', values: [{ displayValue: '2026-12-31 23:59:59' }] },
+    ],
+  })
+  const states = pageStates(data, { detailItem: detail })
+  states.IssueDetailPane = [
+    [{ status: 'ready', detail, error: '' }, () => {}],
+    ['', () => {}],
+    [0, () => {}],
+    [{
+      status: 'ready',
+      records: [{ relationRecordId: 'rel-1', category: 'codeupBranch', projectId: '101', businessId: 'feature/x', title: 'feat/x', url: 'https://codeup.aliyun.com/org-1/repo' }],
+      repos: [{ id: '101', fullName: 'org-1/repo', webUrl: 'https://codeup.aliyun.com/org-1/repo' }],
+      error: '',
+    }, () => {}],
+    [false, () => {}],
+    ['', () => {}],
   ]
-  const loaded = render({ ...base, BranchLinkSection: [[true, () => {}]], BranchLinkModal: modalQueue })
-  assert.ok(loaded.text.includes('feature/x'))
-  assert.ok(loaded.text.includes('org-1/repo'))
-  assert.ok(loaded.nodes.some(node => node.tag === 'button' && node.props['data-action'] === 'unlink-branch'))
-  const linkBtn = loaded.nodes.find(node => node.tag === 'button' && node.props['data-action'] === 'link-branch')
-  assert.ok(linkBtn)
-  assert.equal(linkBtn.props.disabled, false)
+  const { text: renderedText, nodes } = render(states)
+  for (const expected of ['王五', '抄送', '计划开始时间', '2026-12-24', '计划完成时间', '2026-12-31', '关联代码资源（1）', 'feature/x', '分支', '编辑工作项', '刷新详情']) {
+    assert.ok(renderedText.includes(expected), `missing rendered text: ${expected}`)
+  }
+  const actions = nodes.filter(node => node.tag === 'button').map(node => node.props?.['data-action'])
+  for (const action of ['continue', 'open-edit-workitem', 'reload-workitem-detail', 'review-handoff', 'copy-issue-link']) {
+    assert.ok(actions.includes(action), `missing quick action: ${action}`)
+  }
+})
+
+test('work item workbench supports scope, keyword search, create with relations, and edit with relation removal', async () => {
+  const calls = []
+  const baseIssue = makeIssue({ id: 'issue-1', subject: '原始工作项', title: '原始工作项' })
+  let items = [baseIssue]
+  let currentDetail = { ...baseIssue, trackers: [{ id: 'u2', name: '周冬伟' }] }
+  const rpc = {
+    async call(_channel, endpoint, payload) {
+      calls.push({ endpoint, payload })
+      if (endpoint === 'load') {
+        return { ok: true, value: issueData({ items: items.map(item => ({ ...item })), totalCount: items.length, hasMore: false, truncated: false }) }
+      }
+      if (endpoint === 'count') return { ok: true, value: { total: items.length, truncated: false } }
+      if (endpoint === 'detail') return { ok: true, value: { ...currentDetail } }
+      if (endpoint === 'listCodeRelations') {
+        return { ok: true, value: { records: [{ relationRecordId: 'rel-2', category: 'codeupBranch', projectId: '101', businessId: 'feature/x', title: 'feat/x' }] } }
+      }
+      if (endpoint === 'getWorkItemRepositories') {
+        return { ok: true, value: { repositories: [{ id: '101', fullName: 'org-1/repo', webUrl: 'https://codeup.aliyun.com/org-1/repo' }] } }
+      }
+      if (endpoint === 'listRepos') {
+        return { ok: true, value: { items: [{ id: '101', fullName: 'org-1/repo' }, { id: '102', fullName: 'org-1/other' }], hasMore: false } }
+      }
+      if (endpoint === 'listProjectMembers') {
+        return { ok: true, value: { items: [{ userId: 'u1', userName: '宋传伟', roleName: '开发' }, { userId: 'u9', userName: '王五', roleName: '测试' }] } }
+      }
+      if (endpoint === 'listWorkitemTypes') {
+        return { ok: true, value: { items: [{ id: 'type-task', name: '任务', defaultType: true }, { id: 'type-bug', name: '缺陷' }] } }
+      }
+      if (endpoint === 'getWorkitemWorkflow') {
+        return { ok: true, value: { defaultStatusId: '100020', statuses: [{ id: '100020', name: '待处理' }, { id: '100010', name: '处理中' }] } }
+      }
+      if (endpoint === 'listWorkitemTypeFields') {
+        return {
+          ok: true,
+          value: {
+            items: [
+              { id: '79', name: '计划开始时间', format: 'date' },
+              { id: '80', name: '计划完成时间', format: 'date' },
+              { id: 'priority', name: '优先级', format: 'list', options: [{ value: 'high', displayValue: '高' }, { value: 'low', displayValue: '低' }] },
+            ],
+          },
+        }
+      }
+      if (endpoint === 'listProjectLabels') {
+        return { ok: true, value: { items: [{ id: 'label-login', name: '登录' }, { id: 'label-bug', name: '缺陷' }] } }
+      }
+      if (endpoint === 'listBranches') {
+        return { ok: true, value: { items: payload.repositoryId === '101' ? [{ name: 'master', defaultBranch: true }, { name: 'feature/x' }] : [{ name: 'master', defaultBranch: true }, { name: 'feature/y' }], hasMore: false } }
+      }
+      if (endpoint === 'createWorkitem') {
+        const created = makeIssue({
+          id: 'issue-new', subject: payload.subject, title: payload.subject, serialNumber: 'EWUX-NEW',
+          labels: [{ id: 'label-login', name: '登录' }], trackers: [{ id: 'u2', name: '周冬伟' }],
+          customFieldValues: [
+            { fieldId: 'priority', fieldName: '优先级', values: [{ identifier: 'high', displayValue: '高' }] },
+            { fieldId: '79', fieldName: '计划开始时间', values: [{ displayValue: '2026-12-24 00:00:00' }] },
+            { fieldId: '80', fieldName: '计划完成时间', values: [{ displayValue: '2026-12-31 23:59:59' }] },
+          ],
+        })
+        items = [created]
+        currentDetail = created
+        return { ok: true, value: { created: { id: created.id }, codeRelations: [{ id: 'r1' }], warning: '' } }
+      }
+      if (endpoint === 'updateWorkitem') {
+        const next = { ...currentDetail, subject: payload.subject, title: payload.subject }
+        currentDetail = next
+        items = [next]
+        return { ok: true, value: { workitemId: payload.workitemId, warning: '', item: next } }
+      }
+      throw new Error(`Unexpected RPC: ${endpoint}`)
+    },
+  }
+  const h = createLivePageHarness({ rpc })
+  h.rerender()
+  await h.settle()
+  assert.equal(calls.find(call => call.endpoint === 'load').payload.scope, 'related')
+  assert.ok(h.collect(n => n.type === 'button' && n.props?.['data-action'] === 'set-scope' && n.props?.['data-scope'] === 'related')[0].props['aria-pressed'])
+  h.collect(n => n.type === 'button' && n.props?.['data-action'] === 'set-scope' && n.props?.['data-scope'] === 'all')[0].props.onClick()
+  await h.settle(30)
+  assert.equal(calls.filter(call => call.endpoint === 'load').at(-1).payload.scope, 'all')
+  h.collect(n => n.props?.['data-role'] === 'workitem-keyword-input')[0].props.onChange({ target: { value: '登录' } })
+  await h.settle(20)
+  h.collect(n => n.type === 'button' && n.props?.['data-action'] === 'search-items')[0].props.onClick()
+  await h.settle(30)
+  assert.equal(calls.filter(call => call.endpoint === 'load').at(-1).payload.keyword, '登录')
+
+  h.collect(n => n.type === 'button' && n.props?.['data-action'] === 'open-create-workitem')[0].props.onClick()
+  await h.settle(50)
+  assert.ok(h.collectTexts().join('\n').includes('新建工作项'))
+  const subjectInput = h.collect(n => n.props?.id === 'workitem-subject')[0]
+  assert.ok(subjectInput)
+  subjectInput.props.onChange({ target: { value: '新工作项标题' } })
+  h.collect(n => n.props?.id === 'workitem-description')[0].props.onChange({ target: { value: '## 描述\n正文' } })
+  h.collect(n => n.props?.id === 'create-participants')[0].props.onFocus()
+  h.collect(n => n.props?.id === 'create-participants')[0].props.onChange({ target: { value: '王五' } })
+  await h.settle(20)
+  h.collect(n => n.type === 'button' && n.props?.['data-action'] === 'pick-person' && n.props?.['data-field'] === 'participants' && n.props?.['data-person-id'] === 'u9')[0].props.onClick()
+  await h.settle(20)
+  h.collect(n => n.props?.id === 'relation-repo-0')[0].props.onChange({ target: { value: '101' } })
+  await h.settle(40)
+  h.collect(n => n.props?.id === 'relation-identifier-0')[0].props.onChange({ target: { value: 'feature/x' } })
+  await h.settle(20)
+  h.collect(n => n.type === 'button' && n.props?.['data-action'] === 'submit-workitem')[0].props.onClick()
+  await h.settle(60)
+  const created = calls.find(call => call.endpoint === 'createWorkitem').payload
+  assert.equal(created.spaceId, 'proj-1')
+  assert.equal(created.workitemTypeId, 'type-task')
+  assert.equal(created.subject, '新工作项标题')
+  assert.equal(created.description, '## 描述\n正文')
+  assert.deepEqual(JSON.parse(JSON.stringify(created.participants)), ['u9'])
+  assert.deepEqual(JSON.parse(JSON.stringify(created.codeRelations)), [{ category: 'codeupBranch', projectId: '101', branchName: 'feature/x' }])
+  assert.ok(h.collectTexts().join('\n').includes('新工作项标题'))
+
+  h.collect(n => n.type === 'button' && n.props?.['data-action'] === 'open-edit-workitem')[0].props.onClick()
+  await h.settle(60)
+  const editText = h.collectTexts().join('\n')
+  assert.ok(editText.includes('编辑工作项'))
+  for (const expected of ['项目一', '任务', '负责人', '参与人', '抄送', '创建人', '登录', '计划开始时间', '计划完成时间', '创建时间', '更新时间', '其他字段', '优先级']) {
+    assert.ok(editText.includes(expected), `edit modal missing metadata: ${expected}`)
+  }
+  assert.equal(h.collect(n => n.props?.['id'] === 'edit-custom-79')[0].props.value, '2026-12-24')
+  assert.equal(h.collect(n => n.props?.['id'] === 'edit-custom-80')[0].props.value, '2026-12-31')
+  assert.equal(h.collect(n => n.props?.['id'] === 'edit-custom-priority')[0].props.value, 'high')
+  assert.equal(h.collect(n => n.props?.['data-role'] === 'workitem-readonly-meta').length, 5)
+  h.collect(n => n.props?.['id'] === 'edit-custom-79')[0].props.onChange({ target: { value: '2027-01-02' } })
+  h.collect(n => n.props?.['id'] === 'edit-custom-priority')[0].props.onChange({ target: { value: 'low' } })
+  h.collect(n => n.props?.['id'] === 'edit-labels')[0].props.onFocus()
+  h.collect(n => n.props?.['id'] === 'edit-labels')[0].props.onChange({ target: { value: '缺陷' } })
+  await h.settle(20)
+  h.collect(n => n.type === 'button' && n.props?.['data-action'] === 'pick-person' && n.props?.['data-field'] === 'labels' && n.props?.['data-person-id'] === 'label-bug')[0].props.onClick()
+  await h.settle(20)
+  h.collect(n => n.type === 'button' && n.props?.['data-action'] === 'toggle-remove-code-relation')[0].props.onClick()
+  await h.settle(20)
+  h.collect(n => n.props?.id === 'workitem-subject')[0].props.onChange({ target: { value: '已更新标题' } })
+  h.collect(n => n.type === 'button' && n.props?.['data-action'] === 'add-relation-row')[0].props.onClick()
+  await h.settle(20)
+  h.collect(n => n.props?.id === 'relation-repo-0')[0].props.onChange({ target: { value: '102' } })
+  await h.settle(40)
+  h.collect(n => n.props?.id === 'relation-identifier-0')[0].props.onChange({ target: { value: 'feature/y' } })
+  await h.settle(20)
+  h.collect(n => n.type === 'button' && n.props?.['data-action'] === 'submit-workitem')[0].props.onClick()
+  await h.settle(60)
+  const updated = calls.find(call => call.endpoint === 'updateWorkitem').payload
+  assert.equal(updated.workitemId, 'issue-new')
+  assert.equal(updated.subject, '已更新标题')
+  assert.deepEqual(JSON.parse(JSON.stringify(updated.removeRelationIds)), ['rel-2'])
+  assert.deepEqual(JSON.parse(JSON.stringify(updated.codeRelations)), [{ category: 'codeupBranch', projectId: '102', branchName: 'feature/y' }])
+  assert.deepEqual(JSON.parse(JSON.stringify(updated.customFieldValues)), { '79': '2027-01-02 00:00:00', priority: 'low' })
+  assert.deepEqual(JSON.parse(JSON.stringify(updated.labels)), ['label-login', 'label-bug'])
+  assert.ok(h.collectTexts().join('\n').includes('已更新标题'))
+})
+
+test('Codeup merge request view creates a merge request from the toolbar modal', async () => {
+  const calls = []
+  const issue = makeIssue()
+  const rpc = {
+    async call(_channel, endpoint, payload) {
+      calls.push({ endpoint, payload })
+      if (endpoint === 'load') return { ok: true, value: issueData({ items: [issue], totalCount: 1, hasMore: false, truncated: false }) }
+      if (endpoint === 'detail') return { ok: true, value: issue }
+      if (endpoint === 'listCodeRelations') return { ok: true, value: { records: [] } }
+      if (endpoint === 'getWorkItemRepositories') return { ok: true, value: { repositories: [] } }
+      if (endpoint === 'listPrs') {
+        return {
+          ok: true,
+          value: {
+            organizations: [{ id: 'org-1', name: '我的组织' }],
+            repositories: [{ id: '101', name: 'org-1/repo' }],
+            selectedOrganizationId: 'org-1',
+            selectedRepositoryId: payload.repositoryId || 'all',
+            items: [], totalCount: 0, page: 1, pageSize: 20, hasMore: false, truncated: false,
+          },
+        }
+      }
+      if (endpoint === 'listRepos') return { ok: true, value: { items: [{ id: '101', fullName: 'org-1/repo' }], hasMore: false } }
+      if (endpoint === 'createPullRequest') return { ok: true, value: { organizationId: 'org-1', repositoryId: payload.repositoryId, workItemIds: payload.workItemIds, item: { id: '101#1', title: payload.title } } }
+      throw new Error(`Unexpected RPC: ${endpoint}`)
+    },
+  }
+  const h = createLivePageHarness({ rpc })
+  h.rerender()
+  await h.settle()
+  const viewSelect = h.collect(n => n.type === 'select' && n.props?.['aria-label'] === zhDict.viewModeSelect)[0]
+  assert.ok(viewSelect)
+  viewSelect.props.onChange({ target: { value: 'prs' } })
+  await h.settle(40)
+  h.collect(n => n.type === 'button' && n.props?.['data-action'] === 'open-create-pr')[0].props.onClick()
+  await h.settle(40)
+  assert.ok(h.collectTexts().join('\n').includes('新建合并请求'))
+  h.collect(n => n.props?.id === 'pr-repo')[0].props.onChange({ target: { value: '101' } })
+  h.collect(n => n.props?.id === 'pr-title')[0].props.onChange({ target: { value: 'feat: 新功能' } })
+  h.collect(n => n.props?.id === 'pr-source')[0].props.onChange({ target: { value: 'feature/x' } })
+  h.collect(n => n.props?.id === 'pr-target')[0].props.onChange({ target: { value: 'master' } })
+  h.collect(n => n.props?.id === 'pr-workitems')[0].props.onChange({ target: { value: 'issue-1,issue-2' } })
+  h.collect(n => n.props?.id === 'pr-reviewers')[0].props.onChange({ target: { value: 'u1, u2' } })
+  await h.settle(20)
+  h.collect(n => n.type === 'button' && n.props?.['data-action'] === 'submit-pull-request')[0].props.onClick()
+  await h.settle(60)
+  const created = calls.find(call => call.endpoint === 'createPullRequest').payload
+  assert.equal(created.repositoryId, '101')
+  assert.equal(created.title, 'feat: 新功能')
+  assert.equal(created.sourceBranch, 'feature/x')
+  assert.equal(created.targetBranch, 'master')
+  assert.equal(created.workItemIds, 'issue-1,issue-2')
+  assert.deepEqual(JSON.parse(JSON.stringify(created.reviewerUserIds)), ['u1', 'u2'])
+})
+
+test('Codeup detail unlinks a linked code resource after confirmation', async () => {
+  const calls = []
+  const issue = makeIssue()
+  const rpc = {
+    async call(_channel, endpoint, payload) {
+      calls.push({ endpoint, payload })
+      if (endpoint === 'load') return { ok: true, value: issueData({ items: [issue], totalCount: 1, hasMore: false, truncated: false }) }
+      if (endpoint === 'detail') return { ok: true, value: issue }
+      if (endpoint === 'listCodeRelations') {
+        return { ok: true, value: { records: [{ relationRecordId: 'rel-9', category: 'codeupCommit', projectId: '101', businessId: 'abcdef1', title: 'fix: login' }] } }
+      }
+      if (endpoint === 'getWorkItemRepositories') return { ok: true, value: { repositories: [{ id: '101', fullName: 'org-1/repo' }] } }
+      if (endpoint === 'updateWorkitem') return { ok: true, value: { workitemId: payload.workitemId, warning: '' } }
+      throw new Error(`Unexpected RPC: ${endpoint}`)
+    },
+  }
+  const h = createLivePageHarness({ rpc })
+  h.rerender()
+  await h.settle(40)
+  const unlink = h.collect(n => n.type === 'button' && n.props?.['data-action'] === 'unlink-code-relation')[0]
+  assert.ok(unlink)
+  unlink.props.onClick()
+  await h.settle(20)
+  assert.ok(h.collectTexts().join('\n').includes('解除代码关联'))
+  const confirm = h.collect(n => n.type === 'button' && n.props?.['data-action'] === 'confirm-unlink-code-relation')[0]
+  assert.ok(confirm)
+  confirm.props.onClick()
+  await h.settle(60)
+  const update = calls.filter(call => call.endpoint === 'updateWorkitem').at(-1).payload
+  assert.equal(update.workitemId, 'issue-1')
+  assert.deepEqual(JSON.parse(JSON.stringify(update.removeRelationIds)), ['rel-9'])
 })
