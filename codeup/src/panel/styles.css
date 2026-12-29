@@ -456,6 +456,15 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .form-row label { font-size: 12px; color: var(--cw-text-muted); font-weight: 550; }
 .form-row .hint { font-size: 11px; color: var(--cw-text-muted); }
 .form-row .input, .form-row .select, .form-row .textarea { width: 100%; max-width: none; }
+.form-readonly {
+  min-height: 30px;
+  padding: 6px 10px;
+  border: 1px dashed var(--cw-border);
+  border-radius: 6px;
+  background: var(--cw-surface-2);
+  color: var(--cw-text-muted);
+  line-height: 1.4;
+}
 .form-section { grid-column: 1 / -1; border-top: 1px solid var(--cw-border); margin-top: 4px; padding-top: 10px; }
 .form-section-title { font-weight: 650; font-size: 12.5px; margin-bottom: 6px; }
 .relation-list:empty { display: none; }

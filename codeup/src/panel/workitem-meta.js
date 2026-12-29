@@ -1,23 +1,28 @@
-const STANDARD_META_LABELS = new Set(['负责人', '创建人', '参与人', '抄送', '工作项类型', '所属项目', '更新时间'])
+export const STANDARD_META_LABELS = new Set(['负责人', '创建人', '参与人', '抄送', '工作项类型', '所属项目', '更新时间'])
 
-function fieldLabel(field) {
-  return String(field?.fieldName || field?.fieldId || '').trim()
+export function fieldLabel(field) {
+  return String(field?.fieldName || field?.fieldLabel || field?.name || field?.fieldId || field?.id || '').trim()
 }
 
-function fieldDisplayValues(field) {
-  return (Array.isArray(field?.values) ? field.values : [])
-    .map(value => value?.displayValue || value?.identifier)
+export function fieldDisplayValues(field) {
+  const values = Array.isArray(field?.values) ? field.values : []
+  const fromValues = values
+    .map(value => (typeof value === 'string' ? value : (value?.displayValue || value?.identifier)))
     .filter(Boolean)
+  if (fromValues.length > 0) return fromValues
+  const fromDisplay = Array.isArray(field?.displayValues) ? field.displayValues.filter(Boolean) : []
+  if (fromDisplay.length > 0) return fromDisplay
+  return field?.displayValue ? [String(field.displayValue)] : []
 }
 
-function isPlannedStartField(field) {
+export function isPlannedStartField(field) {
   const label = fieldLabel(field)
-  return String(field?.fieldId || '').trim() === '79' || /计划开始/.test(label)
+  return String(field?.fieldId || field?.id || '').trim() === '79' || /计划开始/.test(label)
 }
 
-function isPlannedEndField(field) {
+export function isPlannedEndField(field) {
   const label = fieldLabel(field)
-  return String(field?.fieldId || '').trim() === '80' || /计划(完成|结束)/.test(label)
+  return String(field?.fieldId || field?.id || '').trim() === '80' || /计划(完成|结束)/.test(label)
 }
 
 // Yunxiao date values carry day-boundary times ("2026-12-24 00:00:00" / "23:59:59").
@@ -28,7 +33,7 @@ function formatPlannedDate(text) {
   return match ? match[1] : value
 }
 
-function plannedMetaEntry(item, matcher, fallbackLabel) {
+export function plannedMetaEntry(item, matcher, fallbackLabel) {
   const field = (Array.isArray(item?.customFieldValues) ? item.customFieldValues : [])
     .find(candidate => candidate && matcher(candidate))
   const label = field ? (fieldLabel(field) || fallbackLabel) : fallbackLabel
@@ -36,17 +41,18 @@ function plannedMetaEntry(item, matcher, fallbackLabel) {
   return { label, value: values.length ? formatPlannedDate(values.join('、')) : '—' }
 }
 
-export function detailCustomFieldEntries(item) {
+export function detailCustomFields(item) {
   const fields = Array.isArray(item?.customFieldValues) ? item.customFieldValues : []
-  return fields
-    .map((field) => {
-      const label = fieldLabel(field)
-      if (!label || STANDARD_META_LABELS.has(label) || isPlannedStartField(field) || isPlannedEndField(field)) return null
-      const values = fieldDisplayValues(field)
-      if (values.length === 0) return null
-      return [label, values.join('、')]
-    })
-    .filter(Boolean)
+  return fields.filter((field) => {
+    if (!field) return false
+    const label = fieldLabel(field)
+    if (!label || STANDARD_META_LABELS.has(label) || isPlannedStartField(field) || isPlannedEndField(field)) return false
+    return fieldDisplayValues(field).length > 0
+  })
+}
+
+export function detailCustomFieldEntries(item) {
+  return detailCustomFields(item).map(field => [fieldLabel(field), fieldDisplayValues(field).join('、')])
 }
 
 export function workItemMetaRows(item, formatTime) {

@@ -37,7 +37,7 @@
 
 ## 面板功能
 
-- **工作项**：按项目/范围（与我有关=我负责或我参与并集、全部工作项）/类型/关键词查询；查看详情、自定义字段、关联代码资源（展示代码库名称与分支/提交/合并请求，可直接打开或解除）；新建工作项；编辑标题/描述/状态/负责人/参与人/抄送（人员字段支持输入过滤并下拉选择项目成员），并在编辑工作项中统一管理分支、提交、合并请求等代码关联（支持一次添加多条并关联多个仓库）；新建工作项时也可附带多条代码关联；详情页提供「开始任务 / 继续任务」（打开任务派发预览确认弹窗，见下文）、「在云效中打开」、「复制地址」。
+- **工作项**：按项目/范围（与我有关=我负责或我参与并集、全部工作项）/类型/关键词查询；查看详情、自定义字段、关联代码资源（展示代码库名称与分支/提交/合并请求，可直接打开或解除）；新建工作项；编辑标题/描述/状态/负责人/参与人/抄送、计划开始/完成时间及详情中已有值的其他自定义字段（与详情元信息面板字段对齐；项目、类型、创建人、更新时间只读展示；人员字段支持输入过滤并下拉选择项目成员），并在编辑工作项中统一管理分支、提交、合并请求等代码关联（支持一次添加多条并关联多个仓库）；新建工作项时也可附带多条代码关联；详情页提供「开始任务 / 继续任务」（打开任务派发预览确认弹窗，见下文）、「在云效中打开」、「复制地址」。
 - **打开链接**：云效工作项、代码库、合并请求及关联代码的「在云效中打开」统一通过 `codeup_open_external` 工具调用系统默认浏览器打开（不走 ZCode 内置浏览器）。
 - **代码库**：搜索、分页、查看详情与 HTTP/SSH 克隆地址、复制地址、跳转云效、查看该仓库合并请求。
 - **合并请求**：按状态/关键词查询、分页、查看详情（分支、评审人、描述）、跳转云效、新建合并请求（支持 `workItemIds` 关联工作项）。
@@ -51,7 +51,7 @@
 1. 通过 `clone.js` 的 `cloneRepositories` 克隆/复用主仓并准备 git worktree（`exp/` 例外按原逻辑原地准备）。
 2. 写入 `.agent-workflows/<workflowId>.json` 派工单（与 `git-workflow-mcp/workflow-store.mjs` 同一目录与状态机，新建/待派发任务流转为「研发中」，integration 模式同步写入协调记录 `<slug>-integration.json`），并把最终提示词写入同目录 `<workflowId>.prompt.md`。
 3. 发送提示词（若 ZCode 宿主弹出二次确认框，确认即可）：
-   - **新建会话执行（默认）**：ZCode 插件沙箱的 `ui/message` 只支持发往当前会话，因此面板向当前会话发送一条「启动中转」指令。当前会话只负责调用 ZCode 内置 `CreateSession`（若不在直接工具列表中，经 `LocalToolSearch` + `DeferredToolCall` 调用）并 `OpenSession` 打开新会话；`CreateSession` 的 `prompt` 只传一段简短启动引导（第一行即云效任务标题，正文指向 `<workflowId>.prompt.md` 与施工 worktree），由新会话自行 Read 提示词原文全文后开工。同时中转步骤会调用 `RenameSession` 把新会话标题精确设为云效任务标题（避免宿主默认取 prompt 前 50 字截断长标题；即便 RenameSession 失败，prompt 首行也是任务标题）。这样避免当前会话逐字转抄长提示词（可将中转等待从近 1 分钟缩短到数秒 + 新会话冷启动），也杜绝转抄改写；指令明确禁止“降级在当前会话执行”兜底。新会话运行时冷启动期间（约 10~60 秒）界面短暂停留在当前会话属正常现象，且 `CreateSession` 本身不抢占焦点，随后由 `OpenSession` 打开。若发送失败需要复制到剪贴板兜底，复制的是任务提示词原文 `prepared.prompt`（而非中转指令），供用户在目标项目手动新建会话粘贴执行。选择「新建会话执行」时弹窗还提供「新会话模型」和「新会话思考等级」下拉框（数据来自免 token 的 `codeup_list_session_models` 工具，解析本机 `provider_config.json` 与内置模型目录 `optionSpecs.reasoningLevel.values`，与宿主 `ListModels` 规则一致）；选择后按 `modelId$level` 作为 `CreateSession` 的 `model` 参数传入（留空默认模型则不传 `model`）。若旧 MCP 进程尚未重启加载新工具，弹窗自动降级为手动输入模型 ID 与思考等级。
+   - **新建会话执行（默认）**：ZCode 插件沙箱的 `ui/message` 只支持发往当前会话，因此面板向当前会话发送一条「启动中转」指令。当前会话只负责调用 ZCode 内置 `CreateSession`（若不在直接工具列表中，经 `LocalToolSearch` + `DeferredToolCall` 调用）并 `OpenSession` 打开新会话；`CreateSession` 的 `prompt` 只传一段简短启动引导（第一行即云效任务标题，正文指向 `<workflowId>.prompt.md` 与施工 worktree），由新会话自行 Read 提示词原文全文后开工。调用 `CreateSession` 时会显式传 `mode: "yolo"`（Full access），避免新会话默认 `build` 模式对插件工具调用（面板打开时的 `codeup_get_account` 等）触发权限审批、导致 60 秒超时并误报无法连接宿主；若宿主不支持 `mode` 参数则回退重试。同时中转步骤会调用 `RenameSession` 把新会话标题精确设为云效任务标题（避免宿主默认取 prompt 前 50 字截断长标题；即便 RenameSession 失败，prompt 首行也是任务标题）。这样避免当前会话逐字转抄长提示词（可将中转等待从近 1 分钟缩短到数秒 + 新会话冷启动），也杜绝转抄改写；指令明确禁止“降级在当前会话执行”兜底。新会话运行时冷启动期间（约 10~60 秒）界面短暂停留在当前会话属正常现象，且 `CreateSession` 本身不抢占焦点，随后由 `OpenSession` 打开。若发送失败需要复制到剪贴板兜底，复制的是任务提示词原文 `prepared.prompt`（而非中转指令），供用户在目标项目手动新建会话粘贴执行。选择「新建会话执行」时弹窗还提供「新会话模型」和「新会话思考等级」下拉框（数据来自免 token 的 `codeup_list_session_models` 工具，解析本机 `provider_config.json` 与内置模型目录 `optionSpecs.reasoningLevel.values`，与宿主 `ListModels` 规则一致）；选择后按 `modelId$level` 作为 `CreateSession` 的 `model` 参数传入（留空默认模型则不传 `model`）。若旧 MCP 进程尚未重启加载新工具，弹窗自动降级为手动输入模型 ID 与思考等级。
    - **当前会话直接执行**：把完整提示词直接发送到当前 ZCode 对话，由当前 Agent 在指定工作目录中施工。
 
 提示词中引用的 DSH 工具在本插件中已有对应实现：
@@ -103,5 +103,5 @@ npm test        # 单元测试（mock fetch）与 MCP 协议测试
 
 - 不能直接把「仓库」作为工作项外部资源关联（API 限制，见上）。
 - 工作项列表按参考实现逐项目全量扫描并在本地按用户关系过滤；分页条数达到上限时会提示结果可能不完整。
-- 面板尚未提供自定义字段的可视化编辑（MCP 工具与编辑描述/状态/负责人已支持；自定义字段可通过 `codeup_update_work_item.customFieldValues` 更新）。
+- 编辑弹窗只展示并允许修改详情中已有值的自定义字段（含计划开始/完成时间），暂不支持给原本无值的自定义字段补写；新建弹窗暂未提供自定义字段编辑（可通过 MCP 工具 `codeup_update_work_item.customFieldValues` 更新）。
 - 未实现的 `dsh-dev-dashboard` 能力：多平台账户（GitHub/GitLab/Gitee）、GitHub PR 看板、完整 Dashboard 派工单管理页；插件沙箱无法绕过 ZCode 宿主直接在任意目录新建根会话（新会话派发通过 ZCode 内置 `CreateSession` 工具完成）。

@@ -1,5 +1,25 @@
 import { App } from '@modelcontextprotocol/ext-apps'
-import { workItemMetaRows } from './workitem-meta.js'
+import {
+  detailCustomFields,
+  fieldDisplayValues,
+  fieldLabel,
+  isPlannedStartField,
+  isPlannedEndField,
+  plannedMetaEntry,
+  workItemMetaRows,
+} from './workitem-meta.js'
+import {
+  collectCustomFieldChanges,
+  customFieldFormat,
+  customFieldOptions,
+  customFieldValuesOf,
+  initialCustomValues,
+  resolveCustomFieldConfig,
+  resolvePlannedFieldId,
+  PLANNED_END_FALLBACK_ID,
+  PLANNED_START_FALLBACK_ID,
+} from './workitem-edit-fields.js'
+import { buildNewSessionDispatchMessage } from './session-dispatch.js'
 
 const PANEL_NAME = 'zcode-codeup-workbench'
 const PANEL_VERSION = '0.1.0'
@@ -8,6 +28,7 @@ const app = new App({ name: PANEL_NAME, version: PANEL_VERSION }, {}, { autoResi
 
 const state = {
   connectionError: '',
+  loadError: '',
   account: null,
   loadingAccount: true,
   orgId: '',
@@ -270,6 +291,18 @@ function setupHtml() {
   if (state.connectionError) {
     return `<div class="empty"><h3>无法连接 ZCode 宿主</h3><p>${esc(state.connectionError)}</p></div>`
   }
+  if (state.loadError) {
+    return `
+      <div class="empty">
+        <h3>加载云效账号失败</h3>
+        <p>${esc(state.loadError)}</p>
+        <p>若是新会话首次打开，请先处理会话中的权限确认弹窗（或将会话权限模式切为 Full access / yolo）后再重试。</p>
+        <div class="actions" style="justify-content:center">
+          <button class="btn btn-primary" data-action="recheck-account">重试</button>
+        </div>
+      </div>
+    `
+  }
   if (state.loadingAccount) {
     return `<div class="loading"><span class="spinner"></span>正在读取云效账号…</div>`
   }
@@ -290,6 +323,8 @@ function renderHeader() {
   const account = state.account
   if (state.connectionError) {
     els.brandSub.textContent = '连接失败'
+  } else if (state.loadError) {
+    els.brandSub.textContent = '加载失败'
   } else if (!account) {
     els.brandSub.textContent = '正在连接…'
   } else if (!account.configured) {
@@ -390,14 +425,105 @@ function peoplePickerHtml(modal, field, { id, multiple = false, placeholder = '�
 function pickerMembersForModal(modal) {
   const members = Array.isArray(modal?.members) ? [...modal.members] : []
   const seen = new Set(members.map(member => member.userId))
+  const addPerson = (person) => {
+    if (!person || !person.userId || seen.has(person.userId)) return
+    members.push({ userId: person.userId, userName: person.userName || person.userId, roleName: '' })
+    seen.add(person.userId)
+  }
   for (const field of ['assignedTo', 'participants', 'trackers']) {
-    for (const person of selectedPeopleList(modal, field)) {
-      if (seen.has(person.userId)) continue
-      members.push({ userId: person.userId, userName: person.userName || person.userId, roleName: '' })
-      seen.add(person.userId)
-    }
+    for (const person of selectedPeopleList(modal, field)) addPerson(person)
+  }
+  for (const field of Object.keys(modal?.selections || {})) {
+    if (['assignedTo', 'participants', 'trackers'].includes(field)) continue
+    for (const person of selectedPeopleList(modal, field)) addPerson(person)
   }
   return members
+}
+
+function initCustomFieldPeopleSelections(modal) {
+  if (!modal || !modal.item) return
+  if (!modal.selections || typeof modal.selections !== 'object') modal.selections = {}
+  const fields = Array.isArray(modal.fields) ? modal.fields : []
+  for (const field of customFieldValuesOf(modal.item)) {
+    const fieldId = String(field.fieldId)
+    const key = `cf_${fieldId}`
+    const cfg = resolveCustomFieldConfig(fields, fieldId, field.fieldName)
+    const format = customFieldFormat(cfg, field, fieldId)
+    if (format !== 'user' && format !== 'multiUser') continue
+    if (Object.prototype.hasOwnProperty.call(modal.selections, key)) continue
+    const people = (Array.isArray(field.values) ? field.values : [])
+      .map(entry => ({
+        userId: String(entry?.identifier || entry?.displayValue || '').trim(),
+        userName: String(entry?.displayValue || entry?.identifier || '').trim(),
+      }))
+      .filter(person => person.userId)
+    modal.selections[key] = format === 'multiUser' ? people : (people[0] || null)
+  }
+}
+
+function customFieldControlHtml(modal, { fieldId, fieldName, id, value = '', displayValues = [] }) {
+  const itemField = customFieldValuesOf(modal.item).find(field => String(field.fieldId) === String(fieldId)) || null
+  const cfg = resolveCustomFieldConfig(modal.fields, fieldId, fieldName)
+  const format = customFieldFormat(cfg, itemField, fieldId)
+  const disabled = modal.submitting ? ' disabled' : ''
+  const name = `cf_${fieldId}`
+  const common = `id="${esc(id)}" name="${esc(name)}" data-custom-field="${esc(fieldId)}"${disabled}`
+  if (format === 'list' || format === 'sprint' || format === 'version') {
+    const options = customFieldOptions(cfg, value, displayValues)
+    if (options.length > 0) {
+      return `<select class="select" ${common}>${options.map(option => `<option value="${esc(option.value)}"${String(option.value) === String(value ?? '') ? ' selected' : ''}>${esc(option.label)}</option>`).join('')}</select>`
+    }
+    return `<input class="input" type="text" ${common} value="${esc(value ?? '')}" />`
+  }
+  if (format === 'multiList' || format === 'tag') {
+    const current = Array.isArray(value)
+      ? value.map(String)
+      : (String(value ?? '').trim() ? String(value).split(',').map(entry => entry.trim()).filter(Boolean) : [])
+    const options = customFieldOptions(cfg, current, displayValues)
+    if (options.length > 0) {
+      const selected = new Set(current)
+      return `<select class="select" multiple size="${Math.min(Math.max(options.length, 2), 5)}" ${common} data-custom-multiple="true">${options.map(option => `<option value="${esc(option.value)}"${selected.has(String(option.value)) ? ' selected' : ''}>${esc(option.label)}</option>`).join('')}</select>`
+    }
+    return `<input class="input" type="text" ${common} data-custom-multiple="true" value="${esc(current.join(','))}" placeholder="多个值用逗号分隔" />`
+  }
+  if (format === 'date') return `<input class="input" type="date" ${common} value="${esc(value ?? '')}" />`
+  if (format === 'dateTime') return `<input class="input" type="datetime-local" ${common} value="${esc(value ?? '')}" />`
+  if (format === 'int' || format === 'float') {
+    return `<input class="input" type="number" step="${format === 'float' ? 'any' : '1'}" ${common} value="${esc(value ?? '')}" />`
+  }
+  if (format === 'user') {
+    return peoplePickerHtml(modal, name, { id, placeholder: '搜索姓名并选择' })
+  }
+  if (format === 'multiUser') {
+    return peoplePickerHtml(modal, name, { id, multiple: true, placeholder: '搜索并添加成员' })
+  }
+  if (format === 'file' || format === 'cascading') {
+    const text = displayValues.length ? displayValues.join('、') : (value ?? '')
+    return `<div class="form-readonly">${esc(text || '—')}</div>`
+  }
+  if (format === 'text') return `<textarea class="textarea" rows="2" ${common}>${esc(value ?? '')}</textarea>`
+  return `<input class="input" type="text" ${common} value="${esc(value ?? '')}" />`
+}
+
+function readCustomFieldFormValue(form, fieldId, format) {
+  const key = `cf_${fieldId}`
+  let control = null
+  for (const element of form.elements) {
+    if (element.name === key) {
+      control = element
+      break
+    }
+  }
+  if (format === 'multiList' || format === 'tag') {
+    if (control && control.tagName === 'SELECT' && control.multiple) {
+      return [...control.selectedOptions].map(option => option.value).filter(Boolean)
+    }
+    return String(control?.value || '').split(/[,，]/).map(entry => entry.trim()).filter(Boolean)
+  }
+  if (format === 'multiUser') {
+    return String(control?.value || '').split(',').map(entry => entry.trim()).filter(Boolean)
+  }
+  return String(control?.value || '').trim()
 }
 
 function syncPeoplePicker(container) {
@@ -970,6 +1096,24 @@ function renderModal() {
     const statuses = modal.statuses || []
     const currentStatusId = item.status?.id || ''
     const options = statuses.map(status => `<option value="${esc(status.id)}"${status.id === currentStatusId ? ' selected' : ''}>${esc(status.displayName || status.name || status.id)}</option>`).join('')
+    const plannedStart = plannedMetaEntry(item, isPlannedStartField, '计划开始时间')
+    const plannedEnd = plannedMetaEntry(item, isPlannedEndField, '计划完成时间')
+    const plannedStartId = resolvePlannedFieldId(item, modal.fields, isPlannedStartField, PLANNED_START_FALLBACK_ID)
+    const plannedEndId = resolvePlannedFieldId(item, modal.fields, isPlannedEndField, PLANNED_END_FALLBACK_ID)
+    const fieldHint = modal.fieldsLoading ? '正在读取字段配置…' : (modal.fieldsError || '')
+    const customValues = modal.customValues || {}
+    const readonlyFieldHtml = (label, value) => `<div class="form-row"><label>${esc(label)}</label><div class="form-readonly">${esc(value || '—')}</div></div>`
+    const customFieldRows = detailCustomFields(item).map((field) => {
+      const fieldId = String(field.fieldId)
+      const label = fieldLabel(field) || fieldId
+      return `<div class="form-row"><label for="edit-custom-${esc(fieldId)}">${esc(label)}</label>${customFieldControlHtml(modal, {
+        fieldId,
+        fieldName: field.fieldName,
+        id: `edit-custom-${fieldId}`,
+        value: customValues[fieldId] ?? '',
+        displayValues: fieldDisplayValues(field),
+      })}</div>`
+    }).join('')
     const body = `
       <div class="form-grid">
         <div class="form-row full">
@@ -989,6 +1133,7 @@ function renderModal() {
             placeholder: item.assignedTo?.name || '搜索姓名并选择',
           })}
         </div>
+        ${readonlyFieldHtml('创建人', item.creator?.name || '')}
         <div class="form-row">
           <label for="edit-participants">参与人（输入过滤项目成员）</label>
           ${peoplePickerHtml(modal, 'participants', {
@@ -1005,6 +1150,31 @@ function renderModal() {
             placeholder: '搜索并添加抄送人',
           })}
         </div>
+        ${readonlyFieldHtml('工作项类型', item.workitemType?.name || item.categoryId || '')}
+        ${readonlyFieldHtml('所属项目', item.space?.name || '')}
+        <div class="form-row">
+          <label for="edit-custom-${esc(plannedStartId)}">${esc(plannedStart.label)}</label>
+          ${customFieldControlHtml(modal, {
+            fieldId: plannedStartId,
+            fieldName: plannedStart.label,
+            id: `edit-custom-${plannedStartId}`,
+            value: customValues[plannedStartId] ?? '',
+            displayValues: [],
+          })}
+        </div>
+        <div class="form-row">
+          <label for="edit-custom-${esc(plannedEndId)}">${esc(plannedEnd.label)}</label>
+          ${customFieldControlHtml(modal, {
+            fieldId: plannedEndId,
+            fieldName: plannedEnd.label,
+            id: `edit-custom-${plannedEndId}`,
+            value: customValues[plannedEndId] ?? '',
+            displayValues: [],
+          })}
+        </div>
+        ${readonlyFieldHtml('更新时间', fmtTime(item.gmtModified) || '')}
+        ${customFieldRows}
+        ${fieldHint ? `<div class="form-row full"><span class="hint" id="modal-fields-hint">${esc(fieldHint)}</span></div>` : ''}
         <div class="form-row full">
           <span class="hint" id="modal-members-hint"></span>
         </div>
@@ -1104,6 +1274,7 @@ function applyHostTheme() {
 async function loadAccount() {
   state.loadingAccount = true
   state.connectionError = ''
+  state.loadError = ''
   render()
   try {
     const account = await callTool('codeup_get_account', {})
@@ -1116,7 +1287,7 @@ async function loadAccount() {
       await loadWorkItems()
     }
   } catch (error) {
-    state.connectionError = error?.message || String(error)
+    state.loadError = error?.message || String(error)
   } finally {
     state.loadingAccount = false
     render()
@@ -1401,12 +1572,17 @@ function openEditModal() {
     trackers: (item.trackers || []).map(toPerson).filter(person => person && person.userId),
   }
   const hadRepoOptions = Boolean(state.repoOptions)
+  const initialCustom = initialCustomValues(item, [])
   state.modalOpening = true
   state.modal = {
     type: 'edit',
     item,
     statuses: [],
     statusesLoading: true,
+    fields: [],
+    fieldsLoading: true,
+    fieldsError: '',
+    customValues: initialCustom,
     selections,
     initialSelectionIds: {
       assignedTo: selections.assignedTo?.userId || '',
@@ -1421,8 +1597,10 @@ function openEditModal() {
     error: '',
     submitting: false,
   }
+  initCustomFieldPeopleSelections(state.modal)
   renderModal()
   loadModalMembers(state.modal)
+  loadModalFields(state.modal)
   ensureRepoOptions().then(() => {
     if (!hadRepoOptions && state.modal?.type === 'edit') {
       const preserved = captureModalFormValues()
@@ -1458,6 +1636,39 @@ function openEditModal() {
       state.modal.error = `加载工作流状态失败：${error.message}`
       renderModal()
     })
+}
+
+async function loadModalFields(modal) {
+  const item = modal?.item || {}
+  const spaceId = item.space?.id || ''
+  const workitemTypeId = item.workitemType?.id || ''
+  if (!spaceId || !workitemTypeId) {
+    modal.fieldsLoading = false
+    modal.fieldsError = '缺少项目或工作项类型，无法读取字段配置。'
+    renderModal()
+    return
+  }
+  try {
+    const result = await callTool('codeup_get_workitem_fields', {
+      organizationId: state.orgId,
+      spaceId,
+      workitemTypeId,
+    })
+    if (state.modal !== modal) return
+    const preserved = captureModalFormValues()
+    modal.fields = Array.isArray(result?.items) ? result.items : []
+    modal.fieldsLoading = false
+    modal.fieldsError = ''
+    modal.customValues = initialCustomValues(item, modal.fields)
+    initCustomFieldPeopleSelections(modal)
+    renderModal()
+    restoreModalFormValues(preserved)
+  } catch (error) {
+    if (state.modal !== modal) return
+    modal.fieldsLoading = false
+    modal.fieldsError = `读取工作项字段配置失败：${error?.message || error}`
+    renderModal()
+  }
 }
 
 function openMrCreateModal() {
@@ -1644,7 +1855,15 @@ function restoreModalFormValues(values) {
   for (const element of form.elements) {
     if (!element.name || element.closest('.relation-entry')) continue
     if (!Object.prototype.hasOwnProperty.call(values, element.name)) continue
-    element.value = values[element.name]
+    const value = values[element.name]
+    if (element.tagName === 'SELECT' && element.multiple) {
+      const wanted = new Set((Array.isArray(value) ? value : [value]).map(entry => String(entry)))
+      for (const option of element.options) option.selected = wanted.has(String(option.value))
+    } else if (element.type === 'checkbox' || element.type === 'radio') {
+      element.checked = Boolean(value)
+    } else {
+      element.value = value
+    }
   }
 }
 
@@ -2078,74 +2297,6 @@ function renderSessionModelFields(modal) {
   `
 }
 
-function buildNewSessionPrompt(prepared, sessionTitle) {
-  return [
-    sessionTitle,
-    '',
-    '【Codeup 工作台任务派发】你是上述任务的独立执行会话。请立即用 Read 工具完整读取任务提示词原文文件：',
-    prepared.promptFile,
-    '该文件是唯一任务真源（含「v3 运行边界与派工约束」、完整任务正文与执行流程）。读取后严格按原文要求立即开工，不要反问或等待确认。',
-    `- 工作目录：${prepared.workspacePath}`,
-    `- 派工单：${prepared.workflowId}（${prepared.orderFile}）`,
-    `- 任务分支 / 基线分支：${prepared.worktreeBranch || '（主仓当前分支）'} / ${prepared.baseBranch}`,
-    '要求：所有代码读写、git 命令与测试都在上述工作目录下执行（用绝对路径或 git -C <工作目录>）。本消息仅作启动引导，具体约束与流程以原文文件内容为准。',
-  ].join('\n')
-}
-
-function buildNewSessionDispatchMessage(prepared, fallbackProjectName = 'agent-home', workItemTitle = '', modelParam = '') {
-  const project = prepared.targetProject
-  const projectName = project?.name || fallbackProjectName || 'agent-home'
-  const sessionTitle = String(workItemTitle || '').replace(/\s+/g, ' ').trim() || prepared.workflowId || 'Codeup 任务'
-  const projectParamJson = JSON.stringify({
-    kind: 'app',
-    projectId: project?.projectId || '',
-    sourceServerId: project?.sourceServerId || 'local',
-  })
-  const newSessionPrompt = buildNewSessionPrompt(prepared, sessionTitle)
-  const modelParamLine = modelParam
-    ? `   - model 传以下字符串值（原样传入 input.model，含 $ 思考等级后缀）：${JSON.stringify(modelParam)}`
-    : '   - model 参数省略不传（使用宿主配置的默认模型）'
-
-  const step1ProjectAndArgs = project
-    ? [
-      '1. 调用内置 CreateSession 工具（无需先调 ListProjects，也无需 Read 提示词文件），参数如下：',
-      `   - project 原样传：${projectParamJson}`,
-      `   - prompt 原样传以下字符串值（首行是任务标题，勿增删改写）：${JSON.stringify(newSessionPrompt)}`,
-      modelParamLine,
-    ]
-    : [
-      `1. 确保目标 ZCode 项目 ${projectName} 存在并取得 project 引用：先调用 ListProjects（query 传 "${projectName}"）优先选 title === "${projectName}" 的项；若没有，调用名称以 codeup_ensure_session_project 结尾的 MCP 工具（参数 { "projectName": "${projectName}" }）注册后取其 project（或 { kind: "app", projectId: 返回值.projectId, sourceServerId: "local" }）。然后用该 project 和下面的 prompt 调用内置 CreateSession：`,
-      `   - prompt 原样传以下字符串值（首行是任务标题，勿增删改写）：${JSON.stringify(newSessionPrompt)}`,
-      modelParamLine,
-    ]
-
-  return [
-    `【Codeup 工作台派发指令】当前会话仅作「启动中转」，本任务必须由新建会话执行。请只做下面几步工具调用，严禁在当前会话读取提示词全文、分析任务需求或修改任何文件：`,
-    '',
-    `- 派工单 ID：${prepared.workflowId}`,
-    `- 会话标题（即云效任务标题）：${sessionTitle}`,
-    `- 新会话模型：${modelParam || '宿主默认（不传 model）'}`,
-    `- 提示词原文文件：${prepared.promptFile}（当前会话不要 Read，新会话启动后会自行读取）`,
-    `- 任务施工 worktree：${prepared.workspacePath}`,
-    `- 目标 ZCode 项目：${projectName}`,
-    '',
-    '执行步骤：',
-    `0. 工具准备：CreateSession、RenameSession 与 OpenSession 默认属于 deferred 工具（不在直接工具列表里）。若你的直接工具列表中没有它们，先调用 LocalToolSearch（query 传 "select:CreateSession,RenameSession,OpenSession"）加载，再通过 DeferredToolCall（形如 { name: "CreateSession", input: { ... } }）调用。不要因为直接工具列表里看不到这些工具就认为环境不支持。`,
-    ...step1ProjectAndArgs,
-    '2. CreateSession 返回后，从其结果 session.sessionId（形如 sess_...）取新会话 ID，先调用 RenameSession 把新会话标题设为云效任务标题（input 原样传）：',
-    `   ${JSON.stringify({ sessionId: '替换为第1步返回的sessionId', title: sessionTitle })}（注意把 sessionId 值替换为真实 ID，不要照抄占位文字）`,
-    '   若 RenameSession 调用失败，不要重试超过一次，继续下一步 OpenSession（prompt 首行已包含标题，默认命名通常也已正确）。',
-    '3. 调用 OpenSession（input 传 { "sessionId": "该sessionId" }）在界面中打开该新会话。',
-    `4. 用一句话向用户汇报新会话 sessionId、会话标题（${sessionTitle}）、目标 ZCode 项目（${projectName}）和派工单 ID，然后停止。`,
-    '',
-    '注意事项（重要）：',
-    '- CreateSession 需要等待新会话运行时冷启动并接纳首条输入，可能耗时 10~60 秒才返回；等待期间界面仍停留在当前会话、而新会话已在后台启动，均属正常现象。请耐心等待返回，严禁因等待或超时盲目重复调用 CreateSession。',
-    `- 若 CreateSession 报目标项目不存在或 project 无效，再调用 ListProjects（query 传 "${projectName}"）核对，或调用 codeup_ensure_session_project 后重试一次；若 OpenSession 未生效，汇报时附上 sessionId 方便手动打开。`,
-    `- 若 CreateSession 报 model 或思考等级（$后缀）不被识别/不匹配，调用 ListModels 核对当前合法模型 id 与 reasoningLevels，将该模型修正为最接近的合法组合后重试一次；仍失败则如实报告，不要静默换成无关模型。`,
-    '- 严禁降级在当前会话执行任务：即使 CreateSession 调用失败或当前环境确实不支持 CreateSession，也只能向用户如实报告原因并停止，绝不允许自己 Read 提示词原文后在当前会话施工。',
-  ].join('\n')
-}
-
 async function sendTextToChat(textValue, timeoutMs = 300000) {
   if (typeof app.sendMessage !== 'function') throw new Error('当前宿主不支持发送消息（app.sendMessage 不可用）。')
   const result = await app.sendMessage({
@@ -2333,6 +2484,22 @@ async function submitModal(form) {
     const removeRelationIds = (Array.isArray(modal.removedRelationIds) ? modal.removedRelationIds : []).filter(Boolean)
     if (removeRelationIds.length > 0) {
       args.removeRelationIds = removeRelationIds
+    }
+    const editableFieldIds = [
+      resolvePlannedFieldId(item, modal.fields, isPlannedStartField, PLANNED_START_FALLBACK_ID),
+      resolvePlannedFieldId(item, modal.fields, isPlannedEndField, PLANNED_END_FALLBACK_ID),
+      ...detailCustomFields(item).map(field => String(field.fieldId)),
+    ]
+    const currentCustomValues = {}
+    for (const fieldId of new Set(editableFieldIds.map(String))) {
+      const itemField = customFieldValuesOf(item).find(field => String(field.fieldId) === fieldId) || null
+      const cfg = resolveCustomFieldConfig(modal.fields, fieldId, itemField?.fieldName)
+      const format = customFieldFormat(cfg, itemField, fieldId)
+      currentCustomValues[fieldId] = readCustomFieldFormValue(form, fieldId, format)
+    }
+    const customFieldValues = collectCustomFieldChanges(item, modal.fields, currentCustomValues)
+    if (Object.keys(customFieldValues).length > 0) {
+      args.customFieldValues = customFieldValues
     }
     modal.submitting = true
     renderModal()
