@@ -3395,11 +3395,15 @@ test('confirm-prompt preview can pick a session model applied before the prompt 
       async create(req) { sessionEvents.push(['create', req]); return { ok: true, value: { sessionId: 'sess-9' } } },
       async prompt(req) { sessionEvents.push(['prompt', req]); return { ok: true, value: { accepted: true } } },
     }
+    const modelsRemote = withModelApi
+      ? {
+          async catalog() {
+            sessionEvents.push(['modelCatalog'])
+            return { ok: true, value: catalogPayload }
+          },
+        }
+      : undefined
     if (withModelApi) {
-      sessionRemote.modelCatalog = async () => {
-        sessionEvents.push(['modelCatalog'])
-        return { ok: true, value: catalogPayload }
-      }
       sessionRemote.selectModel = async (req) => {
         sessionEvents.push(['selectModel', req])
         if (selectModelError) return { ok: false, error: { message: selectModelError } }
@@ -3419,7 +3423,7 @@ test('confirm-prompt preview can pick a session model applied before the prompt 
       effect(setup) { return setup() },
       locale: { register() { return () => {} }, bind() { return key => zhDict[key] ?? key } },
       configForms: { get: () => ({ getSnapshot: () => snap, subscribe: () => () => {} }) },
-      remote: { credentials: {}, session: sessionRemote },
+      remote: { credentials: {}, models: modelsRemote, session: sessionRemote },
       connection: { rpc },
       workspaces,
       uiWorkspace,
@@ -3625,7 +3629,7 @@ test('confirm-prompt preview can pick a session model applied before the prompt 
   }
 })
 
-test('confirm-prompt preview loads remote.models.catalog() when session.modelCatalog is absent (DSH 0.3.x)', async () => {
+test('confirm-prompt preview loads remote.models.catalog() (DSH 0.4.x)', async () => {
   const wf = await createRealWorkflowBackend()
   try {
     let definition
@@ -3827,7 +3831,7 @@ test('confirm-prompt preview loads remote.models.catalog() when session.modelCat
     await new Promise(resolve => setTimeout(resolve, 30))
 
     const modelSelect = collect(latestTree, n => n.type === 'select' && String(n.props?.className).includes('__modelSelect'))[0]
-    assert.ok(modelSelect, 'remote.models.catalog() should render session-model-select without session.modelCatalog')
+    assert.ok(modelSelect, 'remote.models.catalog() should render session-model-select')
     assert.equal(catalogCalls.length, 1)
     modelSelect.props.onChange({ target: { value: '["deepseek","deepseek-reasoner"]' } })
     await new Promise(resolve => setTimeout(resolve, 10))
@@ -4061,8 +4065,10 @@ test('confirm-prompt modal hosts optional baseBranch with confirm-first cloning,
       async create(req) { sessionEvents.push(['create', req]); return { ok: true, value: { sessionId: 'sess-int' } } },
       async prompt(req) { sessionEvents.push(['prompt', req]); return { ok: true, value: { accepted: true } } },
     }
+    const modelsRemote = withModelApi
+      ? { async catalog() { return { ok: true, value: catalogPayload } } }
+      : undefined
     if (withModelApi) {
-      sessionRemote.modelCatalog = async () => ({ ok: true, value: catalogPayload })
       sessionRemote.selectModel = async (req) => {
         sessionEvents.push(['selectModel', JSON.parse(JSON.stringify(req))])
         return { ok: true, value: { selected: { provider: req.provider, model: req.model } } }
@@ -4081,7 +4087,7 @@ test('confirm-prompt modal hosts optional baseBranch with confirm-first cloning,
           subscribe: () => () => {},
         }),
       },
-      remote: { credentials: {}, session: sessionRemote },
+      remote: { credentials: {}, models: modelsRemote, session: sessionRemote },
       connection: { rpc },
       workspaces,
       uiWorkspace,

@@ -3706,22 +3706,14 @@ function resolveIntegrationRelation({
     }
 
     function resolveCatalogSource(source) {
-      if (!source || typeof source !== 'object') return { modelsRemote: null, sessionRemote: null }
-      if ('modelsRemote' in source || 'sessionRemote' in source) {
-        return {
-          modelsRemote: source.modelsRemote || null,
-          sessionRemote: source.sessionRemote || null,
-        }
-      }
-      return {
-        modelsRemote: typeof source.catalog === 'function' ? source : null,
-        sessionRemote: typeof source.modelCatalog === 'function' ? source : null,
-      }
+      if (!source || typeof source !== 'object') return { modelsRemote: null }
+      if ('modelsRemote' in source) return { modelsRemote: source.modelsRemote || null }
+      return { modelsRemote: typeof source.catalog === 'function' ? source : null }
     }
 
     /** Fetch the Host model catalog while the preview dialog is open. */
     function useSessionModelCatalog(catalogSource, active) {
-      const { modelsRemote, sessionRemote } = resolveCatalogSource(catalogSource)
+      const { modelsRemote } = resolveCatalogSource(catalogSource)
       const [state, setState] = React.useState({ status: 'idle', catalog: null })
       React.useEffect(() => {
         if (!active) {
@@ -3730,9 +3722,7 @@ function resolveIntegrationRelation({
         }
         const readCatalog = typeof modelsRemote?.catalog === 'function'
           ? () => modelsRemote.catalog()
-          : (typeof sessionRemote?.modelCatalog === 'function'
-            ? () => sessionRemote.modelCatalog()
-            : null)
+          : null
         if (!readCatalog) {
           setState({ status: 'unsupported', catalog: null })
           return undefined
@@ -3749,7 +3739,7 @@ function resolveIntegrationRelation({
             if (!cancelled) setState({ status: 'error', catalog: null })
           })
         return () => { cancelled = true }
-      }, [modelsRemote, sessionRemote, active])
+      }, [modelsRemote, active])
       return state
     }
 
@@ -6300,7 +6290,7 @@ function resolveIntegrationRelation({
       })
       const [sessionModel, setSessionModel] = React.useState(null)
       const modelCatalogState = useSessionModelCatalog(
-        { modelsRemote, sessionRemote },
+        { modelsRemote },
         cloneState.status === 'confirm-prompt',
       )
       const [reviewState, setReviewState] = React.useState({
@@ -8867,7 +8857,7 @@ function resolveIntegrationRelation({
       })
       const [sessionModel, setSessionModel] = React.useState(null)
       const modelCatalogState = useSessionModelCatalog(
-        { modelsRemote, sessionRemote },
+        { modelsRemote },
         cloneState.status === 'confirm-prompt',
       )
       const [createOpen, setCreateOpen] = React.useState(false)

@@ -621,7 +621,7 @@
       })
       const [sessionModel, setSessionModel] = React.useState(null)
       const modelCatalogState = useSessionModelCatalog(
-        { modelsRemote, sessionRemote },
+        { modelsRemote },
         cloneState.status === 'confirm-prompt',
       )
       const [createOpen, setCreateOpen] = React.useState(false)
