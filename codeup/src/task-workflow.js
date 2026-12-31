@@ -9,9 +9,12 @@ const TASK_KINDS = new Set(['task-start', 'task-continue'])
 
 // DSH 真源 REVIEW_DISPATCH_ACTION（spec/pieces.mjs）的稳定首尾特征，避免整段硬编码随文案微调失配。
 const DSH_REVIEW_DISPATCH_RE = /派评动作（立即执行，严禁只「等待」）：[\s\S]*?评审期间你严禁改动评审分支，严禁自审自签。/
+const DSH_REVIEWER_BLOCK_RE = /\n*【评审者提示词——原样转交[\s\S]*?- 交付建议：允许合入 test \/ 不允许/
+const SLICE_VERIFY_CMD_RE = /(?:提交前跑通|跑通终审)\s*`typecheck\/lint\/test\/build`/g
 const REVIEWER_SCOPE_LINE = '- 派工单：<派工单路径>    评审范围：单票任务分支'
+const INTEGRATION_REVIEWER_SCOPE_LINE = '- 派工单：<派工单路径>    评审范围：整条 integration branch'
 
-const ZCODE_SLICE_HANDOFF_ACTION = '派评交接动作（ZCode 子代理边界，覆盖其他派评表述）：若你是主 Agent 通过 Agent 工具派生的 slice 施工子代理（当前上下文没有 Agent 子代理工具即属此情况），完成实现、终审验证与本地 commit 后，严禁自行派评审子代理，严禁通过 zcode.cjs -p 或任何 CLI/外部进程另起评审会话；你只汇报「实现与验证已完成，待质量评审」，并把下方「评审者提示词」的尖括号占位符按派工单实况填写完整（连同 workflowId、sliceId、工作目录绝对路径、评审分支、当前 HEAD 与研发自报验证结果）放进最终回复交还主 Agent，随后结束本轮。若你是持有 Agent 工具的独立根会话，则由你在本地 commit 后亲自调用 ZCode 内置 Agent 工具新建只读评审子代理，拿到四级报告后立即调用本插件 codeup_review_submit 完成闭环；任何角色都严禁用 zcode.cjs -p 代替 Agent 工具。'
+const ZCODE_SLICE_HANDOFF_ACTION = '切片完工交接动作（ZCode integration-slice 精简边界，覆盖其他测试与派评表述）：你是 integration 模式下的 slice 施工子代理，本切片只负责在当前 slice worktree 完成编码实现（可按需编写单测代码）与本地 commit，严禁在 slice 阶段跑测试/构建验证、严禁自行派评审子代理、严禁调用 codeup_review_submit 或 zcode.cjs -p 等任何 CLI/外部进程评审。全部测试、构建、Spec 追溯核查与独立只读质量评审均统一延后至所有切片合入 integration 分支后由主 Agent 一次性执行。完成本地 commit 后，仅向主 Agent 汇报「切片实现已完成，待合入 integration 统一测试与评审」，并在最终回复中附上改动摘要、修改文件清单、workflowId、sliceId、工作目录绝对路径、分支名与当前 HEAD，随后立即结束本轮。'
 
 const ZCODE_ROOT_REVIEW_ACTION = '派评动作（ZCode 口径，立即执行）：终审验证通过并本地 commit 后，立即调用 ZCode 内置 Agent 工具以全新上下文派生一个只读评审子代理，把下方「评审者提示词」原样作为其输入（尖括号占位符按派工单实况填充，并附上「只在本上下文完成评审、禁止派生子代理或使用 zcode.cjs -p、只返回报告原文」的要求）；评审子代理返回四级结论报告后，你必须立即调用本插件 codeup_review_submit（对应 git-workflow-mcp 的 review_submit，workflowId 用派工单 ID，reportText 用评审报告原文）完成 HEAD/git status 一致性校验与派工单写回——严禁要求人工手动粘贴，严禁改用 zcode.cjs -p 等外部进程评审，也严禁用 CreateSession 新建根会话代替评审子代理；评审期间你严禁改动评审分支，严禁自审自签。'
 
@@ -457,11 +460,22 @@ export function createTaskWorkflowService({ config, api, execFile, gitWorkflowDi
   function applyZcodeReviewTopology(c, rawBody) {
     if (c.variant !== 'dsh') return rawBody
     const isSlice = c.mode === 'integration' && c.integrationCtx?.role === 'slice'
+    const isParent = c.mode === 'integration' && c.integrationCtx?.role === 'parent'
     let body = DSH_REVIEW_DISPATCH_RE.test(rawBody)
       ? rawBody.replace(DSH_REVIEW_DISPATCH_RE, isSlice ? ZCODE_SLICE_HANDOFF_ACTION : ZCODE_ROOT_REVIEW_ACTION)
       : rawBody
-    if (body.includes(REVIEWER_SCOPE_LINE) && !body.includes('评审上下文约束：')) {
-      body = body.replace(REVIEWER_SCOPE_LINE, `${REVIEWER_SCOPE_LINE}\n${ZCODE_REVIEWER_INLINE_RULE}`)
+    if (isSlice) {
+      body = body
+        .replace(SLICE_VERIFY_CMD_RE, '本切片只编码实现并本地 commit（测试与构建统一延后至 integration 分支执行）')
+        .replace(DSH_REVIEWER_BLOCK_RE, '')
+      return body
+    }
+    if (isParent && body.includes(REVIEWER_SCOPE_LINE)) {
+      body = body.replace(REVIEWER_SCOPE_LINE, INTEGRATION_REVIEWER_SCOPE_LINE)
+    }
+    const scopeLine = isParent ? INTEGRATION_REVIEWER_SCOPE_LINE : REVIEWER_SCOPE_LINE
+    if (body.includes(scopeLine) && !body.includes('评审上下文约束：')) {
+      body = body.replace(scopeLine, `${scopeLine}\n${ZCODE_REVIEWER_INLINE_RULE}`)
     }
     return body
   }
@@ -469,17 +483,17 @@ export function createTaskWorkflowService({ config, api, execFile, gitWorkflowDi
   function buildZcodeBoundaryLines(c) {
     if (c.variant !== 'dsh') return []
     const lines = [
-      '- ZCode 评审工具映射（外层强制，覆盖下文 subagent / review_submit 表述）：本环境派评审的「subagent 工具 / spawn 评审 subagent」一律指 ZCode 内置 Agent 工具；严禁用 zcode.cjs -p（或任何 CLI/外部进程）代替 Agent 派评审，严禁用 CreateSession 新建根会话代替评审子代理。评审子代理只返回四级报告原文，不自行调用 review_submit；review_submit 由施工根会话或主 Agent 使用本插件 codeup_review_submit 完成（workflowId 取对应切片/任务派工单 ID，reportText 取报告原文）。',
+      '- ZCode 评审工具映射（外层强制，覆盖下文 subagent / review_submit 表述）：本环境派评审的「subagent 工具 / spawn 评审 subagent」一律指 ZCode 内置 Agent 工具；严禁用 zcode.cjs -p（或任何 CLI/外部进程）代替 Agent 派评审，严禁用 CreateSession 新建根会话代替评审子代理。评审子代理只返回四级报告原文，不自行调用 review_submit；review_submit 由施工根会话或主 Agent 使用本插件 codeup_review_submit 完成（workflowId 取对应任务派工单 ID，reportText 取报告原文）。',
       '- 评审子代理防套娃纪律：Agent 工具派生的子代理平台默认不再提供 Agent 工具，因此评审子代理必须在自身上下文内分别完成 standards 与 spec 两轴检查，不得再派生子代理或使用 zcode.cjs -p。',
     ]
     if (c.mode === 'integration' && c.integrationCtx?.role === 'parent') {
       lines.push(
         '- 主 Agent 切片派发口径（integration 总控）：按 frontier 对每个就绪切片，先调用本插件 codeup_workspace_prepare 与 codeup_prompt_render（不要用外部 git-workflow-mcp 同名工具，以免派工单写入不同目录；prompt_render 传 mode="integration"、integrationRole="slice"、workitemId、workspacePath（workspace_prepare 返回的绝对路径）以及对应分支/baseBranch 等参数，并核对返回的 workflowId、orderFile 与 workspacePath），再用 ZCode 内置 Agent 工具派生 slice 施工子代理，prompt 传入 renderedPrompt 全文（或令其先 Read 返回的 promptFile 全文并严格按其中工作目录施工）。',
-        '- 主 Agent 切片评审闭环（integration 总控强制拓扑）：slice 施工子代理完工后只向主 Agent 返回「实现与验证已完成，待质量评审」、验证证据、workflowId/分支/HEAD 及填好占位符的评审者提示词，绝不自行评审。主 Agent 收到返回后立即再用 ZCode 内置 Agent 工具另建一个全新只读评审子代理执行该评审提示词（禁止复用施工子代理、禁止 zcode.cjs -p），拿到四级报告后由主 Agent 调用 codeup_review_submit 提交校验（codeup_review_submit 会自动把「研发中/待派发」的派工单推进到「待质量评审」再校验）。若结论为 needs_changes（派工单转「整改中」），主 Agent 派整改子代理在 slice worktree 修改、复验并本地 commit 后，重新派新的评审子代理复审并再次 codeup_review_submit，循环至 pass；pass_with_risks 须先向用户逐条列出风险并获人工确认。仅当评审 pass 且内部 merge 已授权时，主 Agent 才在 integration worktree 串行合入该 slice 并推进下一批 frontier。评审期间主 Agent 与其他子代理均不得改动该 slice 分支。',
+        '- 主 Agent integration 统一测试与评审闭环（integration 总控强制拓扑）：slice 施工子代理只做编码实现与本地 commit（不跑单切片测试、不做单切片评审），完工后直接向主 Agent 汇报改动摘要、文件清单、workflowId/sliceId/分支/HEAD 并结束。主 Agent 收到返回后，只要已获内部 merge 授权，直接在 integration worktree 串行合入该 slice、更新协调记录与实现证据并推进下一批 frontier（中途不逐片跑测试、不逐片派评审）。待全部切片合入 integration 分支后，主 Agent 在 integration worktree 统一执行完整测试/构建验证（typecheck / lint / test / build）与 Spec 追溯核查（如有收口修复一并本地 commit），随后调用 ZCode 内置 Agent 工具另建唯一一个全新只读评审子代理对整条 integration branch 执行评审（禁止复用施工子代理、禁止 zcode.cjs -p），拿到四级报告后由主 Agent 对主任务派工单调用 codeup_review_submit 完成校验（会自动把「研发中/待派发」推进到「待质量评审」再校验）。若结论为 needs_changes（派工单转「整改中」），主 Agent 在 integration worktree 统一整改、重跑测试并本地 commit 后，重新派新的评审子代理复审并再次 codeup_review_submit，循环至 pass；pass_with_risks 须先向用户逐条列出风险并获人工确认。评审期间禁止改动 integration 分支。',
       )
     } else if (c.mode === 'integration' && c.integrationCtx?.role === 'slice') {
       lines.push(
-        '- slice 角色判定与交还主 Agent（外层强制）：若你是由主 Agent 用 Agent 工具派生的 slice 施工子代理（无 Agent 工具），严格按「派评交接动作」在完工后交还主 Agent 并结束，绝不自行评审或调用 zcode.cjs -p；主 Agent 会另开评审子代理并通过 codeup_review_submit 闭环。若你是直接派发本 slice 的独立根会话（持有 Agent 工具），则你承担上述主 Agent 派评职责：自行用 Agent 工具另开只读评审子代理并调用 codeup_review_submit 闭环。',
+        '- slice 精简施工与交还主 Agent（外层强制）：本切片处于 integration 模式，只做编码实现（可按需编写单测代码）与本地 commit，不在 slice 阶段跑测试/构建验证，不派评审子代理，不调用 codeup_review_submit 或 zcode.cjs -p；完工后严格按「切片完工交接动作」汇报改动摘要、文件清单、分支名与当前 HEAD 交还主 Agent 并结束，全部测试与质量评审统一在所有切片合入 integration 分支后执行。',
       )
     }
     return lines

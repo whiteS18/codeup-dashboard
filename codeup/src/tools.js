@@ -928,7 +928,7 @@ export function createToolDefinitions(api) {
     {
       name: 'codeup_prompt_render',
       title: '渲染并落盘派工单提示词（对应 prompt_render）',
-      description: '等同 git-workflow-mcp 的 prompt_render 工具（ZCode 适配版）：按真源模板、变体、施工模式与派工单状态渲染提示词并写入派工单，返回 renderedPrompt、promptFile、workflowId、orderFile。integration 模式下主 Agent 派生 slice 施工子代理前调用本工具（传 mode="integration"、integrationRole="slice" 及 codeup_workspace_prepare 返回的 workspacePath，使评审 HEAD 校验能读到正确 worktree）；dsh 切片提示词已内置「子代理完工交还主 Agent、由主 Agent 用 Agent 工具另派评审子代理」规则。',
+      description: '等同 git-workflow-mcp 的 prompt_render 工具（ZCode 适配版）：按真源模板、变体、施工模式与派工单状态渲染提示词并写入派工单，返回 renderedPrompt、promptFile、workflowId、orderFile。integration 模式下主 Agent 派生 slice 施工子代理前调用本工具（传 mode="integration"、integrationRole="slice" 及 codeup_workspace_prepare 返回的 workspacePath）；dsh 切片提示词已内置「slice 仅编码实现与本地 commit、完工直接交还主 Agent，全部测试与评审延后至 integration 分支统一执行」规则。',
       inputSchema: jsonSchema(taskWorkflowProps, ['workitemId']),
       async handler(cfg, args) {
         return createTaskWorkflowService({ config: cfg, api }).promptRender(args)

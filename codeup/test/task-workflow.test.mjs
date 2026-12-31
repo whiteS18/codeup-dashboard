@@ -304,7 +304,7 @@ test('reviewSubmit verifies report and advances order status; rejects wrong bran
   assert.equal(accepted.status, '待确认')
 })
 
-test('integration parent and slice dsh prompts route review through main Agent instead of child-spawned CLI', async () => {
+test('integration parent and slice dsh prompts defer testing and review to integration branch', async () => {
   const svc = createService()
   const parent = await svc.renderPreview({
     workflowId: 'preview-zcode-parent',
@@ -314,10 +314,15 @@ test('integration parent and slice dsh prompts route review through main Agent i
     featureSlug: 'zcode-review-demo',
     integrationBranch: 'feat/zcode-review-demo',
   })
-  assert.ok(parent.renderedPrompt.includes('主 Agent 切片评审闭环'))
+  assert.ok(parent.renderedPrompt.includes('主 Agent integration 统一测试与评审闭环'))
+  assert.ok(parent.renderedPrompt.includes('评审范围：整条 integration branch'))
   assert.ok(parent.renderedPrompt.includes('codeup_review_submit'))
   assert.ok(parent.renderedPrompt.includes('严禁用 zcode.cjs -p'))
-  assert.equal(extractBodyFromRendered(parent.renderedPrompt).startsWith('/grill-with-docs') || extractBodyFromRendered(parent.renderedPrompt).startsWith('请按 Matt Pocock'), true)
+  assert.equal(
+    extractBodyFromRendered(parent.renderedPrompt).startsWith('/grill-with-')
+      || extractBodyFromRendered(parent.renderedPrompt).startsWith('请按 Matt Pocock'),
+    true,
+  )
 
   const slice = await svc.renderPreview({
     workflowId: 'preview-zcode-slice',
@@ -330,14 +335,29 @@ test('integration parent and slice dsh prompts route review through main Agent i
     sliceId: 's1',
     sliceBranch: 'feat/zcode-review-demo-s1',
   })
-  assert.ok(slice.renderedPrompt.includes('slice 角色判定与交还主 Agent'))
-  assert.ok(slice.renderedPrompt.includes('派评交接动作（ZCode 子代理边界'))
+  assert.ok(slice.renderedPrompt.includes('slice 精简施工与交还主 Agent'))
+  assert.ok(slice.renderedPrompt.includes('精简验证与评审边界'))
+  assert.ok(slice.renderedPrompt.includes('切片完工交接动作（ZCode integration-slice 精简边界'))
   assert.ok(slice.renderedPrompt.includes('交还主 Agent'))
   assert.ok(!slice.renderedPrompt.includes('派评动作（立即执行，严禁只「等待」）：'), 'DSH child-spawn action must be replaced')
-  assert.ok(slice.renderedPrompt.includes('评审上下文约束：'), 'reviewer prompt carries inline anti-nesting rule')
-  assert.ok(slice.renderedPrompt.includes('【评审者提示词——原样转交'), 'reviewer template kept for handoff to main Agent')
+  assert.ok(!slice.renderedPrompt.includes('【评审者提示词——原样转交'), 'reviewer template must be stripped from slice prompt')
+  assert.ok(!slice.renderedPrompt.includes('提交前跑通 `typecheck/lint/test/build`'), 'per-slice test command must be deferred')
   assert.equal(slice.renderedPrompt.split('【v3 运行边界').length, 2)
-  assert.equal(extractBodyFromRendered(slice.renderedPrompt).includes('slice 角色判定与交还主 Agent'), false, 'ZCode rules stay in boundary block')
+  assert.equal(extractBodyFromRendered(slice.renderedPrompt).includes('slice 精简施工与交还主 Agent'), false, 'ZCode rules stay in boundary block')
+
+  const sliceContinue = await svc.renderPreview({
+    workflowId: 'preview-zcode-slice-continue',
+    workitemId: 'wi-1',
+    kind: 'task-continue',
+    mode: 'integration',
+    integrationRole: 'slice',
+    featureSlug: 'zcode-review-demo',
+    integrationBranch: 'feat/zcode-review-demo',
+    sliceId: 's1',
+    sliceBranch: 'feat/zcode-review-demo-s1',
+  })
+  assert.ok(!sliceContinue.renderedPrompt.includes('【评审者提示词——原样转交'), 'task-continue slice must also strip reviewer block')
+  assert.ok(sliceContinue.renderedPrompt.includes('任务信息：'), 'task-continue slice must preserve metadata block after stripping reviewer block')
 
   const coreSlice = await svc.renderPreview({
     workflowId: 'preview-core-slice',
@@ -349,7 +369,7 @@ test('integration parent and slice dsh prompts route review through main Agent i
     featureSlug: 'zcode-review-demo',
     sliceId: 's2',
   })
-  assert.ok(!coreSlice.renderedPrompt.includes('slice 角色判定与交还主 Agent'))
+  assert.ok(!coreSlice.renderedPrompt.includes('slice 精简施工与交还主 Agent'))
   assert.ok(!coreSlice.renderedPrompt.includes('ZCode 评审工具映射'))
 })
 
