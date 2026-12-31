@@ -4,6 +4,7 @@ export const PR_SAFETY_GATE = '安全门禁：严禁自行 merge、push、发布
 export const SELF_REVIEW_FORBIDDEN_GATE = '隔离铁律：施工上下文严禁自审自签；编码会话内自查不等于质量放行，收尾仅可汇报「实现与验证已完成，待质量评审」。'
 export const CORE_REVIEW_GATE = '质量放行口径（core 变体）：/code-review 即最终质量门——会话内 /code-review 通过即可收尾，无独立评审、四级报告与 HEAD 校验要求。'
 export const EXP_DOC_POLICY_GATE = 'exp 例外：本项目/分支属于 exp 实验范围，不纳入 worktree 管理，在原仓库安全路径施工；文档与 Handoff 仅留自身仓库（handoff/），严禁同步到 HdbsSteveRogers。'
+export const DB_MCP_ENV_BOUNDARY_GATE = '环境红线：数据库 MCP（genai_toolbox_mysql / genai_toolbox_oracle 等）仅连测试环境，本机无生产库/生产服务器访问权；生产/线上问题严禁用数据库 MCP 查业务数据或探 Nacos/直连生产（仅可声明「测试库结构参考」后查结构，查生产数据须给只读 SELECT SQL 交人工执行）。'
 
 // dsh/bot 为严格评审纪律（默认）；core 变体回退为 matt-pocock 原版 /code-review 即放行。
 export function strictReviewForVariantGate(variant) {
@@ -59,7 +60,7 @@ function buildIntegrationBoundaryLines(integration) {
       `- 关联切片：${childrenSummary}    frontier：${frontierText}`,
       `- 内部 merge 授权：${authText}`,
       '- 本地切片核查与补单：进场后同步核查云效平级 Slice 子任务与仓库 Spec / .scratch/ 本地切片文档；若云效尚无子单但 .scratch/ 已有本地切片文档，直接基于本地切片文档生成建单方案经人工确认后平级创建云效 Slice 任务（无本地文档时走 /to-tickets 拆单并经人工确认建单），再开启子代理执行。',
-      '- 子代理同源调度与状态流转：按 frontier 为每个就绪切片调用 git-workflow-mcp 的 workspace_prepare 与 prompt_render(mode="integration")（按该切片云效实时阶段区分：待处理 statusStageId=1 用 task-start，处理中 statusStageId=2 用 task-continue；自动反查主任务填充 Feature Slug 与 integration 分支），子代理开工时将该切片云效状态流转为「处理中/开发中」；单切片独立只读评审 pass 且已获内部 merge 授权时，主 Agent 在 integration worktree 串行合入并继续推进下一批 frontier 切片（中途不打断人工）；全部合入并通过整条 integration 分支终审后统一停下，待人工确认后执行外部合并推送并将主任务与各切片流转为「已自测」。',
+      '- 子代理同源调度与状态流转：按 frontier 为每个就绪切片调用 git-workflow-mcp 的 workspace_prepare 与 prompt_render(mode="integration")（按该切片云效实时阶段区分：待处理 statusStageId=1 用 task-start，处理中 statusStageId=2 用 task-continue；自动反查主任务填充 Feature Slug 与 integration 分支），子代理开工时将该切片云效状态流转为「处理中/开发中」；各切片只完成编码实现与本地 commit 后直接交还主 Agent，不做单切片测试与单切片独立评审；已获内部 merge 授权时，主 Agent 直接在 integration worktree 串行合入并继续推进下一批 frontier 切片（中途不逐片跑测试、不逐片派评审、不打断人工）；全部切片合入 integration 分支后，统一在 integration worktree 执行完整测试/构建验证、Spec 追溯核查与唯一一次整条 integration 分支独立只读质量评审（并在主任务派工单提交 review_submit）；全部通过后统一停下，待人工确认后执行外部合并推送并将主任务与各切片流转为「已自测」。',
     ]
   }
   const parentLabel = [integration.parentBusinessCode, integration.parentSerial].filter(Boolean).join(' / ')
@@ -69,6 +70,7 @@ function buildIntegrationBoundaryLines(integration) {
     `- 当前 slice：${integration.sliceId || '未指定'}（triage：${integration.triageRole || 'ready-for-agent'}）    Blocked by：${blockedText}    frontier：${frontierText}`,
     `- 内部 merge 授权：${authText}`,
     '- 越级禁令：仅允许处理当前 frontier 内 ready-for-agent 的 slice；slice branch 严禁直接合入 test / master。',
+    '- 精简验证与评审边界（外层强制，覆盖下文单票测试与派评要求）：本切片只负责在 slice worktree 完成编码实现（可按需编写单测代码）与本地 commit，不在 slice 阶段运行测试/构建验证，也不执行单切片评审或 review_submit；全部测试、构建、Spec 追溯核查与独立只读质量评审统一延后至全部切片合入 integration 分支后执行。完工后仅汇报「切片实现已完成，待合入 integration 统一测试与评审」、改动摘要、修改文件、分支名与当前 HEAD 交还主 Agent 即可结束。',
   ]
 }
 
@@ -103,6 +105,7 @@ export function buildRuntimeBoundaryBlock({
     lines.push('- PR 模式：需要修改代码——必须在独立 worktree 中施工（exp 例外除外），严禁直接在原主仓库修改代码，仅本地 commit、严禁 push / merge / 关闭 PR。')
   }
   if (expException) lines.push(`- ${EXP_DOC_POLICY_GATE}`)
+  lines.push(`- ${DB_MCP_ENV_BOUNDARY_GATE}`)
   lines.push(`- ${strictReviewForVariantGate(specVariant) ? SELF_REVIEW_FORBIDDEN_GATE : CORE_REVIEW_GATE}`)
   return lines.join('\n')
 }

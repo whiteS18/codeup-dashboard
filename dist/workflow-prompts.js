@@ -7,6 +7,7 @@ import {
   reviewTopologyForVariant,
 } from './spec-variants.js'
 import {
+  DB_MCP_ENV_BOUNDARY_GATE,
   EXP_DOC_POLICY_GATE,
   PR_SAFETY_GATE,
   SELF_REVIEW_FORBIDDEN_GATE,
@@ -16,6 +17,7 @@ import {
 } from './workflow-prompt-gates.js'
 
 export {
+  DB_MCP_ENV_BOUNDARY_GATE,
   EXP_DOC_POLICY_GATE,
   PR_SAFETY_GATE,
   SELF_REVIEW_FORBIDDEN_GATE,
